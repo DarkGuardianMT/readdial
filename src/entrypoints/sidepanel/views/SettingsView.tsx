@@ -1,9 +1,240 @@
-export function SettingsView() {
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import {
+  HELP_LANGUAGES,
+  LEVELS,
+  LIMIT_RANGES,
+  PROVIDERS,
+  TARGET_LANGUAGES,
+  hasErrors,
+  validateSettings,
+  type Limits,
+  type Settings,
+} from '@/lib/settings/schema';
+import { saveApiKey, saveSettings } from '@/lib/settings/storage';
+
+interface SettingsViewProps {
+  settings: Settings;
+  apiKey: string;
+}
+
+type SaveStatus = { kind: 'idle' } | { kind: 'saved' } | { kind: 'error'; message: string };
+
+const LIMIT_FIELDS: { key: keyof Limits; label: string; hint: string }[] = [
+  {
+    key: 'monthlyBudgetUsd',
+    label: 'Monthly budget (USD)',
+    hint: 'ReadDial stops sending requests when this month’s spending reaches this amount.',
+  },
+  {
+    key: 'maxCharsPerRequest',
+    label: 'Max characters per request',
+    hint: 'Longer text is never sent in a single request.',
+  },
+  {
+    key: 'maxParagraphsPerPage',
+    label: 'Max paragraphs per page',
+    hint: 'Only the first paragraphs of very long pages are simplified.',
+  },
+];
+
+export function SettingsView({ settings, apiKey }: SettingsViewProps) {
+  const [draft, setDraft] = useState<Settings>(settings);
+  const [keyDraft, setKeyDraft] = useState(apiKey);
+  const [showKey, setShowKey] = useState(false);
+  const [status, setStatus] = useState<SaveStatus>({ kind: 'idle' });
+  const id = useId();
+
+  // If storage changes elsewhere (another window), show the new values.
+  useEffect(() => setDraft(settings), [settings]);
+  useEffect(() => setKeyDraft(apiKey), [apiKey]);
+
+  const errors = validateSettings(draft);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(settings) || keyDraft.trim() !== apiKey;
+
+  function update(patch: Partial<Settings>) {
+    setDraft((prev) => ({ ...prev, ...patch }));
+    setStatus({ kind: 'idle' });
+  }
+
+  function updateLimit(key: keyof Limits, value: number) {
+    setDraft((prev) => ({ ...prev, limits: { ...prev.limits, [key]: value } }));
+    setStatus({ kind: 'idle' });
+  }
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (hasErrors(errors)) return;
+    try {
+      await Promise.all([saveSettings(draft), saveApiKey(keyDraft)]);
+      setStatus({ kind: 'saved' });
+    } catch (error) {
+      setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  async function handleRemoveKey() {
+    await saveApiKey('');
+    setKeyDraft('');
+    setStatus({ kind: 'idle' });
+  }
+
   return (
-    <section className="view">
-      <p className="placeholder">
-        Languages, reading level and model provider will be set here.
-      </p>
-    </section>
+    <form className="view settings" onSubmit={handleSubmit} noValidate>
+      <fieldset>
+        <legend>Reading</legend>
+
+        <label className="field">
+          <span className="field-label">I am reading in</span>
+          <select
+            value={draft.targetLanguage}
+            onChange={(e) => update({ targetLanguage: e.target.value as Settings['targetLanguage'] })}
+          >
+            {TARGET_LANGUAGES.map((lang) => (
+              <option key={lang.code} value={lang.code}>
+                {lang.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="field">
+          <span className="field-label">Explain words in</span>
+          <select
+            value={draft.helpLanguage}
+            onChange={(e) => update({ helpLanguage: e.target.value as Settings['helpLanguage'] })}
+          >
+            {HELP_LANGUAGES.map((lang) => (
+              <option key={lang.code} value={lang.code}>
+                {lang.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div className="field" role="radiogroup" aria-labelledby={`${id}-level`}>
+          <span className="field-label" id={`${id}-level`}>
+            Reading level
+          </span>
+          <div className="segmented">
+            {LEVELS.map((level) => (
+              <label key={level} className="segment">
+                <input
+                  type="radio"
+                  name="level"
+                  value={level}
+                  checked={draft.level === level}
+                  onChange={() => update({ level })}
+                />
+                <span>{level}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Model</legend>
+
+        <label className="field">
+          <span className="field-label">Provider</span>
+          <select
+            value={draft.provider}
+            onChange={(e) => update({ provider: e.target.value as Settings['provider'] })}
+          >
+            {PROVIDERS.map((provider) => (
+              <option key={provider.id} value={provider.id}>
+                {provider.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div className="field">
+          <label className="field-label" htmlFor={`${id}-key`}>
+            API key
+          </label>
+          <div className="input-row">
+            <input
+              id={`${id}-key`}
+              type={showKey ? 'text' : 'password'}
+              value={keyDraft}
+              onChange={(e) => {
+                setKeyDraft(e.target.value);
+                setStatus({ kind: 'idle' });
+              }}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="sk-or-…"
+            />
+            <button type="button" className="button secondary" onClick={() => setShowKey((v) => !v)}>
+              {showKey ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          <p className="hint">
+            Stored only in this browser. It is never synced and is sent only to the provider above.
+            Tip: give this key a credit limit in your OpenRouter account as a second safety net.
+          </p>
+          {apiKey !== '' && (
+            <button type="button" className="link-button" onClick={handleRemoveKey}>
+              Remove saved key
+            </button>
+          )}
+        </div>
+
+        <div className="field">
+          <label className="field-label" htmlFor={`${id}-model`}>
+            Model id
+          </label>
+          <input
+            id={`${id}-model`}
+            type="text"
+            value={draft.model}
+            onChange={(e) => update({ model: e.target.value })}
+            spellCheck={false}
+            placeholder="vendor/model-name"
+            aria-invalid={errors.model ? true : undefined}
+          />
+          {errors.model && <p className="error">{errors.model}</p>}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Limits</legend>
+        {LIMIT_FIELDS.map(({ key, label, hint }) => {
+          const range = LIMIT_RANGES[key];
+          const value = draft.limits[key];
+          return (
+            <div className="field" key={key}>
+              <label className="field-label" htmlFor={`${id}-${key}`}>
+                {label}
+              </label>
+              <input
+                id={`${id}-${key}`}
+                type="number"
+                min={range.min}
+                max={range.max}
+                step={range.step}
+                value={Number.isNaN(value) ? '' : value}
+                onChange={(e) => updateLimit(key, e.target.valueAsNumber)}
+                aria-invalid={errors[key] ? true : undefined}
+              />
+              <p className="hint">{hint}</p>
+              {errors[key] && <p className="error">{errors[key]}</p>}
+            </div>
+          );
+        })}
+      </fieldset>
+
+      <div className="actions">
+        <button type="submit" className="button" disabled={!dirty || hasErrors(errors)}>
+          Save
+        </button>
+        <span className="status" role="status">
+          {status.kind === 'saved' && 'Saved.'}
+          {status.kind === 'error' && `Could not save: ${status.message}`}
+          {status.kind === 'idle' && dirty && 'Unsaved changes'}
+        </span>
+      </div>
+    </form>
   );
 }

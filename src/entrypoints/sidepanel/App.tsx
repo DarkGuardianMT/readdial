@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { isSetupComplete } from '@/lib/settings/schema';
+import { useSettings } from './hooks/useSettings';
 import { ReaderView } from './views/ReaderView';
 import { SettingsView } from './views/SettingsView';
 
@@ -11,6 +13,16 @@ const TABS: { id: Tab; label: string }[] = [
 
 export function App() {
   const [tab, setTab] = useState<Tab>('reader');
+  const state = useSettings();
+  const checkedFirstRun = useRef(false);
+
+  // First run: if there is no API key or model yet, start on Settings.
+  // Only checked once, so the user can still switch tabs freely afterwards.
+  useEffect(() => {
+    if (state.status !== 'ready' || checkedFirstRun.current) return;
+    checkedFirstRun.current = true;
+    if (!isSetupComplete(state.settings, state.apiKey)) setTab('settings');
+  }, [state]);
 
   return (
     <div className="app">
@@ -35,7 +47,16 @@ export function App() {
       </header>
 
       <main id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className="app-main">
-        {tab === 'reader' ? <ReaderView /> : <SettingsView />}
+        {state.status === 'loading' ? (
+          <p className="placeholder">Loading…</p>
+        ) : tab === 'reader' ? (
+          <ReaderView
+            setupComplete={isSetupComplete(state.settings, state.apiKey)}
+            onOpenSettings={() => setTab('settings')}
+          />
+        ) : (
+          <SettingsView settings={state.settings} apiKey={state.apiKey} />
+        )}
       </main>
     </div>
   );
