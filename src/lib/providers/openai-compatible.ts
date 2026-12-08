@@ -82,17 +82,20 @@ function parseCompletion(json: unknown, requestedModel: string): ChatResult {
   if (!isRecord(json) || !Array.isArray(json.choices) || json.choices.length === 0) {
     throw new ProviderError('bad-response', 'The model sent an answer ReadDial could not read.');
   }
-  const message = isRecord(json.choices[0]) ? json.choices[0].message : undefined;
+  const choice = json.choices[0];
+  const message = isRecord(choice) ? choice.message : undefined;
   const content = isRecord(message) ? message.content : undefined;
   if (typeof content !== 'string' && content !== null) {
     throw new ProviderError('bad-response', 'The model sent an answer without text.');
   }
 
-  return {
+  const result: ChatResult = {
     text: (content ?? '').trim(),
     model: typeof json.model === 'string' ? json.model : requestedModel,
     usage: parseUsage(json.usage),
   };
+  if (isRecord(choice) && typeof choice.finish_reason === 'string') result.finishReason = choice.finish_reason;
+  return result;
 }
 
 function parseUsage(raw: unknown): Usage | undefined {

@@ -54,5 +54,35 @@ meaning error.
 
 ## Running
 
-Added in the next step (`npm run eval`). Reports are written outside the
-repository, to `../reports/`.
+1. Copy `.env.example` to `.env` in the repository root and fill in
+   `OPENROUTER_API_KEY` and `READDIAL_MODEL`. Git ignores `.env`; the key
+   never leaves your machine except in requests to OpenRouter.
+2. Run the dev split:
+
+   ```sh
+   npm run eval -- --split dev
+   ```
+
+The script simplifies each paragraph with the same prompt, provider and
+spending guard code as the extension (`src/lib/simplify/`), runs the
+automatic checks from `checks.ts`, and writes two files outside the
+repository, to `../reports/`:
+
+- `YYYY-MM-DD-prompt-v1-dev-B1.md`: the report, with an automatic summary, a
+  table to fill in by hand and every original next to its simplified version.
+- The same name with `.json`: the raw results, for comparing runs later.
+
+Useful options (`npm run eval -- --help` lists them all):
+
+| Option | Meaning |
+| --- | --- |
+| `--level A2` | Target level (default B1) |
+| `--model <id>` | Model to use instead of `READDIAL_MODEL` |
+| `--prompt v1` | Prompt version |
+| `--ids nl-001,nl-005` / `--limit 3` | Run only some paragraphs |
+| `--budget 0.50` | Stop once this run has cost this much (default $0.50) |
+| `--dry-run` | No model and no key: echo the paragraphs back to test the pipeline |
+| `--split test --final` | The held-out test split; refused without `--final` |
+
+Free models on OpenRouter have rate limits. The script runs one paragraph at
+a time and waits and retries when it is told to slow down.

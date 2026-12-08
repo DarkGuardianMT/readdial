@@ -38,6 +38,12 @@ describe('OpenAI-compatible provider', () => {
     });
   });
 
+  it('reports why the model stopped', async () => {
+    const body = { ...okBody, choices: [{ message: { content: 'Veel dijken' }, finish_reason: 'length' }] };
+    const provider = createOpenRouterProvider({ apiKey: 'k', model: 'm', fetch: async () => jsonResponse(200, body) });
+    expect((await provider.chat([{ role: 'user', content: 'Hallo' }])).finishReason).toBe('length');
+  });
+
   it('marks cloud providers as sending text off the device', () => {
     expect(createOpenRouterProvider({ apiKey: 'k', model: 'm' }).sendsTextOffDevice).toBe(true);
   });

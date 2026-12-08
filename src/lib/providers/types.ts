@@ -29,6 +29,11 @@ export interface ChatResult {
   /** The model that actually answered, as the provider reports it. */
   model: string;
   usage?: Usage;
+  /**
+   * Why the model stopped, as reported: "stop" when it finished, "length" when
+   * it hit the token limit and the text is cut off.
+   */
+  finishReason?: string;
 }
 
 export interface ChatProvider {
