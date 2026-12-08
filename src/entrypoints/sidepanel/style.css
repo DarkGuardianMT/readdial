@@ -258,6 +258,44 @@ select:focus-visible {
   color: var(--muted);
 }
 
+.warning {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #9a6700;
+}
+
+@media (prefers-color-scheme: dark) {
+  .warning {
+    color: #d29922;
+  }
+}
+
+.notice p:last-child {
+  margin-bottom: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+/* Spending */
+
+.spend-amount {
+  margin: 0;
+}
+
+.meter {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
 /* Reader */
 
 .reader-actions {

@@ -16,6 +16,9 @@ export default defineConfig({
     // the toolbar button; no permanent access to any website.
     // (sidePanel is added automatically because a sidepanel entrypoint exists.)
     permissions: ['storage', 'activeTab', 'scripting'],
+    // The only site ReadDial talks to by itself: the cloud provider the user
+    // chose, with the user's own key.
+    host_permissions: ['https://openrouter.ai/*'],
     // An empty action gives the extension a toolbar button.
     // Clicking it opens the side panel (see background.ts).
     action: {

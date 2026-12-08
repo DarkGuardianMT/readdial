@@ -1,0 +1,141 @@
+// A small client for the OpenAI-compatible /chat/completions endpoint.
+// OpenRouter, Ollama and LM Studio all speak it, so one ~100-line client is
+// enough and we do not need the openai SDK. It uses plain fetch, so the same
+// code runs in the side panel and in Node (eval scripts).
+
+import {
+  ProviderError,
+  type ChatMessage,
+  type ChatOptions,
+  type ChatProvider,
+  type ChatResult,
+  type ProviderErrorKind,
+  type Usage,
+} from './types';
+
+export interface OpenAICompatibleConfig {
+  id: string;
+  label: string;
+  /** Base URL without the trailing path, e.g. "https://openrouter.ai/api/v1". */
+  baseUrl: string;
+  apiKey?: string;
+  model: string;
+  sendsTextOffDevice: boolean;
+  extraHeaders?: Record<string, string>;
+  /** Give up after this long. Default: 60 seconds. */
+  timeoutMs?: number;
+  /** Injected in tests; defaults to the global fetch. */
+  fetch?: typeof fetch;
+}
+
+const DEFAULT_TIMEOUT_MS = 60_000;
+
+export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): ChatProvider {
+  const fetchFn: typeof fetch = config.fetch ?? ((input, init) => fetch(input, init));
+
+  return {
+    id: config.id,
+    label: config.label,
+    sendsTextOffDevice: config.sendsTextOffDevice,
+
+    async chat(messages: ChatMessage[], options: ChatOptions = {}): Promise<ChatResult> {
+      const timeout = AbortSignal.timeout(config.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+      const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+
+      const body: Record<string, unknown> = { model: config.model, messages };
+      if (options.maxTokens !== undefined) body.max_tokens = options.maxTokens;
+      if (options.temperature !== undefined) body.temperature = options.temperature;
+
+      let response: Response;
+      try {
+        response = await fetchFn(`${config.baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+            ...config.extraHeaders,
+          },
+          body: JSON.stringify(body),
+          signal,
+        });
+      } catch (error) {
+        if (timeout.aborted) throw new ProviderError('timeout', 'The model took too long to answer.');
+        if (options.signal?.aborted) throw new ProviderError('aborted', 'The request was cancelled.');
+        throw new ProviderError('network', `Could not reach ${config.label}. Check your internet connection.`);
+      }
+
+      const json = await response.json().catch(() => null);
+
+      if (!response.ok) throw errorFromResponse(response.status, json);
+      // Some errors arrive with HTTP 200 and an "error" object in the body.
+      if (isRecord(json) && isRecord(json.error)) {
+        const code = typeof json.error.code === 'number' ? json.error.code : 502;
+        throw errorFromResponse(code, json);
+      }
+
+      return parseCompletion(json, config.model);
+    },
+  };
+}
+
+function parseCompletion(json: unknown, requestedModel: string): ChatResult {
+  if (!isRecord(json) || !Array.isArray(json.choices) || json.choices.length === 0) {
+    throw new ProviderError('bad-response', 'The model sent an answer ReadDial could not read.');
+  }
+  const message = isRecord(json.choices[0]) ? json.choices[0].message : undefined;
+  const content = isRecord(message) ? message.content : undefined;
+  if (typeof content !== 'string' && content !== null) {
+    throw new ProviderError('bad-response', 'The model sent an answer without text.');
+  }
+
+  return {
+    text: (content ?? '').trim(),
+    model: typeof json.model === 'string' ? json.model : requestedModel,
+    usage: parseUsage(json.usage),
+  };
+}
+
+function parseUsage(raw: unknown): Usage | undefined {
+  if (!isRecord(raw)) return undefined;
+  const usage: Usage = {
+    inputTokens: typeof raw.prompt_tokens === 'number' ? raw.prompt_tokens : 0,
+    outputTokens: typeof raw.completion_tokens === 'number' ? raw.completion_tokens : 0,
+  };
+  // OpenRouter reports cost in credits; one credit is one US dollar.
+  if (typeof raw.cost === 'number') usage.costUsd = raw.cost;
+  return usage;
+}
+
+export function errorKindForStatus(status: number): ProviderErrorKind {
+  switch (status) {
+    case 400:
+    case 404:
+    case 422:
+      return 'bad-request';
+    case 401:
+      return 'auth';
+    case 402:
+      return 'credits';
+    case 403:
+      return 'forbidden';
+    case 408:
+    case 504:
+      return 'timeout';
+    case 429:
+      return 'rate-limit';
+    default:
+      return status >= 500 ? 'unavailable' : 'bad-response';
+  }
+}
+
+function errorFromResponse(status: number, json: unknown): ProviderError {
+  const providerMessage =
+    isRecord(json) && isRecord(json.error) && typeof json.error.message === 'string'
+      ? json.error.message
+      : `HTTP ${status}`;
+  return new ProviderError(errorKindForStatus(status), providerMessage, status);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}

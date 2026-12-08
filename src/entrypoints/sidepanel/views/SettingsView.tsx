@@ -11,6 +11,9 @@ import {
   type Settings,
 } from '@/lib/settings/schema';
 import { saveApiKey, saveSettings } from '@/lib/settings/storage';
+import { formatUsd } from '@/lib/budget/format';
+import { TestConnection } from '../components/TestConnection';
+import { useSpend } from '../hooks/useSpend';
 
 interface SettingsViewProps {
   settings: Settings;
@@ -36,6 +39,35 @@ const LIMIT_FIELDS: { key: keyof Limits; label: string; hint: string }[] = [
     hint: 'Only the first paragraphs of very long pages are simplified.',
   },
 ];
+
+function SpendSummary({ budgetUsd }: { budgetUsd: number }) {
+  const spend = useSpend();
+  if (!spend) return null;
+  const share = budgetUsd > 0 ? Math.min(1, spend.costUsd / budgetUsd) : 1;
+
+  return (
+    <div className="field spend">
+      <span className="field-label">Spent this month</span>
+      <p className="spend-amount">
+        ${formatUsd(spend.costUsd)} of ${formatUsd(budgetUsd)} · {spend.requests} request
+        {spend.requests === 1 ? '' : 's'}
+      </p>
+      <div
+        className="meter"
+        role="meter"
+        aria-label="Share of monthly budget spent"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(share * 100)}
+      >
+        <div className="meter-fill" style={{ width: `${share * 100}%` }} />
+      </div>
+      {spend.requestsWithoutCost > 0 && (
+        <p className="hint">{spend.requestsWithoutCost} request(s) had no reported cost and are not counted.</p>
+      )}
+    </div>
+  );
+}
 
 export function SettingsView({ settings, apiKey }: SettingsViewProps) {
   const [draft, setDraft] = useState<Settings>(settings);
@@ -194,12 +226,26 @@ export function SettingsView({ settings, apiKey }: SettingsViewProps) {
             placeholder="vendor/model-name"
             aria-invalid={errors.model ? true : undefined}
           />
+          <p className="hint">
+            Copy a model id from{' '}
+            <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">
+              openrouter.ai/models
+            </a>
+            .
+          </p>
           {errors.model && <p className="error">{errors.model}</p>}
         </div>
+
+        <TestConnection
+          settings={draft}
+          apiKey={keyDraft}
+          disabled={keyDraft.trim() === '' || draft.model.trim() === '' || hasErrors(errors)}
+        />
       </fieldset>
 
       <fieldset>
         <legend>Limits</legend>
+        <SpendSummary budgetUsd={settings.limits.monthlyBudgetUsd} />
         {LIMIT_FIELDS.map(({ key, label, hint }) => {
           const range = LIMIT_RANGES[key];
           const value = draft.limits[key];
