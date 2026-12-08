@@ -1,0 +1,146 @@
+// Simplifies a page's paragraphs a few at a time and reports each paragraph's
+// state as it changes, so the panel can show results as they arrive.
+// Pure module: no browser or React APIs, so it is unit-tested directly.
+
+import { BudgetError } from '../budget/guard';
+import { describeProviderError } from '../providers/errors';
+import { ProviderError } from '../providers/types';
+
+/** Two requests at a time: fast enough, and gentle on rate limits. */
+export const SIMPLIFY_CONCURRENCY = 2;
+
+export type ParagraphState =
+  | { status: 'waiting' }
+  | { status: 'working' }
+  | { status: 'done'; text: string }
+  | { status: 'error'; message: string };
+
+export interface QueueError {
+  message: string;
+  /** True when the next requests would fail the same way (budget, key, model). */
+  stopAll: boolean;
+}
+
+/** Plain-language message for a failed paragraph; null when it was cancelled. */
+export function describeSimplifyError(error: unknown): QueueError | null {
+  if (error instanceof BudgetError) {
+    if (error.kind === 'budget') return { message: error.message, stopAll: true };
+    return {
+      message: `${error.message} Raise “Max characters per request” in Settings to simplify it.`,
+      stopAll: false,
+    };
+  }
+  if (error instanceof ProviderError) {
+    if (error.kind === 'aborted') return null;
+    const stopAll =
+      error.kind === 'auth' || error.kind === 'credits' || error.kind === 'forbidden' || error.kind === 'bad-request';
+    return { message: describeProviderError(error), stopAll };
+  }
+  if (error instanceof DOMException && error.name === 'AbortError') return null;
+  const detail = error instanceof Error ? error.message : String(error);
+  return { message: `Something went wrong: ${detail}`, stopAll: false };
+}
+
+/** Indices of the paragraphs to simplify: paragraphs only (not headings), the first `max`. */
+export function simplifiableIndices(blocks: readonly { kind: string }[], max: number): number[] {
+  const indices: number[] = [];
+  blocks.forEach((block, index) => {
+    if (block.kind === 'paragraph' && indices.length < max) indices.push(index);
+  });
+  return indices;
+}
+
+export interface SimplifyQueueOptions {
+  /** Text of each block, by index. */
+  texts: readonly string[];
+  /** The indices to simplify, in reading order. */
+  indices: readonly number[];
+  concurrency?: number;
+  run: (text: string, signal: AbortSignal) => Promise<string>;
+  onChange: (index: number, state: ParagraphState) => void;
+  describeError?: (error: unknown) => QueueError | null;
+}
+
+export interface SimplifyQueue {
+  /** Tries one failed paragraph again. */
+  retry(index: number): void;
+  /** Tries every failed paragraph again, in reading order. */
+  retryFailed(): void;
+  /** Stops everything; results that still arrive are ignored. */
+  cancel(): void;
+}
+
+export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue {
+  const concurrency = Math.max(1, options.concurrency ?? SIMPLIFY_CONCURRENCY);
+  const describeError = options.describeError ?? describeSimplifyError;
+  const controller = new AbortController();
+  const pending: number[] = [];
+  const busy = new Set<number>(); // waiting or working
+  const failed = new Set<number>();
+  let running = 0;
+
+  const report = (index: number, state: ParagraphState) => {
+    if (!controller.signal.aborted) options.onChange(index, state);
+  };
+
+  function enqueue(index: number) {
+    if (busy.has(index) || options.texts[index] === undefined) return;
+    failed.delete(index);
+    busy.add(index);
+    pending.push(index);
+    report(index, { status: 'waiting' });
+  }
+
+  function fail(index: number, message: string) {
+    busy.delete(index);
+    failed.add(index);
+    report(index, { status: 'error', message });
+  }
+
+  function pump() {
+    while (!controller.signal.aborted && running < concurrency && pending.length > 0) {
+      const index = pending.shift() as number;
+      running++;
+      report(index, { status: 'working' });
+      options
+        .run(options.texts[index] as string, controller.signal)
+        .then(
+          (text) => {
+            busy.delete(index);
+            report(index, { status: 'done', text });
+          },
+          (error: unknown) => {
+            if (controller.signal.aborted) return;
+            const described = describeError(error);
+            if (!described) return;
+            fail(index, described.message);
+            // The rest would fail the same way: stop instead of spending more requests.
+            if (described.stopAll) for (const next of pending.splice(0)) fail(next, described.message);
+          },
+        )
+        .finally(() => {
+          running--;
+          pump();
+        });
+    }
+  }
+
+  for (const index of options.indices) enqueue(index);
+  pump();
+
+  return {
+    retry(index) {
+      if (controller.signal.aborted || !failed.has(index)) return;
+      enqueue(index);
+      pump();
+    },
+    retryFailed() {
+      if (controller.signal.aborted) return;
+      for (const index of [...failed].sort((a, b) => a - b)) enqueue(index);
+      pump();
+    },
+    cancel() {
+      controller.abort();
+    },
+  };
+}

@@ -2,10 +2,14 @@ import { useId, useState } from 'react';
 import { countParagraphs, splitPastedText } from '@/lib/extract/paragraphs';
 import { readActivePage } from '@/lib/extract/read-page';
 import type { Article, ReadPageError } from '@/lib/extract/types';
-import { TARGET_LANGUAGES, type Settings } from '@/lib/settings/schema';
+import { LEVELS, TARGET_LANGUAGES, type Level, type Settings } from '@/lib/settings/schema';
+import { saveSettings } from '@/lib/settings/storage';
+import type { ParagraphState } from '@/lib/simplify/queue';
+import { useSimplification, type Simplification } from '../hooks/useSimplification';
 
 interface ReaderViewProps {
   settings: Settings;
+  apiKey: string;
   setupComplete: boolean;
   onOpenSettings: () => void;
 }
@@ -25,8 +29,10 @@ const ERROR_MESSAGES: Record<ReadPageError, string> = {
   failed: 'Something went wrong while reading this page. You can paste the text below instead.',
 };
 
-export function ReaderView({ settings, setupComplete, onOpenSettings }: ReaderViewProps) {
+export function ReaderView({ settings, apiKey, setupComplete, onOpenSettings }: ReaderViewProps) {
   const [state, setState] = useState<ReaderState>({ status: 'idle' });
+  const article = state.status === 'ready' ? state.article : null;
+  const simplification = useSimplification(article, settings, apiKey, setupComplete);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const pasteId = useId();
@@ -72,6 +78,8 @@ export function ReaderView({ settings, setupComplete, onOpenSettings }: ReaderVi
           </button>
         </div>
       )}
+
+      <LevelPicker level={settings.level} onChange={(level) => void saveSettings({ ...settings, level })} />
 
       <div className="reader-actions">
         <button
@@ -129,18 +137,54 @@ export function ReaderView({ settings, setupComplete, onOpenSettings }: ReaderVi
         </p>
       )}
 
-      {state.status === 'ready' && <ArticleView article={state.article} settings={settings} />}
+      {state.status === 'ready' && (
+        <ArticleView article={state.article} settings={settings} simplification={simplification} />
+      )}
     </section>
   );
 }
 
-function ArticleView({ article, settings }: { article: Article; settings: Settings }) {
+function LevelPicker({ level, onChange }: { level: Level; onChange: (level: Level) => void }) {
+  const id = useId();
+  return (
+    <div className="level-picker" role="radiogroup" aria-labelledby={`${id}-label`}>
+      <span className="field-label" id={`${id}-label`}>
+        Level
+      </span>
+      <div className="segmented">
+        {LEVELS.map((option) => (
+          <label key={option} className="segment">
+            <input
+              type="radio"
+              name={`${id}-level`}
+              value={option}
+              checked={level === option}
+              onChange={() => onChange(option)}
+            />
+            <span>{option}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ArticleView({
+  article,
+  settings,
+  simplification,
+}: {
+  article: Article;
+  settings: Settings;
+  simplification: Simplification;
+}) {
   const paragraphs = countParagraphs(article.blocks);
   const limit = settings.limits.maxParagraphsPerPage;
   const host = article.url ? safeHost(article.url) : null;
   const target = TARGET_LANGUAGES.find((lang) => lang.code === settings.targetLanguage);
   const pageLang = article.lang.toLowerCase();
   const otherLanguage = pageLang !== '' && !pageLang.startsWith(settings.targetLanguage);
+  const { states, provider } = simplification;
 
   return (
     <article className="article">
@@ -156,24 +200,107 @@ function ArticleView({ article, settings }: { article: Article; settings: Settin
             This page says its language is “{article.lang}”, not {target?.label ?? settings.targetLanguage}.
           </p>
         )}
-        {paragraphs > limit && (
-          <p className="hint">Long page: only the first {limit} paragraphs will be simplified.</p>
+        {provider && paragraphs > limit && (
+          <p className="hint">Long page: only the first {limit} paragraphs are simplified.</p>
         )}
+        {provider && <SimplifyStatus simplification={simplification} settings={settings} />}
       </header>
 
-      {article.blocks.map((block, index) =>
-        block.kind === 'heading' ? (
-          <h3 key={index} className="article-heading">
-            {block.text}
-          </h3>
+      {article.blocks.map((block, index) => {
+        if (block.kind === 'heading') {
+          return (
+            <h3 key={index} className="article-heading">
+              {block.text}
+            </h3>
+          );
+        }
+        const state = states[index];
+        return state ? (
+          <SimplifiedParagraph
+            key={index}
+            original={block.text}
+            state={state}
+            onRetry={() => simplification.retry(index)}
+          />
         ) : (
           <p key={index} className="article-paragraph">
             {block.text}
           </p>
-        ),
-      )}
+        );
+      })}
     </article>
   );
+}
+
+function SimplifyStatus({ simplification, settings }: { simplification: Simplification; settings: Settings }) {
+  const { states, indices, provider, retryFailed } = simplification;
+  const counts = { done: 0, error: 0, pending: 0 };
+  for (const index of indices) {
+    const status = states[index]?.status;
+    if (status === 'done') counts.done++;
+    else if (status === 'error') counts.error++;
+    else counts.pending++;
+  }
+  const total = indices.length;
+
+  return (
+    <div className="simplify-status" aria-live="polite">
+      <p className="hint">
+        {counts.pending > 0
+          ? `Simplifying to ${settings.level}… ${counts.done} of ${total} done`
+          : `Simplified to ${settings.level}: ${counts.done} of ${total} paragraph${total === 1 ? '' : 's'}`}
+      </p>
+      {counts.error > 0 && (
+        <p className="hint">
+          {counts.error} paragraph{counts.error === 1 ? '' : 's'} could not be simplified.{' '}
+          <button type="button" className="link-button" onClick={retryFailed}>
+            Try again
+          </button>
+        </p>
+      )}
+      {provider?.sendsTextOffDevice && (
+        <p className="hint">
+          Paragraphs are sent to {provider.label} ({settings.model}) to be simplified.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SimplifiedParagraph({
+  original,
+  state,
+  onRetry,
+}: {
+  original: string;
+  state: ParagraphState;
+  onRetry: () => void;
+}) {
+  switch (state.status) {
+    case 'done':
+      return <p className="article-paragraph">{state.text}</p>;
+    case 'waiting':
+    case 'working':
+      return (
+        <div className="skeleton" role="status" aria-label="Simplifying this paragraph">
+          <span />
+          <span />
+          <span />
+        </div>
+      );
+    case 'error':
+      return (
+        <div className="paragraph-error">
+          <div className="notice error-notice">
+            <p>{state.message}</p>
+            <button type="button" className="button secondary" onClick={onRetry}>
+              Retry
+            </button>
+          </div>
+          <p className="article-paragraph original-text">{original}</p>
+        </div>
+      );
+  }
 }
 
 function safeHost(url: string): string | null {

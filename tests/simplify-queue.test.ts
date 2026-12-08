@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { BudgetError } from '@/lib/budget/guard';
+import { ProviderError } from '@/lib/providers/types';
+import {
+  describeSimplifyError,
+  simplifiableIndices,
+  startSimplifyQueue,
+  type ParagraphState,
+} from '@/lib/simplify/queue';
+
+/** A run function whose calls the test resolves or rejects by hand. */
+function controllableRun() {
+  const calls: { text: string; resolve: (v: string) => void; reject: (e: unknown) => void; signal: AbortSignal }[] = [];
+  const run = (text: string, signal: AbortSignal) =>
+    new Promise<string>((resolve, reject) => calls.push({ text, resolve, reject, signal }));
+  return { run, calls };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function recorder() {
+  const states = new Map<number, ParagraphState>();
+  return { states, onChange: (index: number, state: ParagraphState) => states.set(index, state) };
+}
+
+const texts = ['Kop', 'Een.', 'Twee.', 'Drie.', 'Vier.'];
+
+describe('startSimplifyQueue', () => {
+  it('runs at most two at a time, in reading order', async () => {
+    const { run, calls } = controllableRun();
+    const { states, onChange } = recorder();
+    startSimplifyQueue({ texts, indices: [1, 2, 3, 4], run, onChange });
+
+    expect(calls.map((c) => c.text)).toEqual(['Een.', 'Twee.']);
+    expect(states.get(1)).toEqual({ status: 'working' });
+    expect(states.get(3)).toEqual({ status: 'waiting' });
+    expect(states.has(0)).toBe(false);
+
+    calls[0]?.resolve('Een!');
+    await flush();
+    expect(states.get(1)).toEqual({ status: 'done', text: 'Een!' });
+    expect(calls.map((c) => c.text)).toEqual(['Een.', 'Twee.', 'Drie.']);
+  });
+
+  it('marks one failed paragraph and keeps going', async () => {
+    const { run, calls } = controllableRun();
+    const { states, onChange } = recorder();
+    startSimplifyQueue({ texts, indices: [1, 2, 3], run, onChange });
+
+    calls[0]?.reject(new ProviderError('timeout', 'slow'));
+    await flush();
+    expect(states.get(1)).toMatchObject({ status: 'error' });
+    expect(calls).toHaveLength(3);
+  });
+
+  it('stops the rest when the budget is used up, and can try them again', async () => {
+    const { run, calls } = controllableRun();
+    const { states, onChange } = recorder();
+    const queue = startSimplifyQueue({ texts, indices: [1, 2, 3, 4], run, onChange });
+
+    calls[0]?.reject(new BudgetError('budget', 'Budget used up.'));
+    await flush();
+    expect(states.get(1)).toEqual({ status: 'error', message: 'Budget used up.' });
+    expect(states.get(3)).toEqual({ status: 'error', message: 'Budget used up.' });
+    expect(states.get(4)).toEqual({ status: 'error', message: 'Budget used up.' });
+    expect(calls).toHaveLength(2); // nothing new was sent
+
+    calls[1]?.resolve('Twee!');
+    await flush();
+    queue.retryFailed();
+    expect(calls.slice(2).map((c) => c.text)).toEqual(['Een.', 'Drie.']);
+    expect(states.get(4)).toEqual({ status: 'waiting' });
+  });
+
+  it('retries a single paragraph only when it failed', async () => {
+    const { run, calls } = controllableRun();
+    const { states, onChange } = recorder();
+    const queue = startSimplifyQueue({ texts, indices: [1], run, onChange });
+
+    queue.retry(1); // still working: ignored
+    expect(calls).toHaveLength(1);
+
+    calls[0]?.reject(new ProviderError('rate-limit', 'busy'));
+    await flush();
+    queue.retry(1);
+    expect(calls).toHaveLength(2);
+    calls[1]?.resolve('Een!');
+    await flush();
+    expect(states.get(1)).toEqual({ status: 'done', text: 'Een!' });
+  });
+
+  it('ignores everything after cancel and aborts the requests', async () => {
+    const { run, calls } = controllableRun();
+    const { states, onChange } = recorder();
+    const queue = startSimplifyQueue({ texts, indices: [1, 2, 3], run, onChange });
+
+    queue.cancel();
+    expect(calls[0]?.signal.aborted).toBe(true);
+    calls[0]?.resolve('Een!');
+    calls[1]?.reject(new ProviderError('aborted', 'cancelled'));
+    await flush();
+    expect(states.get(1)).toEqual({ status: 'working' });
+    expect(calls).toHaveLength(2);
+  });
+});
+
+describe('simplifiableIndices', () => {
+  it('takes paragraphs only, up to the per-page limit', () => {
+    const blocks = [{ kind: 'heading' }, { kind: 'paragraph' }, { kind: 'paragraph' }, { kind: 'heading' }, { kind: 'paragraph' }];
+    expect(simplifiableIndices(blocks, 10)).toEqual([1, 2, 4]);
+    expect(simplifiableIndices(blocks, 2)).toEqual([1, 2]);
+  });
+});
+
+describe('describeSimplifyError', () => {
+  it('stops everything for budget, key and model problems', () => {
+    expect(describeSimplifyError(new BudgetError('budget', 'x'))?.stopAll).toBe(true);
+    expect(describeSimplifyError(new ProviderError('auth', 'x'))?.stopAll).toBe(true);
+    expect(describeSimplifyError(new ProviderError('bad-request', 'x'))?.stopAll).toBe(true);
+  });
+
+  it('keeps going for problems of one paragraph', () => {
+    expect(describeSimplifyError(new ProviderError('rate-limit', 'x'))?.stopAll).toBe(false);
+    const tooLong = describeSimplifyError(new BudgetError('too-long', 'This text is 2400 characters.'));
+    expect(tooLong?.stopAll).toBe(false);
+    expect(tooLong?.message).toContain('Max characters per request');
+  });
+
+  it('ignores cancelled requests', () => {
+    expect(describeSimplifyError(new ProviderError('aborted', 'x'))).toBeNull();
+  });
+});

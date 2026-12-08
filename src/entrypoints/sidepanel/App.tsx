@@ -63,6 +63,7 @@ export function App() {
           >
             <ReaderView
               settings={state.settings}
+              apiKey={state.apiKey}
               setupComplete={isSetupComplete(state.settings, state.apiKey)}
               onOpenSettings={() => setTab('settings')}
             />
