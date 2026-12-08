@@ -12,8 +12,10 @@ export default defineConfig({
     name: 'ReadDial',
     description: 'Read the web at your level.',
     // storage: settings and the API key, kept in chrome.storage.local.
+    // activeTab + scripting: read the current page only after the user clicks
+    // the toolbar button; no permanent access to any website.
     // (sidePanel is added automatically because a sidepanel entrypoint exists.)
-    permissions: ['storage'],
+    permissions: ['storage', 'activeTab', 'scripting'],
     // An empty action gives the extension a toolbar button.
     // Clicking it opens the side panel (see background.ts).
     action: {

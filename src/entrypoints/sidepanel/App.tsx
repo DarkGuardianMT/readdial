@@ -46,18 +46,38 @@ export function App() {
         </nav>
       </header>
 
-      <main id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className="app-main">
-        {state.status === 'loading' ? (
+      {state.status === 'loading' ? (
+        <main className="app-main">
           <p className="placeholder">Loading…</p>
-        ) : tab === 'reader' ? (
-          <ReaderView
-            setupComplete={isSetupComplete(state.settings, state.apiKey)}
-            onOpenSettings={() => setTab('settings')}
-          />
-        ) : (
-          <SettingsView settings={state.settings} apiKey={state.apiKey} />
-        )}
-      </main>
+        </main>
+      ) : (
+        // Both views stay mounted and the inactive one is hidden, so switching
+        // to Settings does not throw away the article being read.
+        <>
+          <main
+            id="panel-reader"
+            role="tabpanel"
+            aria-labelledby="tab-reader"
+            className="app-main"
+            hidden={tab !== 'reader'}
+          >
+            <ReaderView
+              settings={state.settings}
+              setupComplete={isSetupComplete(state.settings, state.apiKey)}
+              onOpenSettings={() => setTab('settings')}
+            />
+          </main>
+          <main
+            id="panel-settings"
+            role="tabpanel"
+            aria-labelledby="tab-settings"
+            className="app-main"
+            hidden={tab !== 'settings'}
+          >
+            <SettingsView settings={state.settings} apiKey={state.apiKey} />
+          </main>
+        </>
+      )}
     </div>
   );
 }

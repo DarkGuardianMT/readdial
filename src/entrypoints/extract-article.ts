@@ -1,0 +1,25 @@
+// Injected into the current tab only when the user clicks "Read this page".
+// It is never registered as a content script, so it does not run on any page
+// by itself. Readability works on a copy of the page, so the page is not changed.
+
+import { Readability } from '@mozilla/readability';
+import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
+import type { PageExtractResult } from '@/lib/extract/types';
+
+export default defineUnlistedScript((): PageExtractResult => {
+  try {
+    const copy = document.cloneNode(true) as Document;
+    const article = new Readability(copy).parse();
+    if (!article?.content) return { ok: false, reason: 'no-article' };
+
+    return {
+      ok: true,
+      title: article.title || document.title,
+      html: article.content,
+      lang: article.lang || document.documentElement.lang || '',
+      siteName: article.siteName || null,
+    };
+  } catch (error) {
+    return { ok: false, reason: 'error', message: error instanceof Error ? error.message : String(error) };
+  }
+});
