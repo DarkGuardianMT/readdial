@@ -1,0 +1,50 @@
+// Versioned prompts for phrase help: which words and phrases in a paragraph a
+// reader may not know, and what they mean in that sentence.
+// Like the simplification prompts, a version never changes once measured.
+// Pure module: the side panel and the eval script use exactly this code.
+
+import { HELP_LANGUAGES, TARGET_LANGUAGES, type HelpLanguage, type Level, type TargetLanguage } from '../settings/schema';
+
+export interface PhrasePromptInput {
+  level: Level;
+  language: TargetLanguage;
+  helpLanguage: HelpLanguage;
+}
+
+/** Marks the line the side panel adds when the reader clicked a word. */
+export const CLICKED_WORD_MARKER = 'Clicked word:';
+
+export function PHRASE_PROMPT_V1({ level, language, helpLanguage }: PhrasePromptInput): string {
+  const target = TARGET_LANGUAGES.find((lang) => lang.code === language)?.label ?? language;
+  const help = HELP_LANGUAGES.find((lang) => lang.code === helpLanguage)?.label ?? helpLanguage;
+  return [
+    `You help someone who is learning ${target} read a text. Their level is CEFR ${level}. Their own language is ${help}.`,
+    `Find the words and phrases in the text that a ${level} reader may not understand, and say what each one means in this text.`,
+    '',
+    'Rules:',
+    `1. Always include every separable verb: split ("hangt ... af"), joined ("toeneemt", "bekendgemaakt") or with "te" ("in te nemen"). The pieces of a split verb are one phrase.`,
+    '2. Include fixed expressions and idioms as one phrase ("de handen ineenslaan", "op de kaart zetten"), and verbs with a fixed preposition when it changes the meaning ("afhangen van").',
+    `3. Skip names, numbers and words that a ${level} reader already knows.`,
+    '4. "parts": the exact words from the text, with the same spelling, in the order they appear. Give each piece of a split verb separately: ["hangt", "af"]. Never add words that are not in the text.',
+    `5. "lemma": the dictionary form in ${target}, for example "afhangen van".`,
+    `6. "meaning": a short translation in ${help} (a few words) that fits this sentence.`,
+    `7. "explanation": one short sentence in ${help} about what it means here.`,
+    '8. At most 12 phrases, in the order they appear in the text.',
+    `9. If the message ends with a line starting with "${CLICKED_WORD_MARKER}", that line is not part of the text: the reader clicked that word. The phrase that contains it must be in the list, even if it is easy.`,
+    '',
+    'Answer with JSON only, nothing else:',
+    '{"phrases":[{"parts":["..."],"lemma":"...","meaning":"...","explanation":"..."}]}',
+  ].join('\n');
+}
+
+export const PHRASE_PROMPTS = {
+  v1: PHRASE_PROMPT_V1,
+} as const;
+
+export type PhrasePromptVersion = keyof typeof PHRASE_PROMPTS;
+export const PHRASE_PROMPT_VERSIONS = Object.keys(PHRASE_PROMPTS) as PhrasePromptVersion[];
+export const LATEST_PHRASE_PROMPT_VERSION: PhrasePromptVersion = 'v1';
+
+export function isPhrasePromptVersion(value: string): value is PhrasePromptVersion {
+  return Object.hasOwn(PHRASE_PROMPTS, value);
+}

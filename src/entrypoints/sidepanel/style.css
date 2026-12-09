@@ -434,15 +434,97 @@ a {
   margin-bottom: 14px;
 }
 
-.simplified > .article-paragraph {
+.readable {
+  margin-bottom: 12px;
+}
+
+.simplified .readable {
+  margin-bottom: 0;
+}
+
+.readable > .article-paragraph {
   margin-bottom: 2px;
+}
+
+.clickable-text {
+  cursor: pointer;
+}
+
+.paragraph-actions {
+  display: flex;
+  gap: 14px;
 }
 
 .original-block {
   margin: 6px 0 0;
   padding-left: 10px;
   border-left: 3px solid var(--border);
+}
+
+.original-block .article-paragraph {
   font-size: 15px;
+}
+
+/* Phrase help */
+
+.phrase-part {
+  padding: 0;
+  border: 0;
+  border-bottom: 2px dotted var(--accent);
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.phrase-part.highlight {
+  border-bottom-style: solid;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.phrase-part:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.phrase-card {
+  position: relative;
+  margin: 8px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+}
+
+.phrase-card p {
+  margin: 0;
+}
+
+.phrase-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 44px;
+}
+
+.phrase-meaning {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.phrase-explanation {
+  font-size: 14px;
+}
+
+.phrase-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+}
+
+.phrase-error {
+  color: var(--danger, inherit);
 }
 
 .original-block[hidden] {

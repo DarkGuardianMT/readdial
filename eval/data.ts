@@ -35,3 +35,30 @@ export function loadSplit(split: Split): EvalItem[] {
       }
     });
 }
+
+/** One sentence for the phrase help eval, with the phrases a reader needs explained. */
+export interface PhraseItem {
+  id: string;
+  /** The dev paragraph the sentence is quoted from. */
+  source_id: string;
+  text: string;
+  expected: { parts: string[]; lemma: string; meaning_tr: string }[];
+  source_url: string;
+  source: string;
+  license: string;
+  retrieved: string;
+}
+
+export function loadPhraseItems(): PhraseItem[] {
+  const raw = readFileSync(join(DATA_DIR, 'phrases-dev.jsonl'), 'utf8');
+  return raw
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line, index) => {
+      try {
+        return JSON.parse(line) as PhraseItem;
+      } catch {
+        throw new Error(`phrases-dev.jsonl line ${index + 1} is not valid JSON.`);
+      }
+    });
+}

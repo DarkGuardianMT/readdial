@@ -13,6 +13,8 @@ export interface ChatMessage {
 export interface ChatOptions {
   maxTokens?: number;
   temperature?: number;
+  /** Ask for a JSON object as the answer, where the model supports it. */
+  responseFormat?: 'json';
   /** Lets the caller cancel the request (for example when the panel closes). */
   signal?: AbortSignal;
 }

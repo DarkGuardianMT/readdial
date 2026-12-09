@@ -9,6 +9,10 @@ source on that day.
 paragraph keeps the license of its source, as listed here and in the `license`
 field of every line.
 
+The phrase help set (`phrases-dev.jsonl`) quotes single sentences from the
+dev paragraphs below; each entry names its paragraph (`source_id`) and
+carries the same source and license.
+
 ## Rijksoverheid.nl — CC0 1.0
 
 Texts from [Rijksoverheid.nl](https://www.rijksoverheid.nl/), the website of

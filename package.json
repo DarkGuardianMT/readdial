@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "eval": "node --env-file-if-exists=.env --import tsx eval/run.ts",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "eval:phrases": "node --env-file-if-exists=.env --import tsx eval/phrases.ts"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

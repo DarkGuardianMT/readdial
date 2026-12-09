@@ -45,6 +45,8 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
       const body: Record<string, unknown> = { model: config.model, messages };
       if (options.maxTokens !== undefined) body.max_tokens = options.maxTokens;
       if (options.temperature !== undefined) body.temperature = options.temperature;
+      // Models without JSON mode ignore this on OpenRouter; the answer is still checked.
+      if (options.responseFormat === 'json') body.response_format = { type: 'json_object' };
 
       let response: Response;
       try {

@@ -1,0 +1,193 @@
+import { describe, expect, it } from 'vitest';
+import { analyzePhrases, buildPhraseMessages, parsePhraseAnswer, type Phrase } from '@/lib/phrases/analyze';
+import { findParts, locatePhrases, phraseAt, phraseLabel, segmentText, sentenceAt, tokenize, wordAt } from '@/lib/phrases/locate';
+import { PHRASE_PROMPT_V1, isPhrasePromptVersion } from '@/lib/phrases/prompts';
+import { ProviderError, type ChatProvider } from '@/lib/providers/types';
+
+const phrase = (parts: string[], lemma = parts.join(' ')): Phrase => ({ parts, lemma, meaning: 'm', explanation: 'e' });
+
+describe('tokenize', () => {
+  it('finds words with their positions and sentences', () => {
+    const tokens = tokenize('Verder hangt de korting af. Dat klopt.');
+    expect(tokens.map((t) => t.word)).toEqual(['Verder', 'hangt', 'de', 'korting', 'af', 'Dat', 'klopt']);
+    expect(tokens.map((t) => t.sentence)).toEqual([0, 0, 0, 0, 0, 1, 1]);
+    expect(tokens[1]).toMatchObject({ start: 7, end: 12 });
+  });
+
+  it('keeps times and decimals in one sentence', () => {
+    const tokens = tokenize('Om 9.23 uur en 7,4 meter.');
+    expect(new Set(tokens.map((t) => t.sentence))).toEqual(new Set([0]));
+  });
+
+  it('keeps apostrophes and hyphens inside a word', () => {
+    expect(tokenize("statiegeldlogo's van Yeşilgöz-Zegerius").map((t) => t.word)).toEqual([
+      "statiegeldlogo's",
+      'van',
+      'Yeşilgöz-Zegerius',
+    ]);
+  });
+});
+
+describe('findParts', () => {
+  const tokens = tokenize('Verder hangt de korting af van uw inkomen. Het hangt af.');
+
+  it('finds the pieces of a split verb in order, in one sentence', () => {
+    expect(findParts(tokens, ['hangt', 'af'])).toEqual([[1], [4]]);
+  });
+
+  it('matches several words in one part, ignoring case', () => {
+    expect(findParts(tokens, ['Hangt', 'af van'])).toEqual([[1], [4, 5]]);
+  });
+
+  it('does not join pieces across sentences', () => {
+    const split = tokenize('Hij neemt het. Af en toe.');
+    expect(findParts(split, ['neemt', 'af'])).toBeNull();
+  });
+
+  it('skips words that are already taken', () => {
+    expect(findParts(tokens, ['hangt', 'af'], new Set([1]))).toEqual([[9], [10]]);
+  });
+
+  it('returns null for words that are not in the text', () => {
+    expect(findParts(tokens, ['afhangen'])).toBeNull();
+    expect(findParts(tokens, [])).toBeNull();
+  });
+});
+
+describe('locatePhrases', () => {
+  const text = 'De vraag neemt immers langzaam af, terwijl de vraag naar laden toeneemt.';
+
+  it('returns character spans for every part', () => {
+    const [located] = locatePhrases(text, [phrase(['neemt', 'af'])]);
+    expect(located?.spans.map((s) => text.slice(s.start, s.end))).toEqual(['neemt', 'af']);
+  });
+
+  it('drops phrases that are not in the text or overlap an earlier one', () => {
+    const located = locatePhrases(text, [phrase(['neemt', 'af']), phrase(['afnemen']), phrase(['af']), phrase(['toeneemt'])]);
+    expect(located.map((p) => p.lemma)).toEqual(['neemt af', 'toeneemt']);
+  });
+
+  it('respects phrases that are already shown', () => {
+    const first = locatePhrases(text, [phrase(['toeneemt'])]);
+    const more = locatePhrases(text, [phrase(['toeneemt']), phrase(['langzaam'])], first);
+    expect(more.map((p) => p.lemma)).toEqual(['langzaam']);
+  });
+
+  it('finds the phrase at a click position', () => {
+    const located = locatePhrases(text, [phrase(['neemt', 'af'])]);
+    expect(phraseAt(located, text.indexOf('af,'))?.lemma).toBe('neemt af');
+    expect(phraseAt(located, text.indexOf('langzaam'))).toBeUndefined();
+  });
+});
+
+describe('wordAt and sentenceAt', () => {
+  const text = 'Dat is duur. Verder hangt de korting af van uw inkomen. Klaar!';
+
+  it('finds the clicked word and its sentence', () => {
+    const at = text.indexOf('korting') + 2;
+    expect(wordAt(text, at)?.word).toBe('korting');
+    expect(sentenceAt(text, at)).toBe('Verder hangt de korting af van uw inkomen.');
+  });
+
+  it('returns nothing between words', () => {
+    expect(wordAt(text, text.indexOf(' is'))).toBeUndefined();
+    expect(sentenceAt(text, text.indexOf(' is'))).toBe('');
+  });
+});
+
+describe('segmentText', () => {
+  it('splits the text so that it joins back to the original', () => {
+    const text = 'Verder hangt de korting af van uw inkomen.';
+    const located = locatePhrases(text, [phrase(['hangt', 'af van'])]);
+    const segments = segmentText(text, located);
+    expect(segments.map((s) => s.text).join('')).toBe(text);
+    expect(segments.filter((s) => s.phrase === 0).map((s) => s.text)).toEqual(['hangt', 'af van']);
+  });
+});
+
+describe('parsePhraseAnswer', () => {
+  it('reads plain JSON', () => {
+    const raw = '{"phrases":[{"parts":["hangt","af"],"lemma":"afhangen van","meaning":"-e bağlı olmak","explanation":"x"}]}';
+    expect(parsePhraseAnswer(raw)).toEqual([
+      { parts: ['hangt', 'af'], lemma: 'afhangen van', meaning: '-e bağlı olmak', explanation: 'x' },
+    ]);
+  });
+
+  it('reads JSON inside a code fence or with text around it', () => {
+    const raw = 'Here you go:\n```json\n{"phrases":[{"parts":["toeneemt"],"lemma":"toenemen","meaning":"artmak"}]}\n```';
+    expect(parsePhraseAnswer(raw)).toEqual([{ parts: ['toeneemt'], lemma: 'toenemen', meaning: 'artmak', explanation: '' }]);
+  });
+
+  it('drops entries without parts or meaning', () => {
+    const raw = '{"phrases":[{"parts":[],"meaning":"a"},{"parts":["x"]},{"parts":[" y "],"meaning":"b"},"junk"]}';
+    expect(parsePhraseAnswer(raw)).toEqual([{ parts: ['y'], lemma: 'y', meaning: 'b', explanation: '' }]);
+  });
+
+  it('accepts an empty list', () => {
+    expect(parsePhraseAnswer('{"phrases":[]}')).toEqual([]);
+  });
+
+  it('throws when there is no phrase list', () => {
+    expect(() => parsePhraseAnswer('Sorry, I cannot help.')).toThrow(ProviderError);
+    expect(() => parsePhraseAnswer('{"words":[]}')).toThrow(ProviderError);
+  });
+});
+
+describe('prompt and messages', () => {
+  it('names the level and both languages', () => {
+    const prompt = PHRASE_PROMPT_V1({ level: 'B1', language: 'nl', helpLanguage: 'tr' });
+    expect(prompt).toContain('CEFR B1');
+    expect(prompt).toContain('learning Dutch');
+    expect(prompt).toContain('Their own language is Turkish');
+    expect(isPhrasePromptVersion('v1')).toBe(true);
+    expect(isPhrasePromptVersion('toString')).toBe(false);
+  });
+
+  it('adds the clicked word and its sentence', () => {
+    const text = 'Dat is duur. Verder hangt de korting af.';
+    const messages = buildPhraseMessages(text, { level: 'B1', language: 'nl', helpLanguage: 'en', focus: text.indexOf('af.') });
+    expect(messages[1]?.content).toBe(`${text}\n\nClicked word: "af" in "Verder hangt de korting af."`);
+    const plain = buildPhraseMessages(text, { level: 'B1', language: 'nl', helpLanguage: 'en' });
+    expect(plain[1]?.content).toBe(text);
+  });
+});
+
+describe('analyzePhrases', () => {
+  const fake = (text: string, finishReason = 'stop'): ChatProvider & { options: unknown[] } => {
+    const options: unknown[] = [];
+    return {
+      id: 'fake',
+      label: 'Fake',
+      sendsTextOffDevice: false,
+      options,
+      async chat(_messages, opts) {
+        options.push(opts);
+        return { text, model: 'fake/model', finishReason };
+      },
+    };
+  };
+  const text = 'Verder hangt de korting af van uw inkomen.';
+  const opts = { level: 'B1', language: 'nl', helpLanguage: 'tr' } as const;
+
+  it('asks for JSON and locates the phrases', async () => {
+    const provider = fake('{"phrases":[{"parts":["hangt","af"],"lemma":"afhangen","meaning":"bağlı olmak"},{"parts":["bestaat niet"],"meaning":"yok"}]}');
+    const result = await analyzePhrases(provider, text, opts);
+    expect(result.phrases.map((p) => p.lemma)).toEqual(['afhangen']);
+    expect(result.dropped).toBe(1);
+    expect(provider.options[0]).toMatchObject({ responseFormat: 'json', temperature: 0.2 });
+  });
+
+  it('rejects a cut-off answer', async () => {
+    await expect(analyzePhrases(fake('{"phrases":[', 'length'), text, opts)).rejects.toThrow(/cut off/);
+  });
+});
+
+describe('phraseLabel', () => {
+  it('puts "…" only where other words come in between', () => {
+    const text = 'Zo zetten zij hun innovaties op de kaart te zetten. Verder hangt de korting af.';
+    const [split] = locatePhrases(text, [phrase(['hangt', 'af'])]);
+    expect(split && phraseLabel(text, split.spans)).toBe('hangt … af');
+    const [joined] = locatePhrases(text, [phrase(['op', 'de', 'kaart', 'te', 'zetten'])]);
+    expect(joined && phraseLabel(text, joined.spans)).toBe('op de kaart te zetten');
+  });
+});

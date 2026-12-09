@@ -86,3 +86,23 @@ Useful options (`npm run eval -- --help` lists them all):
 
 Free models on OpenRouter have rate limits. The script runs one paragraph at
 a time and waits and retries when it is told to slow down.
+
+## Phrase help
+
+`data/phrases-dev.jsonl` holds 15 sentences for the phrase help prompt
+(`src/lib/phrases/`). Each one is quoted word for word from a dev paragraph
+(`source_id`) and lists the phrases a B1 reader needs explained, with a short
+Turkish meaning: separable verbs (split, joined or with "te") and fixed
+expressions. 18 expected phrases in all.
+
+```sh
+npm run eval:phrases
+npm run eval:phrases -- --model vendor/model-name --help-language en
+```
+
+The report goes to `../reports/YYYY-MM-DD-phrases-v1-B1-tr-<model>.md`. The
+automatic check is whether the model sent a usable phrase list and marked
+every expected phrase with all its words ("hangt" and "af"). Whether each
+meaning is right is scored by hand: 2 right, 1 roughly right or vague, 0 wrong,
+missing or in the wrong language. `--dry-run` answers with the expected
+phrases, to test the pipeline without a model; `--budget` defaults to $0.10.

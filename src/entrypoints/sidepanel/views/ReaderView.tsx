@@ -5,10 +5,12 @@ import { countParagraphs, splitPastedText } from '@/lib/extract/paragraphs';
 import { readActivePage } from '@/lib/extract/read-page';
 import { hasSiteAccess, removeSiteAccess, requestSiteAccess, siteMatchPattern } from '@/lib/extract/site-access';
 import type { Article, ReadPageError } from '@/lib/extract/types';
-import { LEVELS, TARGET_LANGUAGES, type Level, type Settings } from '@/lib/settings/schema';
+import { LEVELS, TARGET_LANGUAGES, type HelpLanguage, type Level, type Settings } from '@/lib/settings/schema';
 import { saveSettings } from '@/lib/settings/storage';
 import type { ParagraphState } from '@/lib/simplify/queue';
+import { ReadableText } from '../components/ReadableText';
 import { useOriginals, type Originals } from '../hooks/useOriginals';
+import { usePhraseHelp, type PhraseHelp } from '../hooks/usePhraseHelp';
 import { useSimplification, type Simplification } from '../hooks/useSimplification';
 
 interface ReaderViewProps {
@@ -38,6 +40,7 @@ export function ReaderView({ settings, apiKey, setupComplete, onOpenSettings }: 
   const article = state.status === 'ready' ? state.article : null;
   const simplification = useSimplification(article, settings, apiKey, setupComplete);
   const originals = useOriginals(article);
+  const phraseHelp = usePhraseHelp(simplification.provider, settings);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const pasteId = useId();
@@ -163,6 +166,7 @@ export function ReaderView({ settings, apiKey, setupComplete, onOpenSettings }: 
           settings={settings}
           simplification={simplification}
           originals={originals}
+          phraseHelp={phraseHelp}
         />
       )}
     </section>
@@ -199,11 +203,13 @@ function ArticleView({
   settings,
   simplification,
   originals,
+  phraseHelp,
 }: {
   article: Article;
   settings: Settings;
   simplification: Simplification;
   originals: Originals;
+  phraseHelp: PhraseHelp;
 }) {
   const paragraphs = countParagraphs(article.blocks);
   const limit = settings.limits.maxParagraphsPerPage;
@@ -244,6 +250,7 @@ function ArticleView({
             Show all originals
           </label>
         )}
+        {phraseHelp.available && <p className="hint">Click a word to see what it means in this sentence.</p>}
       </header>
 
       {article.blocks.map((block, index) => {
@@ -263,13 +270,19 @@ function ArticleView({
             lang={settings.targetLanguage}
             originalLang={originalLang}
             originalShown={originals.isShown(index)}
+            helpLanguage={settings.helpLanguage}
+            phraseHelp={phraseHelp}
             onToggleOriginal={() => originals.toggle(index)}
             onRetry={() => simplification.retry(index)}
           />
         ) : (
-          <p key={index} className="article-paragraph">
-            {block.text}
-          </p>
+          <ReadableText
+            key={index}
+            text={block.text}
+            lang={originalLang}
+            helpLanguage={settings.helpLanguage}
+            phraseHelp={phraseHelp}
+          />
         );
       })}
     </article>
@@ -361,6 +374,8 @@ function SimplifiedParagraph({
   lang,
   originalLang,
   originalShown,
+  helpLanguage,
+  phraseHelp,
   onToggleOriginal,
   onRetry,
 }: {
@@ -369,6 +384,8 @@ function SimplifiedParagraph({
   lang: string;
   originalLang: string;
   originalShown: boolean;
+  helpLanguage: HelpLanguage;
+  phraseHelp: PhraseHelp;
   onToggleOriginal: () => void;
   onRetry: () => void;
 }) {
@@ -377,21 +394,34 @@ function SimplifiedParagraph({
     case 'done':
       return (
         <div className="simplified">
-          <p className="article-paragraph" lang={lang}>
-            {state.text}
-          </p>
-          <button
-            type="button"
-            className="link-button original-toggle"
-            aria-expanded={originalShown}
-            aria-controls={originalId}
-            onClick={onToggleOriginal}
-          >
-            {originalShown ? 'Hide original' : 'Original'}
-          </button>
-          <p id={originalId} className="article-paragraph original-text original-block" lang={originalLang} hidden={!originalShown}>
-            {original}
-          </p>
+          <ReadableText
+            text={state.text}
+            lang={lang}
+            helpLanguage={helpLanguage}
+            phraseHelp={phraseHelp}
+            actions={
+              <button
+                type="button"
+                className="link-button original-toggle"
+                aria-expanded={originalShown}
+                aria-controls={originalId}
+                onClick={onToggleOriginal}
+              >
+                {originalShown ? 'Hide original' : 'Original'}
+              </button>
+            }
+          />
+          <div id={originalId} className="original-block" hidden={!originalShown}>
+            {originalShown && (
+              <ReadableText
+                text={original}
+                lang={originalLang}
+                helpLanguage={helpLanguage}
+                phraseHelp={phraseHelp}
+                className="original-text"
+              />
+            )}
+          </div>
         </div>
       );
     case 'waiting':
