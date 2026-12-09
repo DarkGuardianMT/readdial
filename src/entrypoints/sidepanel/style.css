@@ -420,3 +420,31 @@ a {
 .original-text {
   color: var(--muted);
 }
+
+.show-originals {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.simplified {
+  margin-bottom: 14px;
+}
+
+.simplified > .article-paragraph {
+  margin-bottom: 2px;
+}
+
+.original-block {
+  margin: 6px 0 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--border);
+  font-size: 15px;
+}
+
+.original-block[hidden] {
+  display: none;
+}
