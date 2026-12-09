@@ -19,8 +19,12 @@ export default defineConfig({
     // The only site ReadDial talks to by itself: the cloud provider the user
     // chose, with the user's own key.
     host_permissions: ['https://openrouter.ai/*'],
+    // Nothing is asked at install time. Only when the user clicks
+    // "Always allow on this site" does Chrome ask for that one site
+    // (see src/lib/extract/site-access.ts).
+    optional_host_permissions: ['https://*/*', 'http://*/*'],
     // An empty action gives the extension a toolbar button.
-    // Clicking it opens the side panel (see background.ts).
+    // Clicking it opens the side panel and grants activeTab (see background.ts).
     action: {
       default_title: 'Open ReadDial',
     },

@@ -1,6 +1,9 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { browser } from 'wxt/browser';
+import { isActionClickedMessage } from '@/lib/extract/messages';
 import { countParagraphs, splitPastedText } from '@/lib/extract/paragraphs';
 import { readActivePage } from '@/lib/extract/read-page';
+import { hasSiteAccess, removeSiteAccess, requestSiteAccess, siteMatchPattern } from '@/lib/extract/site-access';
 import type { Article, ReadPageError } from '@/lib/extract/types';
 import { LEVELS, TARGET_LANGUAGES, type Level, type Settings } from '@/lib/settings/schema';
 import { saveSettings } from '@/lib/settings/storage';
@@ -24,7 +27,7 @@ const ERROR_MESSAGES: Record<ReadPageError, string> = {
   restricted:
     'Chrome does not let extensions read this page (browser pages, the Web Store and similar). Open an article on a normal website, or paste the text below.',
   'no-access':
-    'ReadDial cannot read this tab yet. Click the ReadDial button in the toolbar while the article is open, then try again. Or paste the text below.',
+    'ReadDial may only read a page right after you click its button in the toolbar. Click the ReadDial button now and the page is read at once. Or paste the text below.',
   'no-article': 'No article text was found on this page. You can paste the text below instead.',
   failed: 'Something went wrong while reading this page. You can paste the text below instead.',
 };
@@ -36,6 +39,21 @@ export function ReaderView({ settings, apiKey, setupComplete, onOpenSettings }: 
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const pasteId = useId();
+
+  // A click on the toolbar button gives access to the tab (activeTab). If we
+  // are waiting for exactly that, read the page straight away.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  useEffect(() => {
+    const listener = (message: unknown) => {
+      const current = stateRef.current;
+      if (isActionClickedMessage(message) && current.status === 'error' && current.error === 'no-access') {
+        void handleReadPage();
+      }
+    };
+    browser.runtime.onMessage.addListener(listener);
+    return () => browser.runtime.onMessage.removeListener(listener);
+  }, []);
 
   async function handleReadPage() {
     setState({ status: 'reading' });
@@ -203,6 +221,7 @@ function ArticleView({
         {provider && paragraphs > limit && (
           <p className="hint">Long page: only the first {limit} paragraphs are simplified.</p>
         )}
+        {article.source === 'page' && article.url && <SiteAccess url={article.url} />}
         {provider && <SimplifyStatus simplification={simplification} settings={settings} />}
       </header>
 
@@ -229,6 +248,50 @@ function ArticleView({
         );
       })}
     </article>
+  );
+}
+
+/** Offers lasting access to this one site, so new pages there need no toolbar click. */
+function SiteAccess({ url }: { url: string }) {
+  const [granted, setGranted] = useState<boolean | null>(null);
+  const host = safeHost(url);
+
+  useEffect(() => {
+    let active = true;
+    setGranted(null);
+    hasSiteAccess(url)
+      .then((value) => active && setGranted(value))
+      .catch(() => active && setGranted(null));
+    return () => {
+      active = false;
+    };
+  }, [url]);
+
+  if (!host || !siteMatchPattern(url) || granted === null) return null;
+
+  if (granted) {
+    return (
+      <p className="hint">
+        ReadDial can read pages on {host} without a click on its toolbar button.{' '}
+        <button type="button" className="link-button" onClick={() => void removeSiteAccess(url).then((removed) => removed && setGranted(false))}>
+          Remove
+        </button>
+      </p>
+    );
+  }
+
+  return (
+    <p className="hint">
+      <button
+        type="button"
+        className="link-button"
+        // Chrome only shows its permission prompt when this runs straight from the click.
+        onClick={() => void requestSiteAccess(url).then(setGranted).catch(() => setGranted(false))}
+      >
+        Always allow on {host}
+      </button>{' '}
+      so other pages there can be read without the toolbar button.
+    </p>
   );
 }
 
