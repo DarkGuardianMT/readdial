@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LOCAL_MODELS } from '@/lib/local/models';
 import {
   DEFAULT_SETTINGS,
   hasErrors,
@@ -54,10 +55,18 @@ describe('validateSettings', () => {
 });
 
 describe('isSetupComplete', () => {
-  it('needs both an API key and a model', () => {
-    expect(isSetupComplete(settingsWith({ model: 'vendor/model' }), '')).toBe(false);
-    expect(isSetupComplete(settingsWith({ model: '  ' }), 'key')).toBe(false);
-    expect(isSetupComplete(settingsWith({ model: 'vendor/model' }), 'key')).toBe(true);
+  it('needs both an API key and a model for the cloud', () => {
+    const cloud = (model: string) => settingsWith({ provider: 'openrouter', model });
+    expect(isSetupComplete(cloud('vendor/model'), '', [])).toBe(false);
+    expect(isSetupComplete(cloud('  '), 'key', [])).toBe(false);
+    expect(isSetupComplete(cloud('vendor/model'), 'key', [])).toBe(true);
+  });
+
+  it('needs the chosen model to be downloaded for the local provider', () => {
+    const local = settingsWith({ provider: 'webllm', localModel: LOCAL_MODELS[0].id });
+    expect(isSetupComplete(local, 'key', [])).toBe(false);
+    expect(isSetupComplete(local, '', [LOCAL_MODELS[1].id])).toBe(false);
+    expect(isSetupComplete(local, '', [LOCAL_MODELS[0].id])).toBe(true);
   });
 });
 
@@ -72,5 +81,13 @@ describe('withDefaults', () => {
     expect(merged.limits.monthlyBudgetUsd).toBe(5);
     expect(merged.limits.maxCharsPerRequest).toBe(DEFAULT_SETTINGS.limits.maxCharsPerRequest);
     expect(merged.helpLanguage).toBe(DEFAULT_SETTINGS.helpLanguage);
+  });
+
+  it('keeps the cloud provider of someone who already uses it', () => {
+    expect(withDefaults({ provider: 'openrouter', model: 'vendor/model' }).provider).toBe('openrouter');
+  });
+
+  it('replaces a local model that is no longer offered', () => {
+    expect(withDefaults({ localModel: 'old-model' as Settings['localModel'] }).localModel).toBe(DEFAULT_SETTINGS.localModel);
   });
 });

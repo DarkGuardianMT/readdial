@@ -1,0 +1,224 @@
+import { describe, expect, it, vi } from 'vitest';
+import { LocalEngine, type WorkerLike } from '@/lib/local/engine';
+import { describeLocalError } from '@/lib/local/errors';
+import { LOCAL_MODELS, formatGigabytes, isLocalModelId } from '@/lib/local/models';
+import type { WorkerRequest, WorkerResponse } from '@/lib/local/protocol';
+import { checkLocalSupport } from '@/lib/local/support';
+import { stripThinking } from '@/lib/local/text';
+import type { ChatMessage } from '@/lib/providers/types';
+import { createWebLLMProvider } from '@/lib/providers/webllm';
+
+const QWEN = LOCAL_MODELS[0].id;
+const GEMMA = LOCAL_MODELS[1].id;
+
+class FakeWorker implements WorkerLike {
+  sent: WorkerRequest[] = [];
+  terminated = false;
+  onmessage: WorkerLike['onmessage'] = null;
+  onerror: WorkerLike['onerror'] = null;
+  postMessage(message: WorkerRequest) {
+    this.sent.push(message);
+  }
+  terminate() {
+    this.terminated = true;
+  }
+  reply(data: WorkerResponse) {
+    this.onmessage?.({ data } as MessageEvent<WorkerResponse>);
+  }
+  chats() {
+    return this.sent.filter((message) => message.type === 'chat');
+  }
+}
+
+function setup() {
+  const workers: FakeWorker[] = [];
+  const onLoaded = vi.fn();
+  const onMissing = vi.fn();
+  const engine = new LocalEngine({
+    createWorker: () => {
+      const worker = new FakeWorker();
+      workers.push(worker);
+      return worker;
+    },
+    onLoaded,
+    onMissing,
+  });
+  const worker = (index = 0) => {
+    const found = workers[index];
+    if (!found) throw new Error(`no worker ${index}`);
+    return found;
+  };
+  return { engine, workers, worker, onLoaded, onMissing };
+}
+
+const ask = (content: string): ChatMessage[] => [{ role: 'user', content }];
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('LocalEngine', () => {
+  it('downloads a model and reports progress', async () => {
+    const { engine, worker, onLoaded } = setup();
+    const download = engine.download(QWEN);
+    expect(worker().sent).toEqual([{ type: 'load', model: QWEN, allowDownload: true }]);
+    worker().reply({ type: 'progress', phase: 'downloading', progress: 0.4 });
+    expect(engine.getStatus()).toEqual({ kind: 'downloading', model: QWEN, progress: 0.4 });
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await download;
+    expect(engine.getStatus()).toEqual({ kind: 'ready', model: QWEN });
+    expect(onLoaded).toHaveBeenCalledWith(QWEN);
+  });
+
+  it('never starts a download just to answer a request', async () => {
+    const { engine, worker, onMissing } = setup();
+    const chat = engine.chat(QWEN, ask('a'));
+    expect(worker().sent[0]).toMatchObject({ type: 'load', allowDownload: false });
+    worker().reply({ type: 'load-error', kind: 'model-missing', message: 'gone' });
+    await expect(chat).rejects.toMatchObject({ kind: 'model-missing' });
+    expect(onMissing).toHaveBeenCalledWith(QWEN);
+  });
+
+  it('runs requests one at a time and streams the text', async () => {
+    const { engine, worker } = setup();
+    const onText = vi.fn();
+    const first = engine.chat(QWEN, ask('a'), { onText, maxTokens: 4096, responseFormat: 'json', jsonSchema: { type: 'object' } });
+    const second = engine.chat(QWEN, ask('b'));
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await tick();
+    expect(worker().chats()).toHaveLength(1);
+    expect(worker().chats()[0]).toMatchObject({ messages: ask('a'), maxTokens: 1536, jsonSchema: '{"type":"object"}' });
+
+    worker().reply({ type: 'text', id: 1, text: 'Hal' });
+    expect(onText).toHaveBeenCalledWith('Hal');
+    worker().reply({ type: 'done', id: 1, text: 'Hallo', finishReason: 'stop' });
+    expect(await first).toMatchObject({ text: 'Hallo', model: QWEN, finishReason: 'stop' });
+
+    await tick();
+    expect(worker().chats()).toHaveLength(2);
+    worker().reply({ type: 'done', id: 2, text: 'B', finishReason: 'stop' });
+    expect((await second).text).toBe('B');
+  });
+
+  it('interrupts a cancelled request and then runs the next one', async () => {
+    const { engine, worker } = setup();
+    const controller = new AbortController();
+    const onText = vi.fn();
+    const first = engine.chat(QWEN, ask('a'), { signal: controller.signal, onText });
+    const second = engine.chat(QWEN, ask('b'));
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await tick();
+    controller.abort();
+    expect(worker().sent.at(-1)).toEqual({ type: 'interrupt' });
+    worker().reply({ type: 'text', id: 1, text: 'late' });
+    worker().reply({ type: 'done', id: 1, text: 'half', finishReason: 'abort' });
+    await expect(first).rejects.toMatchObject({ kind: 'aborted' });
+    expect(onText).not.toHaveBeenCalled();
+    await tick();
+    expect(worker().chats()).toHaveLength(2);
+    worker().reply({ type: 'done', id: 2, text: 'B', finishReason: 'stop' });
+    expect((await second).text).toBe('B');
+  });
+
+  it('skips a request that was cancelled while it waited', async () => {
+    const { engine, worker } = setup();
+    const controller = new AbortController();
+    const first = engine.chat(QWEN, ask('a'));
+    const second = engine.chat(QWEN, ask('b'), { signal: controller.signal });
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await tick();
+    controller.abort();
+    worker().reply({ type: 'done', id: 1, text: 'A', finishReason: 'stop' });
+    await first;
+    await expect(second).rejects.toMatchObject({ kind: 'aborted' });
+    expect(worker().chats()).toHaveLength(1);
+  });
+
+  it('frees the old model before it loads another one', async () => {
+    const { engine, worker } = setup();
+    const old = engine.chat(QWEN, ask('a'));
+    void engine.download(GEMMA).catch(() => {});
+    expect(worker(0).terminated).toBe(true);
+    await expect(old).rejects.toMatchObject({ kind: 'unavailable' });
+    worker(1).reply({ type: 'progress', phase: 'downloading', progress: 0.1 });
+    await expect(engine.chat(QWEN, ask('b'))).rejects.toThrow(/being downloaded/);
+    expect(worker(1).terminated).toBe(false);
+  });
+
+  it('starts fresh after the graphics card was lost', async () => {
+    const { engine, worker } = setup();
+    const chat = engine.chat(QWEN, ask('a'));
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await tick();
+    worker().reply({ type: 'chat-error', id: 1, kind: 'device', message: 'lost' });
+    await expect(chat).rejects.toMatchObject({ kind: 'device' });
+    expect(engine.getStatus().kind).toBe('error');
+    void engine.chat(QWEN, ask('a')).catch(() => {});
+    expect(worker(1).sent[0]).toMatchObject({ type: 'load' });
+  });
+
+  it('stops a download', async () => {
+    const { engine, worker } = setup();
+    const download = engine.download(QWEN);
+    engine.stop();
+    await expect(download).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(worker().terminated).toBe(true);
+    expect(engine.getStatus()).toEqual({ kind: 'idle' });
+  });
+});
+
+describe('createWebLLMProvider', () => {
+  it('keeps the text on the device', async () => {
+    const chat = vi.fn().mockResolvedValue({ text: 'ok', model: QWEN });
+    const provider = createWebLLMProvider({ model: QWEN, engine: { chat } });
+    expect(provider.sendsTextOffDevice).toBe(false);
+    await provider.chat(ask('a'), { temperature: 0 });
+    expect(chat).toHaveBeenCalledWith(QWEN, ask('a'), { temperature: 0 });
+  });
+});
+
+describe('stripThinking', () => {
+  it('shows nothing until the thinking block is closed', () => {
+    expect(stripThinking('<thi')).toBe('');
+    expect(stripThinking('<think>\nhmm')).toBe('');
+    expect(stripThinking('<think>\n\n</think>\n\nDe dijk')).toBe('De dijk');
+  });
+
+  it('leaves normal text alone', () => {
+    expect(stripThinking('De dijk is hoog.')).toBe('De dijk is hoog.');
+    expect(stripThinking('')).toBe('');
+  });
+});
+
+describe('describeLocalError', () => {
+  const named = (name: string, message: string) => Object.assign(new Error(message), { name });
+
+  it('maps what can go wrong to an error kind', () => {
+    expect(describeLocalError(named('QuotaExceededError', 'full')).kind).toBe('storage');
+    expect(describeLocalError(named('DeviceLostError', 'The device was lost')).kind).toBe('device');
+    expect(describeLocalError(named('ShaderF16SupportError', 'no f16')).kind).toBe('device');
+    expect(describeLocalError(new TypeError('Failed to fetch')).kind).toBe('network');
+    expect(describeLocalError(named('ContextWindowSizeExceededError', 'too many tokens')).kind).toBe('bad-response');
+    expect(describeLocalError('odd').kind).toBe('bad-response');
+  });
+});
+
+describe('checkLocalSupport', () => {
+  const gpu = (adapter: { features: Set<string> } | null) => ({ gpu: { requestAdapter: async () => adapter } });
+
+  it('needs WebGPU, a graphics card and 16-bit shaders', async () => {
+    expect(await checkLocalSupport({})).toMatchObject({ ok: false });
+    expect(await checkLocalSupport(gpu(null))).toMatchObject({ ok: false });
+    expect(await checkLocalSupport(gpu({ features: new Set() }))).toMatchObject({ ok: false });
+    expect(await checkLocalSupport(gpu({ features: new Set(['shader-f16']) }))).toEqual({ ok: true });
+  });
+});
+
+describe('local models', () => {
+  it('pins the weights to a revision and the library to a hash', () => {
+    for (const model of LOCAL_MODELS) {
+      expect(model.weightsUrl).toMatch(/^https:\/\/huggingface\.co\/mlc-ai\/.+\/resolve\/[0-9a-f]{40}\/$/);
+      expect(model.lib.sha256).toMatch(/^[0-9a-f]{64}$/);
+    }
+    expect(isLocalModelId(QWEN)).toBe(true);
+    expect(isLocalModelId('other')).toBe(false);
+    expect(formatGigabytes(1_080_000_000)).toBe('1.1 GB');
+  });
+});

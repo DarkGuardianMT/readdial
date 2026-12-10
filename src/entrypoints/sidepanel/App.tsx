@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { localEngine } from '@/lib/local/local-engine';
 import { isSetupComplete } from '@/lib/settings/schema';
+import { useEngineStatus } from './hooks/useLocalModel';
 import { useSettings } from './hooks/useSettings';
 import { ReaderView } from './views/ReaderView';
 import { SettingsView } from './views/SettingsView';
@@ -14,15 +16,14 @@ const TABS: { id: Tab; label: string }[] = [
 export function App() {
   const [tab, setTab] = useState<Tab>('reader');
   const state = useSettings();
-  const checkedFirstRun = useRef(false);
+  const engineKind = useEngineStatus().kind;
+  const provider = state.status === 'ready' ? state.settings.provider : null;
 
-  // First run: if there is no API key or model yet, start on Settings.
-  // Only checked once, so the user can still switch tabs freely afterwards.
+  // With a cloud model in use, a local model need not stay in graphics memory.
+  // A download that is still running goes on.
   useEffect(() => {
-    if (state.status !== 'ready' || checkedFirstRun.current) return;
-    checkedFirstRun.current = true;
-    if (!isSetupComplete(state.settings, state.apiKey)) setTab('settings');
-  }, [state]);
+    if (provider === 'openrouter' && engineKind === 'ready') localEngine.stop();
+  }, [provider, engineKind]);
 
   return (
     <div className="app">
@@ -64,7 +65,8 @@ export function App() {
             <ReaderView
               settings={state.settings}
               apiKey={state.apiKey}
-              setupComplete={isSetupComplete(state.settings, state.apiKey)}
+              localModels={state.localModels}
+              setupComplete={isSetupComplete(state.settings, state.apiKey, state.localModels)}
               onOpenSettings={() => setTab('settings')}
             />
           </main>
@@ -75,7 +77,7 @@ export function App() {
             className="app-main"
             hidden={tab !== 'settings'}
           >
-            <SettingsView settings={state.settings} apiKey={state.apiKey} />
+            <SettingsView settings={state.settings} apiKey={state.apiKey} localModels={state.localModels} />
           </main>
         </>
       )}

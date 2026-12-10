@@ -6,6 +6,10 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "fetch:libs": "node --import tsx scripts/fetch-model-libs.ts",
+    "prezip": "npm run fetch:libs",
+    "prebuild": "npm run fetch:libs",
+    "predev": "npm run fetch:libs",
     "dev": "wxt",
     "build": "wxt build",
     "zip": "wxt zip",
@@ -17,6 +21,7 @@
     "eval:phrases": "node --env-file-if-exists=.env --import tsx eval/phrases.ts"
   },
   "dependencies": {
+    "@mlc-ai/web-llm": "0.2.89",
     "@mozilla/readability": "^0.6.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

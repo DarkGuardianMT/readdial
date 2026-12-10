@@ -1,6 +1,8 @@
 // Settings shape, defaults and validation.
 // Pure module: no browser APIs, so it can be unit-tested and reused by Node scripts.
 
+import { LOCAL_MODELS, isLocalModelId, type LocalModelId } from '../local/models';
+
 export const LEVELS = ['A2', 'B1', 'B2'] as const;
 export type Level = (typeof LEVELS)[number];
 
@@ -15,7 +17,10 @@ export const HELP_LANGUAGES = [
 ] as const;
 export type HelpLanguage = (typeof HELP_LANGUAGES)[number]['code'];
 
-export const PROVIDERS = [{ id: 'openrouter', label: 'OpenRouter (cloud, your own key)' }] as const;
+export const PROVIDERS = [
+  { id: 'webllm', label: 'On this device (free, private)' },
+  { id: 'openrouter', label: 'OpenRouter (cloud, your own key)' },
+] as const;
 export type ProviderId = (typeof PROVIDERS)[number]['id'];
 
 export interface Limits {
@@ -32,7 +37,9 @@ export interface Settings {
   helpLanguage: HelpLanguage;
   level: Level;
   provider: ProviderId;
-  /** Model id as the provider names it, for example "vendor/model-name". */
+  /** The model used when the provider is "webllm". */
+  localModel: LocalModelId;
+  /** The cloud model, as the provider names it, for example "vendor/model-name". */
   model: string;
   limits: Limits;
 }
@@ -41,7 +48,9 @@ export const DEFAULT_SETTINGS: Settings = {
   targetLanguage: 'nl',
   helpLanguage: 'tr',
   level: 'B1',
-  provider: 'openrouter',
+  // Local first: free, no account, and the text stays on the device.
+  provider: 'webllm',
+  localModel: LOCAL_MODELS[0].id,
   model: '',
   limits: {
     monthlyBudgetUsd: 2,
@@ -87,8 +96,18 @@ export function hasErrors(errors: SettingsErrors): boolean {
 }
 
 /** True when the extension has what it needs to call a model. */
-export function isSetupComplete(settings: Settings, apiKey: string): boolean {
+export function isSetupComplete(
+  settings: Settings,
+  apiKey: string,
+  downloadedModels: readonly LocalModelId[],
+): boolean {
+  if (settings.provider === 'webllm') return downloadedModels.includes(settings.localModel);
   return apiKey.trim() !== '' && settings.model.trim() !== '';
+}
+
+/** Names the provider and model in use; results from different ones never mix. */
+export function activeModelKey(settings: Settings): string {
+  return `${settings.provider}:${settings.provider === 'webllm' ? settings.localModel : settings.model}`;
 }
 
 /**
@@ -99,6 +118,8 @@ export function withDefaults(stored: Partial<Settings> | null | undefined): Sett
   return {
     ...DEFAULT_SETTINGS,
     ...stored,
+    // A model that a later version no longer offers.
+    localModel: isLocalModelId(stored?.localModel) ? stored.localModel : DEFAULT_SETTINGS.localModel,
     limits: { ...DEFAULT_SETTINGS.limits, ...stored?.limits },
   };
 }

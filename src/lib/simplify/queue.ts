@@ -11,7 +11,8 @@ export const SIMPLIFY_CONCURRENCY = 2;
 
 export type ParagraphState =
   | { status: 'waiting' }
-  | { status: 'working' }
+  /** text: what the model has written so far, if it streams. */
+  | { status: 'working'; text?: string }
   | { status: 'done'; text: string }
   | { status: 'error'; message: string };
 
@@ -33,7 +34,12 @@ export function describeSimplifyError(error: unknown): QueueError | null {
   if (error instanceof ProviderError) {
     if (error.kind === 'aborted') return null;
     const stopAll =
-      error.kind === 'auth' || error.kind === 'credits' || error.kind === 'forbidden' || error.kind === 'bad-request';
+      error.kind === 'auth' ||
+      error.kind === 'credits' ||
+      error.kind === 'forbidden' ||
+      error.kind === 'bad-request' ||
+      error.kind === 'device' ||
+      error.kind === 'model-missing';
     return { message: describeProviderError(error), stopAll };
   }
   if (error instanceof DOMException && error.name === 'AbortError') return null;
@@ -56,7 +62,7 @@ export interface SimplifyQueueOptions {
   /** The indices to simplify, in reading order. */
   indices: readonly number[];
   concurrency?: number;
-  run: (text: string, signal: AbortSignal) => Promise<string>;
+  run: (text: string, signal: AbortSignal, onText: (text: string) => void) => Promise<string>;
   onChange: (index: number, state: ParagraphState) => void;
   describeError?: (error: unknown) => QueueError | null;
 }
@@ -103,7 +109,7 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
       running++;
       report(index, { status: 'working' });
       options
-        .run(options.texts[index] as string, controller.signal)
+        .run(options.texts[index] as string, controller.signal, (text) => report(index, { status: 'working', text }))
         .then(
           (text) => {
             busy.delete(index);

@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Article } from '@/lib/extract/types';
 import { createGuardedProvider } from '@/lib/providers/guarded-provider';
 import type { ChatProvider } from '@/lib/providers/types';
-import type { Settings } from '@/lib/settings/schema';
+import { activeModelKey, type Settings } from '@/lib/settings/schema';
 import { LATEST_PROMPT_VERSION } from '@/lib/simplify/prompts';
 import {
+  SIMPLIFY_CONCURRENCY,
   simplifiableIndices,
   startSimplifyQueue,
   type ParagraphState,
@@ -46,8 +47,10 @@ export function useSimplification(article: Article | null, settings: Settings, a
     () => (article ? simplifiableIndices(article.blocks, maxParagraphs) : []),
     [article, maxParagraphs],
   );
-  const { level, targetLanguage, model } = settings;
-  const runKey = enabled ? `${level}|${model}|${LATEST_PROMPT_VERSION}` : null;
+  const { level, targetLanguage } = settings;
+  const runKey = enabled ? `${level}|${activeModelKey(settings)}|${LATEST_PROMPT_VERSION}` : null;
+  // A local model writes one answer at a time, so a second request would only wait.
+  const concurrency = settings.provider === 'webllm' ? 1 : SIMPLIFY_CONCURRENCY;
 
   useEffect(() => {
     queueRef.current = null;
@@ -74,10 +77,11 @@ export function useSimplification(article: Article | null, settings: Settings, a
     const queue = startSimplifyQueue({
       texts: article.blocks.map((block) => block.text),
       indices: indices.filter((index) => kept[index] === undefined),
-      run: async (text, signal) => {
+      concurrency,
+      run: async (text, signal, onText) => {
         const current = providerRef.current;
         if (!current) throw new DOMException('No provider', 'AbortError');
-        const result = await simplifyParagraph(current, text, { level, language: targetLanguage, signal });
+        const result = await simplifyParagraph(current, text, { level, language: targetLanguage, onText, signal });
         return result.text;
       },
       onChange: (index, state) => {
@@ -88,7 +92,7 @@ export function useSimplification(article: Article | null, settings: Settings, a
     });
     queueRef.current = queue;
     return () => queue.cancel();
-  }, [article, runKey, indices, level, targetLanguage]);
+  }, [article, runKey, indices, level, targetLanguage, concurrency]);
 
   return {
     states,

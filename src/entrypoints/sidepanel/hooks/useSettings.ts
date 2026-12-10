@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
+import type { LocalModelId } from '@/lib/local/models';
 import type { Settings } from '@/lib/settings/schema';
-import { loadApiKey, loadSettings, watchApiKey, watchSettings } from '@/lib/settings/storage';
+import {
+  loadApiKey,
+  loadLocalModels,
+  loadSettings,
+  watchApiKey,
+  watchLocalModels,
+  watchSettings,
+} from '@/lib/settings/storage';
 
 export type SettingsState =
   | { status: 'loading' }
-  | { status: 'ready'; settings: Settings; apiKey: string };
+  | { status: 'ready'; settings: Settings; apiKey: string; localModels: LocalModelId[] };
 
 /** Loads settings once and keeps them in sync with storage. */
 export function useSettings(): SettingsState {
@@ -13,8 +21,8 @@ export function useSettings(): SettingsState {
   useEffect(() => {
     let active = true;
 
-    void Promise.all([loadSettings(), loadApiKey()]).then(([settings, apiKey]) => {
-      if (active) setState({ status: 'ready', settings, apiKey });
+    void Promise.all([loadSettings(), loadApiKey(), loadLocalModels()]).then(([settings, apiKey, localModels]) => {
+      if (active) setState({ status: 'ready', settings, apiKey, localModels });
     });
 
     const stopSettings = watchSettings((settings) =>
@@ -23,11 +31,15 @@ export function useSettings(): SettingsState {
     const stopApiKey = watchApiKey((apiKey) =>
       setState((prev) => (prev.status === 'ready' ? { ...prev, apiKey } : prev)),
     );
+    const stopLocalModels = watchLocalModels((localModels) =>
+      setState((prev) => (prev.status === 'ready' ? { ...prev, localModels } : prev)),
+    );
 
     return () => {
       active = false;
       stopSettings();
       stopApiKey();
+      stopLocalModels();
     };
   }, []);
 

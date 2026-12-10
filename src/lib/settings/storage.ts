@@ -3,6 +3,7 @@
 // servers, and the API key must stay in this browser.
 
 import { storage } from 'wxt/utils/storage';
+import type { LocalModelId } from '../local/models';
 import { withDefaults, type Settings } from './schema';
 
 const settingsItem = storage.defineItem<Partial<Settings> | null>('local:settings', {
@@ -13,6 +14,12 @@ const settingsItem = storage.defineItem<Partial<Settings> | null>('local:setting
 // around (for example to a prompt or a log line) can never leak it.
 const apiKeyItem = storage.defineItem<string>('local:apiKey:openrouter', {
   fallback: '',
+});
+
+// Which local models were downloaded. The files themselves are in the
+// browser's cache; looking them up there needs the whole WebLLM library.
+const localModelsItem = storage.defineItem<LocalModelId[]>('local:downloadedModels', {
+  fallback: [],
 });
 
 export async function loadSettings(): Promise<Settings> {
@@ -42,4 +49,17 @@ export async function saveApiKey(apiKey: string): Promise<void> {
 
 export function watchApiKey(callback: (apiKey: string) => void): () => void {
   return apiKeyItem.watch((value) => callback(value));
+}
+
+export async function loadLocalModels(): Promise<LocalModelId[]> {
+  return localModelsItem.getValue();
+}
+
+export async function markLocalModel(model: LocalModelId, downloaded: boolean): Promise<void> {
+  const others = (await localModelsItem.getValue()).filter((id) => id !== model);
+  await localModelsItem.setValue(downloaded ? [...others, model] : others);
+}
+
+export function watchLocalModels(callback: (models: LocalModelId[]) => void): () => void {
+  return localModelsItem.watch((value) => callback(value));
 }

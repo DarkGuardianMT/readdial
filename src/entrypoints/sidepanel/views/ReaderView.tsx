@@ -4,11 +4,14 @@ import { isActionClickedMessage } from '@/lib/extract/messages';
 import { countParagraphs, splitPastedText } from '@/lib/extract/paragraphs';
 import { readActivePage } from '@/lib/extract/read-page';
 import { hasSiteAccess, removeSiteAccess, requestSiteAccess, siteMatchPattern } from '@/lib/extract/site-access';
+import type { LocalModelId } from '@/lib/local/models';
 import type { Article, ReadPageError } from '@/lib/extract/types';
 import { LEVELS, TARGET_LANGUAGES, type HelpLanguage, type Level, type Settings } from '@/lib/settings/schema';
 import { saveSettings } from '@/lib/settings/storage';
 import type { ParagraphState } from '@/lib/simplify/queue';
 import { ReadableText } from '../components/ReadableText';
+import { SetupChoice } from '../components/SetupChoice';
+import { useEngineStatus } from '../hooks/useLocalModel';
 import { useOriginals, type Originals } from '../hooks/useOriginals';
 import { usePhraseHelp, type PhraseHelp } from '../hooks/usePhraseHelp';
 import { useSimplification, type Simplification } from '../hooks/useSimplification';
@@ -16,6 +19,7 @@ import { useSimplification, type Simplification } from '../hooks/useSimplificati
 interface ReaderViewProps {
   settings: Settings;
   apiKey: string;
+  localModels: LocalModelId[];
   setupComplete: boolean;
   onOpenSettings: () => void;
 }
@@ -35,7 +39,7 @@ const ERROR_MESSAGES: Record<ReadPageError, string> = {
   failed: 'Something went wrong while reading this page. You can paste the text below instead.',
 };
 
-export function ReaderView({ settings, apiKey, setupComplete, onOpenSettings }: ReaderViewProps) {
+export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpenSettings }: ReaderViewProps) {
   const [state, setState] = useState<ReaderState>({ status: 'idle' });
   const article = state.status === 'ready' ? state.article : null;
   const simplification = useSimplification(article, settings, apiKey, setupComplete);
@@ -94,12 +98,7 @@ export function ReaderView({ settings, apiKey, setupComplete, onOpenSettings }: 
   return (
     <section className="view reader">
       {!setupComplete && (
-        <div className="notice">
-          <p>Add an API key and a model to simplify text. You can already read the original text.</p>
-          <button type="button" className="button secondary" onClick={onOpenSettings}>
-            Open settings
-          </button>
-        </div>
+        <SetupChoice settings={settings} localModels={localModels} onOpenSettings={onOpenSettings} />
       )}
 
       <LevelPicker level={settings.level} onChange={(level) => void saveSettings({ ...settings, level })} />
@@ -335,6 +334,7 @@ function SiteAccess({ url }: { url: string }) {
 
 function SimplifyStatus({ simplification, settings }: { simplification: Simplification; settings: Settings }) {
   const { states, indices, provider, retryFailed } = simplification;
+  const engine = useEngineStatus();
   const counts = { done: 0, error: 0, pending: 0 };
   for (const index of indices) {
     const status = states[index]?.status;
@@ -358,6 +358,15 @@ function SimplifyStatus({ simplification, settings }: { simplification: Simplifi
             Try again
           </button>
         </p>
+      )}
+      {counts.pending > 0 && engine.kind === 'loading' && (
+        <p className="hint">Loading the local model… {Math.round(engine.progress * 100)}%</p>
+      )}
+      {counts.pending > 0 && engine.kind === 'preparing' && (
+        <p className="hint">Preparing the local model for your graphics card. This can take a minute.</p>
+      )}
+      {provider && !provider.sendsTextOffDevice && (
+        <p className="hint">Simplified by {provider.label}. The text stays on your computer.</p>
       )}
       {provider?.sendsTextOffDevice && (
         <p className="hint">
@@ -426,6 +435,14 @@ function SimplifiedParagraph({
       );
     case 'waiting':
     case 'working':
+      // Text that is still being written: no phrase help or "Original" yet.
+      if (state.status === 'working' && state.text) {
+        return (
+          <p className="article-paragraph writing" lang={lang} aria-busy="true">
+            {state.text}
+          </p>
+        );
+      }
       return (
         <div className="skeleton" role="status" aria-label="Simplifying this paragraph">
           <span />

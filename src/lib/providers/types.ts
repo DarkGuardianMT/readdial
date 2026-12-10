@@ -15,6 +15,16 @@ export interface ChatOptions {
   temperature?: number;
   /** Ask for a JSON object as the answer, where the model supports it. */
   responseFormat?: 'json';
+  /**
+   * JSON Schema of that object. The local model cannot write anything that does
+   * not fit it; cloud providers get the shape from the prompt and ignore this.
+   */
+  jsonSchema?: Record<string, unknown>;
+  /**
+   * Called with the answer so far while the model is still writing. Providers
+   * that answer in one piece never call it.
+   */
+  onText?: (text: string) => void;
   /** Lets the caller cancel the request (for example when the panel closes). */
   signal?: AbortSignal;
 }
@@ -57,7 +67,10 @@ export type ProviderErrorKind =
   | 'bad-request' // usually an unknown model id
   | 'network' // no connection
   | 'aborted' // cancelled by the caller
-  | 'bad-response'; // the reply had an unexpected shape
+  | 'bad-response' // the reply had an unexpected shape
+  | 'device' // this computer cannot run the local model, or ran out of graphics memory
+  | 'storage' // no disk space for the local model
+  | 'model-missing'; // the local model has not been downloaded
 
 export class ProviderError extends Error {
   readonly kind: ProviderErrorKind;

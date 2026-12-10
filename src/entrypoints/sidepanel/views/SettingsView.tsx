@@ -10,14 +10,18 @@ import {
   type Limits,
   type Settings,
 } from '@/lib/settings/schema';
+import { LOCAL_MODELS, formatGigabytes, type LocalModelId } from '@/lib/local/models';
 import { saveApiKey, saveSettings } from '@/lib/settings/storage';
 import { formatUsd } from '@/lib/budget/format';
+import { LocalModelDownload } from '../components/LocalModelDownload';
 import { TestConnection } from '../components/TestConnection';
+import { useLocalSupport } from '../hooks/useLocalModel';
 import { useSpend } from '../hooks/useSpend';
 
 interface SettingsViewProps {
   settings: Settings;
   apiKey: string;
+  localModels: LocalModelId[];
 }
 
 type SaveStatus = { kind: 'idle' } | { kind: 'saved' } | { kind: 'error'; message: string };
@@ -69,12 +73,13 @@ function SpendSummary({ budgetUsd }: { budgetUsd: number }) {
   );
 }
 
-export function SettingsView({ settings, apiKey }: SettingsViewProps) {
+export function SettingsView({ settings, apiKey, localModels }: SettingsViewProps) {
   const [draft, setDraft] = useState<Settings>(settings);
   const [keyDraft, setKeyDraft] = useState(apiKey);
   const [showKey, setShowKey] = useState(false);
   const [status, setStatus] = useState<SaveStatus>({ kind: 'idle' });
   const id = useId();
+  const support = useLocalSupport();
 
   // If storage changes elsewhere (another window), show the new values.
   useEffect(() => setDraft(settings), [settings]);
@@ -181,66 +186,105 @@ export function SettingsView({ settings, apiKey }: SettingsViewProps) {
           </select>
         </label>
 
-        <div className="field">
-          <label className="field-label" htmlFor={`${id}-key`}>
-            API key
-          </label>
-          <div className="input-row">
-            <input
-              id={`${id}-key`}
-              type={showKey ? 'text' : 'password'}
-              value={keyDraft}
-              onChange={(e) => {
-                setKeyDraft(e.target.value);
-                setStatus({ kind: 'idle' });
-              }}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="sk-or-…"
+        {draft.provider === 'webllm' ? (
+          <>
+            {support?.ok === false && (
+              <div className="notice error-notice">
+                <p>{support.reason} Choose the cloud provider instead.</p>
+              </div>
+            )}
+            <div className="field" role="radiogroup" aria-labelledby={`${id}-local`}>
+              <span className="field-label" id={`${id}-local`}>
+                Local model
+              </span>
+              {LOCAL_MODELS.map((model) => (
+                <label key={model.id} className="model-option">
+                  <input
+                    type="radio"
+                    name="localModel"
+                    value={model.id}
+                    checked={draft.localModel === model.id}
+                    onChange={() => update({ localModel: model.id })}
+                  />
+                  <span>
+                    {model.label}
+                    <span className="hint">
+                      {' '}
+                      {formatGigabytes(model.downloadBytes)} download, about {formatGigabytes(model.vramMb * 1e6)} of
+                      graphics memory. {model.hint}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {support?.ok && (
+              <LocalModelDownload model={draft.localModel} downloaded={localModels.includes(draft.localModel)} />
+            )}
+          </>
+        ) : (
+          <>
+            <div className="field">
+              <label className="field-label" htmlFor={`${id}-key`}>
+                API key
+              </label>
+              <div className="input-row">
+                <input
+                  id={`${id}-key`}
+                  type={showKey ? 'text' : 'password'}
+                  value={keyDraft}
+                  onChange={(e) => {
+                    setKeyDraft(e.target.value);
+                    setStatus({ kind: 'idle' });
+                  }}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="sk-or-…"
+                />
+                <button type="button" className="button secondary" onClick={() => setShowKey((v) => !v)}>
+                  {showKey ? 'Hide' : 'Show'}
+                </button>
+              </div>
+              <p className="hint">
+                Stored only in this browser. It is never synced and is sent only to the provider above.
+                Tip: give this key a credit limit in your OpenRouter account as a second safety net.
+              </p>
+              {apiKey !== '' && (
+                <button type="button" className="link-button" onClick={handleRemoveKey}>
+                  Remove saved key
+                </button>
+              )}
+            </div>
+
+            <div className="field">
+              <label className="field-label" htmlFor={`${id}-model`}>
+                Model id
+              </label>
+              <input
+                id={`${id}-model`}
+                type="text"
+                value={draft.model}
+                onChange={(e) => update({ model: e.target.value })}
+                spellCheck={false}
+                placeholder="vendor/model-name"
+                aria-invalid={errors.model ? true : undefined}
+              />
+              <p className="hint">
+                Copy a model id from{' '}
+                <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">
+                  openrouter.ai/models
+                </a>
+                .
+              </p>
+              {errors.model && <p className="error">{errors.model}</p>}
+            </div>
+
+            <TestConnection
+              settings={draft}
+              apiKey={keyDraft}
+              disabled={keyDraft.trim() === '' || draft.model.trim() === '' || hasErrors(errors)}
             />
-            <button type="button" className="button secondary" onClick={() => setShowKey((v) => !v)}>
-              {showKey ? 'Hide' : 'Show'}
-            </button>
-          </div>
-          <p className="hint">
-            Stored only in this browser. It is never synced and is sent only to the provider above.
-            Tip: give this key a credit limit in your OpenRouter account as a second safety net.
-          </p>
-          {apiKey !== '' && (
-            <button type="button" className="link-button" onClick={handleRemoveKey}>
-              Remove saved key
-            </button>
-          )}
-        </div>
-
-        <div className="field">
-          <label className="field-label" htmlFor={`${id}-model`}>
-            Model id
-          </label>
-          <input
-            id={`${id}-model`}
-            type="text"
-            value={draft.model}
-            onChange={(e) => update({ model: e.target.value })}
-            spellCheck={false}
-            placeholder="vendor/model-name"
-            aria-invalid={errors.model ? true : undefined}
-          />
-          <p className="hint">
-            Copy a model id from{' '}
-            <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">
-              openrouter.ai/models
-            </a>
-            .
-          </p>
-          {errors.model && <p className="error">{errors.model}</p>}
-        </div>
-
-        <TestConnection
-          settings={draft}
-          apiKey={keyDraft}
-          disabled={keyDraft.trim() === '' || draft.model.trim() === '' || hasErrors(errors)}
-        />
+          </>
+        )}
       </fieldset>
 
       <fieldset>

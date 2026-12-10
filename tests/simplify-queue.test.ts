@@ -130,3 +130,25 @@ describe('describeSimplifyError', () => {
     expect(describeSimplifyError(new ProviderError('aborted', 'x'))).toBeNull();
   });
 });
+
+describe('streaming', () => {
+  it('reports the text so far while a paragraph is being written', async () => {
+    const seen: ParagraphState[] = [];
+    startSimplifyQueue({
+      texts: ['a'],
+      indices: [0],
+      run: async (_text, _signal, onText) => {
+        onText('Hal');
+        return 'Hallo';
+      },
+      onChange: (_index, state) => seen.push(state),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(seen).toEqual([
+      { status: 'waiting' },
+      { status: 'working' },
+      { status: 'working', text: 'Hal' },
+      { status: 'done', text: 'Hallo' },
+    ]);
+  });
+});

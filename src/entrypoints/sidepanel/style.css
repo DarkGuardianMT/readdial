@@ -530,3 +530,50 @@ a {
 .original-block[hidden] {
   display: none;
 }
+
+/* Local model and first run */
+
+.local-download {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.local-download p,
+.setup p,
+.setup h2,
+.setup h3 {
+  margin: 0;
+}
+
+.setup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.setup h2 {
+  font-size: 17px;
+}
+
+.setup h3 {
+  font-size: 15px;
+}
+
+.setup-option {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.model-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 6px 0;
+  cursor: pointer;
+}

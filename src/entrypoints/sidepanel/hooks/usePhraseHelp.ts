@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { analyzePhrases, type LocatedPhrase } from '@/lib/phrases/analyze';
 import { LATEST_PHRASE_PROMPT_VERSION } from '@/lib/phrases/prompts';
 import type { ChatProvider } from '@/lib/providers/types';
-import type { Settings } from '@/lib/settings/schema';
+import { activeModelKey, type Settings } from '@/lib/settings/schema';
 import { describeSimplifyError } from '@/lib/simplify/queue';
 
 export type PhraseState =
@@ -33,7 +33,8 @@ export function usePhraseHelp(provider: ChatProvider | null, settings: Settings)
   const providerRef = useRef(provider);
   providerRef.current = provider;
 
-  const { level, targetLanguage, helpLanguage, model } = settings;
+  const { level, targetLanguage, helpLanguage } = settings;
+  const model = activeModelKey(settings);
   const keyFor = (text: string) => `${model}|${helpLanguage}|${level}|${LATEST_PHRASE_PROMPT_VERSION}|${text}`;
 
   const set = (key: string, state: PhraseState) => {

@@ -14,8 +14,15 @@ export default defineConfig({
     // storage: settings and the API key, kept in chrome.storage.local.
     // activeTab + scripting: read the current page only after the user clicks
     // the toolbar button; no permanent access to any website.
+    // unlimitedStorage: the local model is a download of 1 to 3 GB. Without
+    // this, Chrome may throw it away when the disk gets full.
     // (sidePanel is added automatically because a sidepanel entrypoint exists.)
-    permissions: ['storage', 'activeTab', 'scripting'],
+    permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage'],
+    // The local model runs as WebAssembly, which Chrome blocks by default.
+    // Scripts and WebAssembly still only come from the extension itself.
+    content_security_policy: {
+      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
+    },
     // The only site ReadDial talks to by itself: the cloud provider the user
     // chose, with the user's own key.
     host_permissions: ['https://openrouter.ai/*'],

@@ -11,6 +11,10 @@ const MESSAGES: Record<ProviderErrorKind, string> = {
   network: 'Could not reach the provider. Check your internet connection.',
   aborted: 'The request was cancelled.',
   'bad-response': 'The model sent an answer ReadDial could not read.',
+  device:
+    'The local model could not run on this graphics card. Close other heavy tabs or programs and try again, or pick a smaller or a cloud model in Settings.',
+  storage: 'There is not enough free disk space for the local model.',
+  'model-missing': 'The local model is not complete on this device. Download it again; parts that are still here are kept.',
 };
 
 /** A plain-language message for the user, plus the provider's own words when useful. */

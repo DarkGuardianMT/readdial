@@ -9,6 +9,8 @@ export interface SimplifyOptions {
   level: Level;
   language: TargetLanguage;
   promptVersion?: PromptVersion;
+  /** Called with the text so far, when the provider can stream. */
+  onText?: (text: string) => void;
   signal?: AbortSignal;
 }
 
@@ -70,6 +72,7 @@ export async function simplifyParagraph(
   const result = await provider.chat(buildSimplifyMessages(text, { ...options, promptVersion }), {
     maxTokens: MAX_OUTPUT_TOKENS,
     temperature: TEMPERATURE,
+    onText: options.onText,
     signal: options.signal,
   });
   // A cut-off answer looks like a normal one but leaves out the rest of the

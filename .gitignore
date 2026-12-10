@@ -5,6 +5,9 @@ node_modules/
 .output/
 .wxt/
 
+# Model libraries, fetched before a build (scripts/fetch-model-libs.ts)
+public/model-libs/
+
 # Local secrets (API keys for eval scripts)
 .env
 .env.*

@@ -44,6 +44,27 @@ export interface PhraseResult {
 const MAX_OUTPUT_TOKENS = 4096;
 const TEMPERATURE = 0.2;
 
+const PHRASE_SCHEMA = {
+  type: 'object',
+  properties: {
+    phrases: {
+      type: 'array',
+      maxItems: 12,
+      items: {
+        type: 'object',
+        properties: {
+          parts: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 6 },
+          lemma: { type: 'string' },
+          meaning: { type: 'string' },
+          explanation: { type: 'string' },
+        },
+        required: ['parts', 'lemma', 'meaning', 'explanation'],
+      },
+    },
+  },
+  required: ['phrases'],
+};
+
 export function buildPhraseMessages(
   text: string,
   options: Pick<PhraseOptions, 'level' | 'language' | 'helpLanguage' | 'focus' | 'promptVersion'>,
@@ -109,6 +130,7 @@ export async function analyzePhrases(
     maxTokens: MAX_OUTPUT_TOKENS,
     temperature: TEMPERATURE,
     responseFormat: 'json',
+    jsonSchema: PHRASE_SCHEMA,
     signal: options.signal,
   });
   if (result.finishReason === 'length') {
