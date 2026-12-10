@@ -78,10 +78,26 @@ export const LOCAL_MODELS = [
  * Models that are only measured, not offered to readers: their libraries are
  * only in the eval build (scripts/build-eval.ts). A good one moves up.
  *
+ * Measured on 2026-12-10 and not good enough: Qwen3 4B simplifies little and
+ * gets digits wrong ("1979" became "979").
  * Ministral: garbled with WebLLM 0.2.89 (digits go missing). Worth another try
  * with a newer version, since Dutch is one of its official languages.
  */
 export const CANDIDATE_MODELS = [
+  {
+    id: 'Qwen3-4B-q4f16_1-MLC',
+    label: 'Qwen3 4B',
+    hint: '',
+    downloadBytes: 2_280_000_000,
+    vramMb: 3432,
+    weightsUrl:
+      'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC/resolve/a5c9fab855e3ccbdfed2e7e69683d75f30332161/',
+    lib: {
+      file: 'Qwen3-4B-q4f16_1_cs1k-webgpu.wasm',
+      sha256: '2afc399ed01d8ae641beac0528567c8ce22e8c9c7203ba0827c44e13c62be99c',
+    },
+    skipThinking: true,
+  },
   {
     id: 'Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC',
     label: 'Ministral 3 3B',

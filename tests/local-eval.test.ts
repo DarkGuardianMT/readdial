@@ -4,8 +4,10 @@ import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProviderError, type ChatProvider } from '@/lib/providers/types';
 import { loadPhraseItems, loadSplit } from '../eval/data';
-import { median, writeLocalReports } from '../eval/local-report';
+import { writeLocalReports } from '../eval/local-report';
 import { LOCAL_RUN_FORMAT, parseLocalRunFile, runLocalEval, type LocalRunFile } from '../eval/local-run';
+import { median } from '../eval/median';
+import { translatePhrases } from '../eval/translation';
 
 const paragraphs = loadSplit('dev').slice(0, 2);
 const sentences = loadPhraseItems().slice(0, 1);
@@ -113,6 +115,22 @@ describe('writeLocalReports', () => {
     expect(simplify).toContain('## Manual scoring');
     const expected = sentences[0]?.expected.length;
     expect(phrases).toContain(`Expected phrases marked with all their words: **${expected} of ${expected}**`);
+  });
+
+  it('puts the translations of expected and found phrases next to each other', async () => {
+    const raw = JSON.parse(readFileSync(await saved(), 'utf8')) as LocalRunFile;
+    const translation = await translatePhrases(async (text) => `<${text}>`, loadPhraseItems(), raw.runs);
+    const reports = writeLocalReports(await saved((file) => (file.translation = translation)), dir);
+    expect(reports).toHaveLength(3);
+    const report = readFileSync(reports[2] ?? '', 'utf8');
+    const lemma = sentences[0]?.expected[0]?.lemma;
+    expect(report.split(`<${lemma}>`)).toHaveLength(3); // best case and real case
+    expect(report).toContain('**not marked**');
+  });
+
+  it('says why there are no translations', async () => {
+    const path = await saved((file) => (file.translation = { error: 'not available', ms: [], expected: [], found: [] }));
+    expect(readFileSync(writeLocalReports(path, dir)[2] ?? '', 'utf8')).toContain('**No translations:** not available');
   });
 
   it('refuses answers to a text that has changed since', async () => {

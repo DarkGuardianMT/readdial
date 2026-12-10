@@ -7,18 +7,13 @@ import { runChecks } from './checks';
 import { localDate, modelFileName, writeReport } from './common';
 import { loadPhraseItems, loadSplit } from './data';
 import { matchAnswers, parseLocalRunFile, type LocalModelRun, type LocalRunFile } from './local-run';
+import { median } from './median';
 import { checkExpected, renderPhraseReport, type PhraseRun } from './phrase-report';
 import { renderReport, type ItemResult } from './report';
+import { renderTranslationReport } from './translation-report';
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const totalMs = (answers: { ms: number }[]) => answers.reduce((sum, answer) => sum + answer.ms, 0);
-
-export function median(values: number[]): number | undefined {
-  const sorted = [...values].sort((a, b) => a - b);
-  const high = sorted[Math.floor(sorted.length / 2)];
-  const low = sorted[Math.ceil(sorted.length / 2) - 1];
-  return high === undefined || low === undefined ? undefined : (low + high) / 2;
-}
 
 function facts(file: LocalRunFile, run: LocalModelRun, answers: LocalModelRun['simplify'] | LocalModelRun['phrases']): [string, string][] {
   const speeds = answers.flatMap((answer) => answer.speed ?? []);
@@ -100,6 +95,11 @@ export function writeLocalReports(path: string, outDir: string): string[] {
         }),
       );
     }
+  }
+  if (file.translation) {
+    const { translation } = file;
+    const base = `${localDate(new Date(file.runs[0]?.startedAt ?? Date.now()))}-phrases-${helpLanguage}-chrome-translator`;
+    written.push(writeReport(outDir, base, renderTranslationReport(file, translation, loadPhraseItems()), translation));
   }
   return written;
 }

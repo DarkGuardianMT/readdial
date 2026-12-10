@@ -11,6 +11,7 @@ import type { HelpLanguage, Level } from '../src/lib/settings/schema';
 import { LATEST_PROMPT_VERSION, type PromptVersion } from '../src/lib/simplify/prompts';
 import { simplifyParagraph } from '../src/lib/simplify/simplify';
 import type { EvalItem, PhraseItem } from './items';
+import type { TranslationRun } from './translation';
 
 export const LOCAL_RUN_FORMAT = 'readdial-local-eval-1';
 
@@ -61,6 +62,8 @@ export interface LocalRunFile {
   promptVersion: PromptVersion;
   phrasePromptVersion: PhrasePromptVersion;
   runs: LocalModelRun[];
+  /** Only when Chrome's Translator was tried too. */
+  translation?: TranslationRun;
 }
 
 export interface LocalEvalOptions {
