@@ -2,8 +2,8 @@
 //   npm run build:eval, reload the extension, open chrome-extension://<id>/eval.html
 //   npm run eval -- --from-json <the saved file>
 
-import { getLocalModel, formatGigabytes, LOCAL_MODELS, type LocalModelId } from '../../src/lib/local/models';
-import { localEngine } from '../../src/lib/local/local-engine';
+import { ALL_LOCAL_MODELS, formatGigabytes, getLocalModel, isLocalModelId, type LocalModelId } from '../../src/lib/local/models';
+import { localEngine, removeLocalModel } from '../../src/lib/local/local-engine';
 import { checkLocalSupport } from '../../src/lib/local/support';
 import { LATEST_PHRASE_PROMPT_VERSION } from '../../src/lib/phrases/prompts';
 import { createWebLLMProvider } from '../../src/lib/providers/webllm';
@@ -52,20 +52,32 @@ function log(text: string): void {
 }
 
 async function showModels(): Promise<void> {
+  const boxes = [...document.querySelectorAll<HTMLInputElement>('#models input')];
   const downloaded = await loadLocalModels();
   const box = element('models');
-  for (const label of box.querySelectorAll('label')) label.remove();
-  for (const model of LOCAL_MODELS) {
+  for (const row of box.querySelectorAll('div')) row.remove();
+  for (const model of ALL_LOCAL_MODELS) {
+    const row = document.createElement('div');
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.value = model.id;
-    input.checked = true;
+    // At first only the candidates: the models readers can choose were measured.
+    input.checked = boxes.find((old) => old.value === model.id)?.checked ?? !isLocalModelId(model.id);
     const state = downloaded.includes(model.id)
       ? 'on this device'
       : `not on this device: Run downloads ${formatGigabytes(model.downloadBytes)} first`;
     label.append(input, ` ${model.label} (${state})`);
-    box.append(label);
+    row.append(label);
+    if (downloaded.includes(model.id)) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = `Remove ${model.label}`;
+      remove.disabled = controller !== null;
+      remove.addEventListener('click', () => void removeLocalModel(model.id).then(showModels));
+      row.append(remove);
+    }
+    box.append(row);
   }
 }
 
@@ -105,8 +117,9 @@ async function run(): Promise<void> {
   const { signal } = (controller = new AbortController());
   runButton.disabled = true;
   stopButton.disabled = false;
+  await showModels();
   try {
-    for (const { id, label } of LOCAL_MODELS.filter((model) => chosen.includes(model.id))) {
+    for (const { id, label } of ALL_LOCAL_MODELS.filter((model) => chosen.includes(model.id))) {
       signal.throwIfAborted();
       const startedAt = new Date().toISOString();
       try {

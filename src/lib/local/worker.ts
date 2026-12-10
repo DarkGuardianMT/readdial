@@ -4,7 +4,7 @@
 
 import { MLCEngine, hasModelInCache, type AppConfig } from '@mlc-ai/web-llm';
 import { describeLocalError } from './errors';
-import { LOCAL_MODELS, getLocalModel, type LocalModel } from './models';
+import { ALL_LOCAL_MODELS, getLocalModel, type LocalModel } from './models';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 import { stripThinking } from './text';
 
@@ -19,7 +19,7 @@ const scope = self as unknown as {
 };
 
 const appConfig: AppConfig = {
-  model_list: LOCAL_MODELS.map((model) => ({
+  model_list: ALL_LOCAL_MODELS.map((model) => ({
     model_id: model.id,
     model: model.weightsUrl,
     // A path, not a web address: the file inside the extension.

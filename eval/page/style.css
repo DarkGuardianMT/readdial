@@ -7,8 +7,11 @@ body {
   margin: 2rem auto;
   padding: 0 1rem;
 }
-label {
-  display: block;
+#models div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 2.6rem;
 }
 button {
   font: inherit;

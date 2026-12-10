@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LocalEngine, type WorkerLike } from '@/lib/local/engine';
 import { describeLocalError } from '@/lib/local/errors';
-import { LOCAL_MODELS, formatGigabytes, isLocalModelId } from '@/lib/local/models';
+import { ALL_LOCAL_MODELS, CANDIDATE_MODELS, LOCAL_MODELS, formatGigabytes, getLocalModel, isLocalModelId } from '@/lib/local/models';
 import type { WorkerRequest, WorkerResponse } from '@/lib/local/protocol';
 import { checkLocalSupport } from '@/lib/local/support';
 import { stripThinking } from '@/lib/local/text';
 import type { ChatMessage } from '@/lib/providers/types';
 import { createWebLLMProvider } from '@/lib/providers/webllm';
 
-const GEMMA = LOCAL_MODELS[0].id;
-const QWEN = LOCAL_MODELS[1].id;
+const QWEN = LOCAL_MODELS[0].id;
+const GEMMA = LOCAL_MODELS[1].id;
 
 class FakeWorker implements WorkerLike {
   sent: WorkerRequest[] = [];
@@ -213,12 +213,19 @@ describe('checkLocalSupport', () => {
 
 describe('local models', () => {
   it('pins the weights to a revision and the library to a hash', () => {
-    for (const model of LOCAL_MODELS) {
+    for (const model of ALL_LOCAL_MODELS) {
       expect(model.weightsUrl).toMatch(/^https:\/\/huggingface\.co\/mlc-ai\/.+\/resolve\/[0-9a-f]{40}\/$/);
       expect(model.lib.sha256).toMatch(/^[0-9a-f]{64}$/);
     }
     expect(isLocalModelId(QWEN)).toBe(true);
     expect(isLocalModelId('other')).toBe(false);
     expect(formatGigabytes(1_080_000_000)).toBe('1.1 GB');
+  });
+
+  it('can run a candidate but does not offer it to readers', () => {
+    for (const { id } of CANDIDATE_MODELS) {
+      expect(getLocalModel(id).id).toBe(id);
+      expect(isLocalModelId(id)).toBe(false);
+    }
   });
 });

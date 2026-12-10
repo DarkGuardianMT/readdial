@@ -7,6 +7,7 @@ node_modules/
 
 # Model libraries, fetched before a build (scripts/fetch-model-libs.ts)
 public/model-libs/
+eval/model-libs/
 
 # Local secrets (API keys for eval scripts)
 .env

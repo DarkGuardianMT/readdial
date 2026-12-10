@@ -24,15 +24,30 @@ export interface LocalModel {
 }
 
 /**
- * The first one is the default. Measured on the dev data (2026-12-10): Gemma
- * writes clearly simpler text and explains phrases far better than Qwen. Both
- * change the meaning of a paragraph now and then, which cloud models rarely do.
+ * The first one is the default. Measured on the dev data (2026-12-10): Qwen 4B
+ * writes the most natural Dutch, Gemma explains phrases as well as Qwen 4B with
+ * a little less memory, and Qwen 2B is far behind both. All of them change the
+ * meaning of a paragraph now and then, which cloud models rarely do.
  */
 export const LOCAL_MODELS = [
   {
+    id: 'Qwen3.5-4B-q4f16_1-MLC',
+    label: 'Qwen3.5 4B',
+    hint: 'The most natural text. Needs a graphics card with 6 GB.',
+    downloadBytes: 2_390_000_000,
+    vramMb: 3868,
+    weightsUrl:
+      'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/44b42469f9e192814bfd90440e3b377d89ba7a13/',
+    lib: {
+      file: 'Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
+      sha256: '678b0de0a58403011036d32eae82c8b81a10a87f6abb9622ee97db45df96464b',
+    },
+    skipThinking: true,
+  },
+  {
     id: 'gemma-4-E2B-it-q4f16_1-MLC',
     label: 'Gemma 4 E2B',
-    hint: 'Simpler text and better word help.',
+    hint: 'Needs a little less memory, but writes odd sentences now and then.',
     downloadBytes: 2_830_000_000,
     vramMb: 3387,
     weightsUrl:
@@ -59,14 +74,41 @@ export const LOCAL_MODELS = [
   },
 ] as const satisfies readonly LocalModel[];
 
-export type LocalModelId = (typeof LOCAL_MODELS)[number]['id'];
+/**
+ * Models that are only measured, not offered to readers: their libraries are
+ * only in the eval build (scripts/build-eval.ts). A good one moves up.
+ *
+ * Ministral: garbled with WebLLM 0.2.89 (digits go missing). Worth another try
+ * with a newer version, since Dutch is one of its official languages.
+ */
+export const CANDIDATE_MODELS = [
+  {
+    id: 'Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC',
+    label: 'Ministral 3 3B',
+    hint: '',
+    downloadBytes: 1_950_000_000,
+    vramMb: 2864,
+    weightsUrl:
+      'https://huggingface.co/mlc-ai/Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC/resolve/eebad8da4ac64947d8dc9507007fc0279bf52454/',
+    lib: {
+      file: 'Ministral-3-3B-Instruct-2512-BF16-q4f16_1_cs1k-webgpu.wasm',
+      sha256: 'ed55eaecbda031353b73b67497546aaf3a395a58efd41aea2398634c4501b975',
+    },
+    skipThinking: false,
+  },
+] as const satisfies readonly LocalModel[];
 
+export const ALL_LOCAL_MODELS = [...LOCAL_MODELS, ...CANDIDATE_MODELS];
+
+export type LocalModelId = (typeof ALL_LOCAL_MODELS)[number]['id'];
+
+/** Whether readers can choose this model. */
 export function isLocalModelId(value: unknown): value is LocalModelId {
   return LOCAL_MODELS.some((model) => model.id === value);
 }
 
 export function getLocalModel(id: LocalModelId): LocalModel {
-  const model = LOCAL_MODELS.find((candidate) => candidate.id === id);
+  const model = ALL_LOCAL_MODELS.find((candidate) => candidate.id === id);
   if (!model) throw new Error(`Unknown local model: ${id}`);
   return model;
 }

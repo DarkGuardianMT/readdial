@@ -45,7 +45,7 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
               />
             )}
             {settings.localModel === LOCAL_MODELS[0].id && (
-              <p className="hint">Less than 4 GB of graphics memory? Settings has a smaller model.</p>
+              <p className="hint">Less than 6 GB of graphics memory? Settings has smaller models.</p>
             )}
           </>
         )}

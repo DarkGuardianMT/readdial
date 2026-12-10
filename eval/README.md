@@ -118,7 +118,8 @@ npm run build:eval
 
 1. Reload the extension on `chrome://extensions` and copy its ID.
 2. Close the side panel and open `chrome-extension://<ID>/eval.html` in a tab.
-3. Click **Run**. Models that are not on the device yet are downloaded first.
+3. Pick the models and click **Run**. Models that are not on the device yet are
+   downloaded first.
    Every model answers the dev paragraphs and the phrase sentences once.
 4. Click **Save results**, then write the reports from the saved file:
 
@@ -128,4 +129,9 @@ npm run build:eval
 
 Each model gets the same two reports as a cloud model, with `local-` in the
 name, plus the graphics card, load times and speed. The page only knows the
-dev data. Run `npm run build` afterwards to get the normal extension back.
+dev data.
+
+To measure another model, add it to `CANDIDATE_MODELS` in
+`src/lib/local/models.ts`. Candidates are only in the eval build; delete their
+downloads with **Remove** on the page when you are done. Run `npm run build`
+afterwards to get the normal extension back.

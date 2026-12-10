@@ -19,7 +19,7 @@
     "eval": "node --env-file-if-exists=.env --import tsx eval/run.ts",
     "postinstall": "wxt prepare",
     "eval:phrases": "node --env-file-if-exists=.env --import tsx eval/phrases.ts",
-    "prebuild:eval": "npm run fetch:libs",
+    "prebuild:eval": "npm run fetch:libs -- --candidates",
     "build:eval": "node --import tsx scripts/build-eval.ts"
   },
   "dependencies": {
