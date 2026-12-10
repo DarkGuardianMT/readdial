@@ -1,6 +1,6 @@
 // Messages between the side panel and the worker that runs the local model.
 
-import type { ChatMessage, ProviderErrorKind, Usage } from '../providers/types';
+import type { ChatMessage, ProviderErrorKind, Speed, Usage } from '../providers/types';
 import type { LocalModelId } from './models';
 
 export type WorkerRequest =
@@ -21,17 +21,11 @@ export type WorkerRequest =
     }
   | { type: 'interrupt' };
 
-export interface LocalStats {
-  /** Seconds until the first word. */
-  firstTokenSeconds: number;
-  tokensPerSecond: number;
-}
-
 export type WorkerResponse =
   | { type: 'progress'; phase: 'downloading' | 'loading' | 'preparing'; progress: number }
   | { type: 'loaded'; gpu: string }
   | { type: 'load-error'; kind: ProviderErrorKind; message: string }
   /** The whole answer so far. */
   | { type: 'text'; id: number; text: string }
-  | { type: 'done'; id: number; text: string; finishReason: string; usage?: Usage; stats?: LocalStats }
+  | { type: 'done'; id: number; text: string; finishReason: string; usage?: Usage; speed?: Speed }
   | { type: 'chat-error'; id: number; kind: ProviderErrorKind; message: string };

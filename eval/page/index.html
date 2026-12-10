@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ReadDial eval</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <h1>Measure the local models</h1>
+    <p id="data"></p>
+    <p>Close the ReadDial side panel first: two loaded models may not fit on the graphics card. Keep this tab open.</p>
+    <p>Graphics card: <strong id="gpu">checking…</strong></p>
+    <fieldset id="models">
+      <legend>Models</legend>
+    </fieldset>
+    <p>
+      <button id="run" type="button" disabled>Run</button>
+      <button id="stop" type="button" disabled>Stop</button>
+      <button id="save" type="button" disabled>Save results</button>
+    </p>
+    <p id="status" role="status"></p>
+    <progress id="progress" max="1" value="0" hidden></progress>
+    <ul id="log"></ul>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

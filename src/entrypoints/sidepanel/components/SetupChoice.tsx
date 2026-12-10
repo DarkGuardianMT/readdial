@@ -1,4 +1,4 @@
-import type { LocalModelId } from '@/lib/local/models';
+import { LOCAL_MODELS, type LocalModelId } from '@/lib/local/models';
 import type { Settings } from '@/lib/settings/schema';
 import { saveSettings } from '@/lib/settings/storage';
 import { useLocalSupport } from '../hooks/useLocalModel';
@@ -33,13 +33,19 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
           <p>{support.reason} Use a cloud model instead.</p>
         ) : (
           <>
-            <p>Free, no account. The text you read never leaves your computer.</p>
+            <p>
+              Free, no account. The text you read never leaves your computer. It makes more mistakes than a cloud model:
+              check the original when it matters.
+            </p>
             {support && (
               <LocalModelDownload
                 model={settings.localModel}
                 downloaded={localModels.includes(settings.localModel)}
                 onStart={() => void saveSettings({ ...settings, provider: 'webllm' })}
               />
+            )}
+            {settings.localModel === LOCAL_MODELS[0].id && (
+              <p className="hint">Less than 4 GB of graphics memory? Settings has a smaller model.</p>
             )}
           </>
         )}

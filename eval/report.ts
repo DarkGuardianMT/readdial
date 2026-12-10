@@ -3,7 +3,7 @@
 import { formatUsd } from '../src/lib/budget/format';
 import type { Usage } from '../src/lib/providers/types';
 import type { ParagraphChecks } from './checks';
-import type { EvalItem, Split } from './data';
+import type { EvalItem, Split } from './items';
 
 export interface ItemResult {
   item: EvalItem;
@@ -23,6 +23,8 @@ export interface RunInfo {
   promptVersion: string;
   requestedModel: string;
   providerLabel: string;
+  /** Extra rows for the table at the top. */
+  facts?: [string, string][];
   results: ItemResult[];
 }
 
@@ -99,7 +101,9 @@ export function renderReport(run: RunInfo): string {
   lines.push(`| Split | ${run.split} (${run.results.length} paragraphs) |`);
   lines.push(`| Answered | ${answered.length} of ${run.results.length}${failed.length > 0 ? ` (${failed.length} failed)` : ''} |`);
   lines.push(`| Cost | $${formatUsd(cost)} |`);
-  lines.push(`| Time | ${duration(run.durationMs)} |`, '');
+  lines.push(`| Time | ${duration(run.durationMs)} |`);
+  for (const [name, value] of run.facts ?? []) lines.push(`| ${name} | ${value} |`);
+  lines.push('');
 
   lines.push('## Automatic summary', '');
   lines.push('These are hints from `eval/checks.ts`. A person decides the final scores (see `eval/CHECKLIST.md`).', '');

@@ -4,6 +4,7 @@
 //   npm run eval -- --split dev
 //   npm run eval -- --split dev --level A2 --model vendor/model-name
 //   npm run eval -- --split test --final
+//   npm run eval -- --from-json ~/Downloads/readdial-local-eval.json
 //
 // The API key is read from OPENROUTER_API_KEY in repository/.env, which git
 // ignores. Uses the same provider, spending guard and prompt code as the
@@ -29,6 +30,7 @@ import {
   writeReport,
 } from './common';
 import { SPLITS, loadSplit, type Split } from './data';
+import { writeLocalReports } from './local-report';
 import { renderReport, type ItemResult } from './report';
 
 const HELP = `Usage: npm run eval -- [options]
@@ -42,6 +44,8 @@ const HELP = `Usage: npm run eval -- [options]
   --limit <n>        Only the first n paragraphs
   --budget <usd>     Stop when this run has cost this much (default: 0.50)
   --dry-run          No model: echo each paragraph back, to test the pipeline
+  --from-json <file> No requests: write the reports for a file saved by the eval page
+                     (local models, see eval/README.md)
   --out <dir>        Where to write the report (default: ../reports)
   --help             Show this help`;
 
@@ -70,6 +74,7 @@ async function main(): Promise<void> {
       limit: { type: 'string' },
       budget: { type: 'string', default: '0.50' },
       'dry-run': { type: 'boolean', default: false },
+      'from-json': { type: 'string' },
       out: { type: 'string' },
       help: { type: 'boolean', default: false },
     },
@@ -77,6 +82,13 @@ async function main(): Promise<void> {
 
   if (values.help) {
     console.log(HELP);
+    return;
+  }
+
+  if (values['from-json']) {
+    for (const path of writeLocalReports(values['from-json'], values.out ?? defaultReportDir())) {
+      console.log(`Report: ${relative(process.cwd(), path)}`);
+    }
     return;
   }
 

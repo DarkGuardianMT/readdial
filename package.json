@@ -18,7 +18,9 @@
     "test:watch": "vitest",
     "eval": "node --env-file-if-exists=.env --import tsx eval/run.ts",
     "postinstall": "wxt prepare",
-    "eval:phrases": "node --env-file-if-exists=.env --import tsx eval/phrases.ts"
+    "eval:phrases": "node --env-file-if-exists=.env --import tsx eval/phrases.ts",
+    "prebuild:eval": "npm run fetch:libs",
+    "build:eval": "node --import tsx scripts/build-eval.ts"
   },
   "dependencies": {
     "@mlc-ai/web-llm": "0.2.89",

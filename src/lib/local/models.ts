@@ -23,25 +23,16 @@ export interface LocalModel {
   skipThinking: boolean;
 }
 
+/**
+ * The first one is the default. Measured on the dev data (2026-12-10): Gemma
+ * writes clearly simpler text and explains phrases far better than Qwen. Both
+ * change the meaning of a paragraph now and then, which cloud models rarely do.
+ */
 export const LOCAL_MODELS = [
-  {
-    id: 'Qwen3.5-2B-q4f16_1-MLC',
-    label: 'Qwen3.5 2B',
-    hint: 'Smallest download; runs on more computers.',
-    downloadBytes: 1_080_000_000,
-    vramMb: 2245,
-    weightsUrl:
-      'https://huggingface.co/mlc-ai/Qwen3.5-2B-q4f16_1-MLC/resolve/dd74e9c8a20c4546df85c844103bff87b6dcacad/',
-    lib: {
-      file: 'Qwen3.5-2B-q4f16_1_cs1k-webgpu.wasm',
-      sha256: 'f3b3c89c5040e600982320307bf15431d6db3f2b719f1d42240df808a1803fd3',
-    },
-    skipThinking: true,
-  },
   {
     id: 'gemma-4-E2B-it-q4f16_1-MLC',
     label: 'Gemma 4 E2B',
-    hint: 'Larger download; needs a stronger graphics card.',
+    hint: 'Simpler text and better word help.',
     downloadBytes: 2_830_000_000,
     vramMb: 3387,
     weightsUrl:
@@ -51,6 +42,20 @@ export const LOCAL_MODELS = [
       sha256: '6e9cdce823ca2872184146c9b650f0dcfcd3fb114d79c2e34afa4c20f73ce4d2',
     },
     skipThinking: false,
+  },
+  {
+    id: 'Qwen3.5-2B-q4f16_1-MLC',
+    label: 'Qwen3.5 2B',
+    hint: 'For weaker graphics cards. Its word help is often wrong.',
+    downloadBytes: 1_080_000_000,
+    vramMb: 2245,
+    weightsUrl:
+      'https://huggingface.co/mlc-ai/Qwen3.5-2B-q4f16_1-MLC/resolve/dd74e9c8a20c4546df85c844103bff87b6dcacad/',
+    lib: {
+      file: 'Qwen3.5-2B-q4f16_1_cs1k-webgpu.wasm',
+      sha256: 'f3b3c89c5040e600982320307bf15431d6db3f2b719f1d42240df808a1803fd3',
+    },
+    skipThinking: true,
   },
 ] as const satisfies readonly LocalModel[];
 

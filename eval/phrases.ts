@@ -12,15 +12,13 @@ import { relative } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { formatUsd } from '../src/lib/budget/format';
-import { analyzePhrases, type LocatedPhrase } from '../src/lib/phrases/analyze';
-import { findParts, phraseLabel, tokenize } from '../src/lib/phrases/locate';
+import { analyzePhrases } from '../src/lib/phrases/analyze';
 import {
   LATEST_PHRASE_PROMPT_VERSION,
   PHRASE_PROMPT_VERSIONS,
   isPhrasePromptVersion,
-  type PhrasePromptVersion,
 } from '../src/lib/phrases/prompts';
-import type { ChatProvider, Usage } from '../src/lib/providers/types';
+import type { ChatProvider } from '../src/lib/providers/types';
 import { DEFAULT_SETTINGS, HELP_LANGUAGES, LEVELS, type HelpLanguage, type Level } from '../src/lib/settings/schema';
 import {
   createEvalProvider,
@@ -33,6 +31,7 @@ import {
   writeReport,
 } from './common';
 import { loadPhraseItems, type PhraseItem } from './data';
+import { checkExpected, renderPhraseReport, type PhraseRun } from './phrase-report';
 
 const HELP = `Usage: npm run eval:phrases -- [options]
 
@@ -45,24 +44,6 @@ const HELP = `Usage: npm run eval:phrases -- [options]
   --dry-run                No model: answer with the expected phrases, to test the pipeline
   --out <dir>              Where to write the report (default: ../reports)
   --help                   Show this help`;
-
-interface ExpectedCheck {
-  lemma: string;
-  meaning_tr: string;
-  /** The model's phrase that covers all expected words, if any. */
-  match?: LocatedPhrase;
-}
-
-interface PhraseRun {
-  item: PhraseItem;
-  phrases?: LocatedPhrase[];
-  dropped?: number;
-  expected?: ExpectedCheck[];
-  model?: string;
-  usage?: Usage;
-  error?: string;
-  ms: number;
-}
 
 /** Answers with the expected phrases, so the whole pipeline can be tested for free. */
 function dryRunProvider(items: PhraseItem[]): ChatProvider {
@@ -77,103 +58,6 @@ function dryRunProvider(items: PhraseItem[]): ChatProvider {
       return { text: JSON.stringify({ phrases }), model: 'expected', usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } };
     },
   };
-}
-
-/** For each expected phrase: the model phrase that covers all of its words. */
-export function checkExpected(item: PhraseItem, phrases: LocatedPhrase[]): ExpectedCheck[] {
-  const tokens = tokenize(item.text);
-  return item.expected.map((expected) => {
-    const words = findParts(tokens, expected.parts)?.flat();
-    if (!words) throw new Error(`${item.id}: expected parts ${JSON.stringify(expected.parts)} are not in the sentence.`);
-    const match = phrases.find((phrase) => words.every((word) => phrase.tokens.includes(word)));
-    return { lemma: expected.lemma, meaning_tr: expected.meaning_tr, match };
-  });
-}
-
-function cell(text: string): string {
-  return text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
-}
-
-function shown(text: string, phrase: LocatedPhrase): string {
-  return phraseLabel(text, phrase.spans);
-}
-
-interface ReportInfo {
-  startedAt: Date;
-  durationMs: number;
-  level: Level;
-  helpLanguage: HelpLanguage;
-  promptVersion: PhrasePromptVersion;
-  requestedModel: string;
-  providerLabel: string;
-  runs: PhraseRun[];
-}
-
-function renderPhraseReport(info: ReportInfo): string {
-  const { runs } = info;
-  const answered = runs.filter((run) => run.phrases);
-  const checks = answered.flatMap((run) => run.expected ?? []);
-  const expectedTotal = runs.reduce((sum, run) => sum + run.item.expected.length, 0);
-  const found = checks.filter((check) => check.match).length;
-  const phraseCount = answered.reduce((sum, run) => sum + (run.phrases?.length ?? 0), 0);
-  const dropped = answered.reduce((sum, run) => sum + (run.dropped ?? 0), 0);
-  const cost = runs.reduce((sum, run) => sum + (run.usage?.costUsd ?? 0), 0);
-  const models = [...new Set(answered.map((run) => run.model).filter(Boolean))];
-
-  const lines: string[] = [];
-  lines.push(`# Phrase help eval · prompt ${info.promptVersion} · level ${info.level} · ${info.requestedModel}`, '');
-  lines.push('| | |', '| --- | --- |');
-  lines.push(`| Date | ${info.startedAt.toISOString()} |`);
-  lines.push(`| Data | eval/data/phrases-dev.jsonl (${runs.length} sentences, ${expectedTotal} expected phrases) |`);
-  lines.push(`| Provider | ${info.providerLabel} |`);
-  lines.push(`| Model answering | ${models.join(', ') || '–'} |`);
-  lines.push(`| Help language | ${info.helpLanguage} |`);
-  lines.push(`| Time | ${(info.durationMs / 1000).toFixed(0)} s |`);
-  lines.push(`| Cost | $${formatUsd(cost)} |`, '');
-
-  lines.push('## Automatic summary', '');
-  lines.push(`- Usable phrase lists: ${answered.length} of ${runs.length}.`);
-  lines.push(`- Expected phrases marked with all their words: **${found} of ${expectedTotal}**.`);
-  lines.push(`- Phrases marked in all: ${phraseCount} (${answered.length ? (phraseCount / answered.length).toFixed(1) : '0'} per sentence).`);
-  lines.push(`- Phrases the model named that are not in the text (left out): ${dropped}.`);
-  const failed = runs.filter((run) => run.error);
-  if (failed.length > 0) {
-    lines.push('', '**Failed:**', '');
-    for (const run of failed) lines.push(`- ${run.item.id}: ${run.error}`);
-  }
-  lines.push('');
-
-  lines.push('## Manual scoring', '');
-  lines.push('Is the meaning right for this sentence? 2 = right, 1 = roughly right or too vague, 0 = wrong or missing.', '');
-  lines.push('| ID | Expected | Model marked | Model meaning | Meaning (0/1/2) | Comment |');
-  lines.push('| --- | --- | --- | --- | --- | --- |');
-  for (const run of runs) {
-    const rows: ExpectedCheck[] = run.expected ?? run.item.expected.map((e) => ({ lemma: e.lemma, meaning_tr: e.meaning_tr }));
-    for (const check of rows) {
-      const match = check.match;
-      lines.push(
-        `| ${run.item.id} | ${cell(check.lemma)}: ${cell(check.meaning_tr)} | ${match ? cell(`${shown(run.item.text, match)} (${match.lemma})`) : '**not marked**'} | ${match ? cell(match.meaning) : '–'} | ${match ? '' : '0'} | |`,
-      );
-    }
-  }
-  lines.push('');
-
-  lines.push('## Sentences', '');
-  for (const run of runs) {
-    lines.push(`### ${run.item.id} · from ${run.item.source_id}`, '', `> ${run.item.text}`, '');
-    if (run.error) {
-      lines.push(`Error: ${run.error}`, '');
-      continue;
-    }
-    for (const phrase of run.phrases ?? []) {
-      lines.push(`- **${cell(shown(run.item.text, phrase))}** (${cell(phrase.lemma)}): ${cell(phrase.meaning)}. ${cell(phrase.explanation)}`);
-    }
-    lines.push('');
-  }
-
-  lines.push('---', '');
-  lines.push('Sentences from Rijksoverheid.nl are CC0 1.0; sentences from Wikipedia are CC BY-SA 4.0 (see `eval/data/SOURCES.md`).');
-  return `${lines.join('\n')}\n`;
 }
 
 async function main(): Promise<void> {

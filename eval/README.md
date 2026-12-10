@@ -106,3 +106,26 @@ every expected phrase with all its words ("hangt" and "af"). Whether each
 meaning is right is scored by hand: 2 right, 1 roughly right or vague, 0 wrong,
 missing or in the wrong language. `--dry-run` answers with the expected
 phrases, to test the pipeline without a model; `--budget` defaults to $0.10.
+
+## Local models
+
+Local models need a browser with WebGPU, so a page in the extension runs them
+(`eval/page/`). Only this build contains it:
+
+```sh
+npm run build:eval
+```
+
+1. Reload the extension on `chrome://extensions` and copy its ID.
+2. Close the side panel and open `chrome-extension://<ID>/eval.html` in a tab.
+3. Click **Run**. Models that are not on the device yet are downloaded first.
+   Every model answers the dev paragraphs and the phrase sentences once.
+4. Click **Save results**, then write the reports from the saved file:
+
+   ```sh
+   npm run eval -- --from-json path/to/readdial-local-eval.json
+   ```
+
+Each model gets the same two reports as a cloud model, with `local-` in the
+name, plus the graphics card, load times and speed. The page only knows the
+dev data. Run `npm run build` afterwards to get the normal extension back.

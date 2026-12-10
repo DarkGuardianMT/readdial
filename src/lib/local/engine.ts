@@ -182,6 +182,7 @@ export class LocalEngine {
             model,
             usage: data.usage,
             finishReason: data.finishReason,
+            speed: data.speed,
           });
           break;
         case 'chat-error':

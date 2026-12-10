@@ -36,6 +36,13 @@ export interface Usage {
   costUsd?: number;
 }
 
+/** How fast a model on this device answered. */
+export interface Speed {
+  /** Seconds until the first word. */
+  firstTokenSeconds: number;
+  tokensPerSecond: number;
+}
+
 export interface ChatResult {
   text: string;
   /** The model that actually answered, as the provider reports it. */
@@ -46,6 +53,8 @@ export interface ChatResult {
    * it hit the token limit and the text is cut off.
    */
   finishReason?: string;
+  /** Only from the local model. */
+  speed?: Speed;
 }
 
 export interface ChatProvider {

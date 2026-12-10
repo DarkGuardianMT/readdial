@@ -95,7 +95,7 @@ async function chat(request: Extract<WorkerRequest, { type: 'chat' }>): Promise<
     let text = '';
     let finishReason = 'stop';
     let sentAt = 0;
-    let done: Pick<Extract<WorkerResponse, { type: 'done' }>, 'usage' | 'stats'> = {};
+    let done: Pick<Extract<WorkerResponse, { type: 'done' }>, 'usage' | 'speed'> = {};
     for await (const chunk of chunks) {
       const choice = chunk.choices[0];
       text += choice?.delta.content ?? '';
@@ -103,7 +103,7 @@ async function chat(request: Extract<WorkerRequest, { type: 'chat' }>): Promise<
       if (chunk.usage) {
         done = {
           usage: { inputTokens: chunk.usage.prompt_tokens, outputTokens: chunk.usage.completion_tokens, costUsd: 0 },
-          stats: {
+          speed: {
             firstTokenSeconds: chunk.usage.extra.time_to_first_token_s,
             tokensPerSecond: chunk.usage.extra.decode_tokens_per_s,
           },

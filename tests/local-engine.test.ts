@@ -8,8 +8,8 @@ import { stripThinking } from '@/lib/local/text';
 import type { ChatMessage } from '@/lib/providers/types';
 import { createWebLLMProvider } from '@/lib/providers/webllm';
 
-const QWEN = LOCAL_MODELS[0].id;
-const GEMMA = LOCAL_MODELS[1].id;
+const GEMMA = LOCAL_MODELS[0].id;
+const QWEN = LOCAL_MODELS[1].id;
 
 class FakeWorker implements WorkerLike {
   sent: WorkerRequest[] = [];

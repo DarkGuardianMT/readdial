@@ -1,0 +1,105 @@
+// Turns a file saved by the eval page into the same reports as a cloud run:
+// for every local model one for simplifying and one for phrase help (Node only).
+
+import { readFileSync } from 'node:fs';
+
+import { runChecks } from './checks';
+import { localDate, modelFileName, writeReport } from './common';
+import { loadPhraseItems, loadSplit } from './data';
+import { matchAnswers, parseLocalRunFile, type LocalModelRun, type LocalRunFile } from './local-run';
+import { checkExpected, renderPhraseReport, type PhraseRun } from './phrase-report';
+import { renderReport, type ItemResult } from './report';
+
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+const totalMs = (answers: { ms: number }[]) => answers.reduce((sum, answer) => sum + answer.ms, 0);
+
+export function median(values: number[]): number | undefined {
+  const sorted = [...values].sort((a, b) => a - b);
+  const high = sorted[Math.floor(sorted.length / 2)];
+  const low = sorted[Math.ceil(sorted.length / 2) - 1];
+  return high === undefined || low === undefined ? undefined : (low + high) / 2;
+}
+
+function facts(file: LocalRunFile, run: LocalModelRun, answers: LocalModelRun['simplify'] | LocalModelRun['phrases']): [string, string][] {
+  const speeds = answers.flatMap((answer) => answer.speed ?? []);
+  const first = median(speeds.map((speed) => speed.firstTokenSeconds));
+  const rate = median(speeds.map((speed) => speed.tokensPerSecond));
+  const each = median(answers.map((answer) => answer.ms));
+  return [
+    ['Graphics card', file.gpu],
+    ['Browser', /Chrome\/\d+/.exec(file.userAgent)?.[0] ?? file.userAgent],
+    ['Download', run.load.downloadMs === undefined ? 'already on disk' : seconds(run.load.downloadMs)],
+    ['Load from disk', seconds(run.load.loadMs)],
+    ['Prepare (compile, first request)', seconds(run.load.prepareMs)],
+    ['First word (median)', first === undefined ? '–' : `${first.toFixed(2)} s`],
+    ['Tokens per second (median)', rate === undefined ? '–' : rate.toFixed(0)],
+    ['Whole answer (median)', each === undefined ? '–' : seconds(each)],
+  ];
+}
+
+export function writeLocalReports(path: string, outDir: string): string[] {
+  const file = parseLocalRunFile(readFileSync(path, 'utf8'));
+  const { level, helpLanguage, promptVersion, phrasePromptVersion } = file;
+  const written: string[] = [];
+  for (const run of file.runs) {
+    const startedAt = new Date(run.startedAt);
+    const providerLabel = `${run.label} on this device (WebLLM)`;
+    const slug = `local-${modelFileName(run.model)}`;
+    const source = { gpu: file.gpu, userAgent: file.userAgent, load: run.load };
+
+    const results = matchAnswers(loadSplit('dev'), run.simplify).map(([item, answer]): ItemResult => {
+      const { output, error, usage, ms } = answer;
+      if (output === undefined) return { item, error: error ?? 'no answer', usage, ms };
+      return { item, output, checks: runChecks(item.text, output), model: run.model, usage, ms };
+    });
+    if (results.length > 0) {
+      const report = renderReport({
+        startedAt,
+        durationMs: totalMs(run.simplify),
+        split: 'dev',
+        level,
+        promptVersion,
+        requestedModel: run.model,
+        providerLabel,
+        facts: facts(file, run, run.simplify),
+        results,
+      });
+      const base = `${localDate(startedAt)}-prompt-${promptVersion}-dev-${level}-${slug}`;
+      written.push(
+        writeReport(outDir, base, report, { startedAt, split: 'dev', level, promptVersion, model: run.model, ...source, results }),
+      );
+    }
+
+    const runs = matchAnswers(loadPhraseItems(), run.phrases).map(([item, answer]): PhraseRun => {
+      const { phrases, dropped, error, usage, ms } = answer;
+      if (phrases === undefined) return { item, error: error ?? 'no answer', usage, ms };
+      return { item, phrases, dropped, expected: checkExpected(item, phrases), model: run.model, usage, ms };
+    });
+    if (runs.length > 0) {
+      const report = renderPhraseReport({
+        startedAt,
+        durationMs: totalMs(run.phrases),
+        level,
+        helpLanguage,
+        promptVersion: phrasePromptVersion,
+        requestedModel: run.model,
+        providerLabel,
+        facts: facts(file, run, run.phrases),
+        runs,
+      });
+      const base = `${localDate(startedAt)}-phrases-${phrasePromptVersion}-${level}-${helpLanguage}-${slug}`;
+      written.push(
+        writeReport(outDir, base, report, {
+          startedAt,
+          level,
+          helpLanguage,
+          promptVersion: phrasePromptVersion,
+          model: run.model,
+          ...source,
+          runs,
+        }),
+      );
+    }
+  }
+  return written;
+}

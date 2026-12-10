@@ -1,0 +1,180 @@
+// Measures the local models in the browser and saves the answers as JSON:
+//   npm run build:eval, reload the extension, open chrome-extension://<id>/eval.html
+//   npm run eval -- --from-json <the saved file>
+
+import { getLocalModel, formatGigabytes, LOCAL_MODELS, type LocalModelId } from '../../src/lib/local/models';
+import { localEngine } from '../../src/lib/local/local-engine';
+import { checkLocalSupport } from '../../src/lib/local/support';
+import { LATEST_PHRASE_PROMPT_VERSION } from '../../src/lib/phrases/prompts';
+import { createWebLLMProvider } from '../../src/lib/providers/webllm';
+import { loadLocalModels } from '../../src/lib/settings/storage';
+import { LATEST_PROMPT_VERSION } from '../../src/lib/simplify/prompts';
+// Only the dev data: the test split stays out of reach here.
+import paragraphsRaw from '../data/dev.jsonl?raw';
+import sentencesRaw from '../data/phrases-dev.jsonl?raw';
+import { parseJsonl, type EvalItem, type PhraseItem } from '../items';
+import { LOCAL_RUN_FORMAT, runLocalEval, type LoadTimes, type LocalRunFile } from '../local-run';
+
+// The same as the cloud runs these results are compared with.
+const LEVEL = 'B1';
+const HELP_LANGUAGE = 'tr';
+
+const data = {
+  paragraphs: parseJsonl<EvalItem>(paragraphsRaw, 'dev.jsonl'),
+  sentences: parseJsonl<PhraseItem>(sentencesRaw, 'phrases-dev.jsonl'),
+};
+
+function element<T extends HTMLElement>(id: string): T {
+  const found = document.getElementById(id);
+  if (!found) throw new Error(`#${id} is missing`);
+  return found as T;
+}
+const runButton = element<HTMLButtonElement>('run');
+const stopButton = element<HTMLButtonElement>('stop');
+const saveButton = element<HTMLButtonElement>('save');
+const status = element('status');
+const bar = element<HTMLProgressElement>('progress');
+
+let gpu = 'unknown';
+const runs: LocalRunFile['runs'] = [];
+let controller: AbortController | null = null;
+
+function show(text: string, progress?: number): void {
+  status.textContent = text;
+  bar.hidden = progress === undefined;
+  bar.value = progress ?? 0;
+}
+
+function log(text: string): void {
+  const line = document.createElement('li');
+  line.textContent = text;
+  element('log').append(line);
+}
+
+async function showModels(): Promise<void> {
+  const downloaded = await loadLocalModels();
+  const box = element('models');
+  for (const label of box.querySelectorAll('label')) label.remove();
+  for (const model of LOCAL_MODELS) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = model.id;
+    input.checked = true;
+    const state = downloaded.includes(model.id)
+      ? 'on this device'
+      : `not on this device: Run downloads ${formatGigabytes(model.downloadBytes)} first`;
+    label.append(input, ` ${model.label} (${state})`);
+    box.append(label);
+  }
+}
+
+/** Loads the model from a cold start and times each phase. */
+async function load(model: LocalModelId): Promise<LoadTimes> {
+  const { label } = getLocalModel(model);
+  localEngine.stop();
+  const start = performance.now();
+  let downloadEnd: number | undefined;
+  let prepareStart: number | undefined;
+  let downloading = false;
+  const unsubscribe = localEngine.subscribe(() => {
+    const state = localEngine.getStatus();
+    if (state.kind === 'downloading') downloading = true;
+    if (state.kind === 'loading' && downloading) downloadEnd ??= performance.now();
+    if (state.kind === 'preparing') prepareStart ??= performance.now();
+    if (state.kind === 'downloading' || state.kind === 'loading' || state.kind === 'preparing') {
+      show(`${label}: ${state.kind}…`, state.progress);
+    }
+  });
+  try {
+    await localEngine.download(model);
+  } finally {
+    unsubscribe();
+  }
+  const end = performance.now();
+  const prepared = prepareStart ?? end;
+  return {
+    ...(downloadEnd === undefined ? {} : { downloadMs: Math.round(downloadEnd - start) }),
+    loadMs: Math.round(prepared - (downloadEnd ?? start)),
+    prepareMs: Math.round(end - prepared),
+  };
+}
+
+async function run(): Promise<void> {
+  const chosen = [...document.querySelectorAll<HTMLInputElement>('#models input:checked')].map((input) => input.value);
+  const { signal } = (controller = new AbortController());
+  runButton.disabled = true;
+  stopButton.disabled = false;
+  try {
+    for (const { id, label } of LOCAL_MODELS.filter((model) => chosen.includes(model.id))) {
+      signal.throwIfAborted();
+      const startedAt = new Date().toISOString();
+      try {
+        const times = await load(id);
+        const answers = await runLocalEval(createWebLLMProvider({ model: id, engine: localEngine }), data, {
+          level: LEVEL,
+          helpLanguage: HELP_LANGUAGE,
+          signal,
+          onProgress: (done, total) => show(`${label}: ${done} of ${total} answers`, done / total),
+        });
+        runs.push({ model: id, label, startedAt, load: times, ...answers });
+        const failed = [...answers.simplify, ...answers.phrases].filter((answer) => answer.error).length;
+        log(`${label}: done, ${failed} failed.`);
+        saveButton.disabled = false;
+      } catch (error) {
+        signal.throwIfAborted();
+        log(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    show(runs.length > 0 ? 'Done. Click "Save results".' : 'No results.');
+  } catch {
+    show('Stopped.');
+  } finally {
+    localEngine.stop();
+    controller = null;
+    stopButton.disabled = true;
+    runButton.disabled = false;
+    await showModels();
+  }
+}
+
+function save(): void {
+  const file: LocalRunFile = {
+    format: LOCAL_RUN_FORMAT,
+    gpu,
+    userAgent: navigator.userAgent,
+    level: LEVEL,
+    helpLanguage: HELP_LANGUAGE,
+    promptVersion: LATEST_PROMPT_VERSION,
+    phrasePromptVersion: LATEST_PHRASE_PROMPT_VERSION,
+    runs,
+  };
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
+  link.download = 'readdial-local-eval.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
+async function start(): Promise<void> {
+  element('data').textContent =
+    `${data.paragraphs.length} paragraphs to simplify to ${LEVEL} and ${data.sentences.length} sentences for phrase help, per model. Nothing is sent anywhere.`;
+  await showModels();
+  const support = await checkLocalSupport();
+  if (!support.ok) {
+    element('gpu').textContent = support.reason;
+    return;
+  }
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  gpu = [adapter?.info.vendor, adapter?.info.architecture].filter(Boolean).join(' ') || 'unknown';
+  element('gpu').textContent = gpu;
+  runButton.disabled = false;
+}
+
+runButton.addEventListener('click', () => void run());
+stopButton.addEventListener('click', () => {
+  controller?.abort();
+  localEngine.stop();
+});
+saveButton.addEventListener('click', save);
+void start();
