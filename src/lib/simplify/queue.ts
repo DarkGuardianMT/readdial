@@ -59,6 +59,19 @@ export function simplifiableIndices(blocks: readonly { kind: string }[], max: nu
   return indices;
 }
 
+/**
+ * The order to simplify `todo` in when the reader looks at `onScreen`: the
+ * paragraphs on screen first, then the ones below them (read next), then the
+ * ones above (already scrolled past). Without anything on screen: unchanged.
+ */
+export function readingOrder(todo: readonly number[], onScreen: readonly number[]): number[] {
+  const first = todo.filter((index) => onScreen.includes(index)).sort((a, b) => a - b);
+  if (first.length === 0) return [...todo];
+  const last = first[first.length - 1] as number;
+  const rest = todo.filter((index) => !first.includes(index));
+  return [...first, ...rest.filter((index) => index > last), ...rest.filter((index) => index < last)];
+}
+
 export interface SimplifyQueueOptions {
   /** Text of each block, by index. */
   texts: readonly string[];
@@ -75,6 +88,12 @@ export interface SimplifyQueue {
   retry(index: number): void;
   /** Tries every failed paragraph again, in reading order. */
   retryFailed(): void;
+  /**
+   * Reorders the paragraphs still waiting by `readingOrder`, so the reader
+   * does not wait for the rest of the page. Paragraphs already being
+   * simplified, finished or failed are left alone.
+   */
+  prioritize(indices: readonly number[]): void;
   /** Stops everything; results that still arrive are ignored. */
   cancel(): void;
 }
@@ -147,6 +166,9 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
       if (controller.signal.aborted) return;
       for (const index of [...failed].sort((a, b) => a - b)) enqueue(index);
       pump();
+    },
+    prioritize(indices) {
+      pending.splice(0, pending.length, ...readingOrder(pending, indices));
     },
     cancel() {
       controller.abort();

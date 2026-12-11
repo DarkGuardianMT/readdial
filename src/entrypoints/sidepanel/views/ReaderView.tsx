@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { browser } from 'wxt/browser';
 import { isActionClickedMessage } from '@/lib/extract/messages';
 import { countParagraphs, splitPastedText } from '@/lib/extract/paragraphs';
@@ -9,6 +9,7 @@ import type { Article, ReadPageError } from '@/lib/extract/types';
 import { LEVELS, TARGET_LANGUAGES, type HelpLanguage, type Level, type Settings } from '@/lib/settings/schema';
 import { saveSettings } from '@/lib/settings/storage';
 import { allowCloudSite, cloudSource } from '@/lib/settings/cloud-sites';
+import { changedNumbers } from '@/lib/simplify/numbers';
 import type { ParagraphState } from '@/lib/simplify/queue';
 import { ReadableText } from '../components/ReadableText';
 import { SetupChoice } from '../components/SetupChoice';
@@ -260,6 +261,8 @@ function ArticleView({
   const { states, indices, provider } = simplification;
   // The language of the page text, so screen readers pronounce it right.
   const originalLang = article.lang || settings.targetLanguage;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useOnScreen(bodyRef, article, simplification.prioritize);
 
   return (
     <article className="article">
@@ -307,40 +310,81 @@ function ArticleView({
         )}
       </header>
 
-      {article.blocks.map((block, index) => {
-        if (block.kind === 'heading') {
+      <div ref={bodyRef}>
+        {article.blocks.map((block, index) => {
+          if (block.kind === 'heading') {
+            return (
+              <h3 key={index} className="article-heading">
+                {block.text}
+              </h3>
+            );
+          }
+          const state = states[index];
           return (
-            <h3 key={index} className="article-heading">
-              {block.text}
-            </h3>
+            <div key={index} data-block={index}>
+              {state ? (
+                <SimplifiedParagraph
+                  original={block.text}
+                  state={state}
+                  lang={settings.targetLanguage}
+                  originalLang={originalLang}
+                  originalShown={originals.isShown(index)}
+                  helpLanguage={settings.helpLanguage}
+                  phraseHelp={phraseHelp}
+                  onToggleOriginal={() => originals.toggle(index)}
+                  onRetry={() => simplification.retry(index)}
+                />
+              ) : (
+                <ReadableText
+                  text={block.text}
+                  lang={originalLang}
+                  helpLanguage={settings.helpLanguage}
+                  phraseHelp={phraseHelp}
+                />
+              )}
+            </div>
           );
-        }
-        const state = states[index];
-        return state ? (
-          <SimplifiedParagraph
-            key={index}
-            original={block.text}
-            state={state}
-            lang={settings.targetLanguage}
-            originalLang={originalLang}
-            originalShown={originals.isShown(index)}
-            helpLanguage={settings.helpLanguage}
-            phraseHelp={phraseHelp}
-            onToggleOriginal={() => originals.toggle(index)}
-            onRetry={() => simplification.retry(index)}
-          />
-        ) : (
-          <ReadableText
-            key={index}
-            text={block.text}
-            lang={originalLang}
-            helpLanguage={settings.helpLanguage}
-            phraseHelp={phraseHelp}
-          />
-        );
-      })}
+        })}
+      </div>
     </article>
   );
+}
+
+/**
+ * Reports the paragraphs on screen (and half a screen below), so those are
+ * simplified first: the reader starts where they are, not at the top.
+ */
+function useOnScreen(
+  bodyRef: RefObject<HTMLDivElement | null>,
+  article: Article,
+  report: (indices: number[]) => void,
+) {
+  const reportRef = useRef(report);
+  reportRef.current = report;
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body || typeof IntersectionObserver === 'undefined') return;
+    const onScreen = new Set<number>();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const index = Number((entry.target as HTMLElement).dataset.block);
+          if (entry.isIntersecting) onScreen.add(index);
+          else onScreen.delete(index);
+        }
+        // Wait until scrolling stops, so a fast scroll does not reorder the line many times.
+        clearTimeout(timer);
+        timer = setTimeout(() => reportRef.current([...onScreen].sort((a, b) => a - b)), 200);
+      },
+      { rootMargin: '0px 0px 50% 0px' },
+    );
+    for (const element of body.querySelectorAll('[data-block]')) observer.observe(element);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [bodyRef, article]);
 }
 
 /** Asked once per site in cloud mode, before any text of it leaves the computer. */
@@ -478,9 +522,23 @@ function SimplifiedParagraph({
 }) {
   const originalId = useId();
   switch (state.status) {
-    case 'done':
+    case 'done': {
+      const changed = changedNumbers(original, state.text);
       return (
         <div className="simplified">
+          {changed.length > 0 && (
+            <p className="number-warning" role="note">
+              Check the numbers: {changed.join(', ')} {changed.length === 1 ? 'is' : 'are'} not in the original.
+              {!originalShown && (
+                <>
+                  {' '}
+                  <button type="button" className="link-button" onClick={onToggleOriginal}>
+                    Show original
+                  </button>
+                </>
+              )}
+            </p>
+          )}
           <ReadableText
             text={state.text}
             lang={lang}
@@ -511,21 +569,23 @@ function SimplifiedParagraph({
           </div>
         </div>
       );
+    }
     case 'waiting':
     case 'working':
-      // Text that is still being written: no phrase help or "Original" yet.
-      if (state.status === 'working' && state.text) {
-        return (
-          <p className="article-paragraph writing" lang={lang} aria-busy="true">
-            {state.text}
-          </p>
-        );
-      }
+      // The original is readable at once; the simplified paragraph replaces it when it is ready.
       return (
-        <div className="skeleton" role="status" aria-label="Simplifying this paragraph">
-          <span />
-          <span />
-          <span />
+        <div className="pending-paragraph" aria-busy="true">
+          <ReadableText
+            text={original}
+            lang={originalLang}
+            helpLanguage={helpLanguage}
+            phraseHelp={phraseHelp}
+            actions={
+              <span className={`pending-label${state.status === 'working' ? ' working' : ''}`}>
+                {state.status === 'working' ? 'Original · simplifying…' : 'Original · waiting to be simplified'}
+              </span>
+            }
+          />
         </div>
       );
     case 'error':

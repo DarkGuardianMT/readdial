@@ -378,35 +378,41 @@ a {
   margin-top: 6px;
 }
 
-.skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 4px 0 16px;
+/* A paragraph that is not simplified yet: its original, readable at once. */
+.pending-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
 }
 
-.skeleton span {
-  display: block;
-  height: 12px;
-  border-radius: 4px;
-  background: var(--border);
-  animation: skeleton-pulse 1.4s ease-in-out infinite;
+.pending-label.working::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pending-pulse 1.4s ease-in-out infinite;
 }
 
-.skeleton span:last-child {
-  width: 60%;
-}
-
-@keyframes skeleton-pulse {
+@keyframes pending-pulse {
   50% {
-    opacity: 0.45;
+    opacity: 0.3;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton span {
+  .pending-label.working::before {
     animation: none;
   }
+}
+
+.number-warning {
+  margin: 0 0 6px;
+  padding: 4px 8px;
+  border-left: 3px solid #bf8700;
+  font-size: 13px;
 }
 
 .paragraph-error .notice {

@@ -16,8 +16,11 @@ your computer, or on a cloud model through your own OpenRouter account.
 
 - **Reads the page you are on** in the side panel, without menus or ads. You
   can also paste text.
-- **Simplifies it** to A2, B1 or B2, paragraph by paragraph. An **Original**
-  button under each paragraph shows what it really said.
+- **Simplifies it** to A2, B1 or B2, paragraph by paragraph. You read the
+  original at once; each paragraph is replaced when its simplified version is
+  ready, starting with the ones on screen. An **Original** button under each
+  paragraph shows what it really said, and a paragraph whose numbers changed
+  says so.
 - **Explains phrases.** Click a word to see what the phrase means in that
   sentence. With a local model, Chrome also translates the whole sentence.
 - **Runs locally or in the cloud.** The local model is free and private but
@@ -125,7 +128,8 @@ The evaluation scripts and how to run them are described in
 ## Known limits
 
 - Dutch only to read; help in Turkish or English.
-- Local models sometimes change the meaning. Check the original when it matters.
+- Local models sometimes change the meaning. Check the original when it matters:
+  the warning catches changed numbers only, not a changed negation or condition.
 - Readability does not find the text on every page; pasting always works.
 - Chrome on desktop only; the sentence translation needs Chrome 138 or newer.
 

@@ -7,6 +7,7 @@ import { activeModelKey, type Settings } from '@/lib/settings/schema';
 import { LATEST_PROMPT_VERSION } from '@/lib/simplify/prompts';
 import {
   SIMPLIFY_CONCURRENCY,
+  readingOrder,
   simplifiableIndices,
   startSimplifyQueue,
   type ParagraphState,
@@ -27,6 +28,8 @@ export interface Simplification {
   sent: SentText;
   retry: (index: number) => void;
   retryFailed: () => void;
+  /** Tells which paragraphs are on screen: those are simplified next. */
+  prioritize: (indices: number[]) => void;
 }
 
 /**
@@ -37,6 +40,8 @@ export interface Simplification {
 export function useSimplification(article: Article | null, settings: Settings, apiKey: string, enabled: boolean): Simplification {
   const [states, setStates] = useState<States>({});
   const queueRef = useRef<SimplifyQueue | null>(null);
+  // The paragraphs on screen, so a new queue (another level) starts there too.
+  const onScreenRef = useRef<{ article: Article | null; indices: number[] }>({ article: null, indices: [] });
   const cacheRef = useRef(new WeakMap<Article, Map<string, States>>());
   const [sent, setSent] = useState<{ article: Article | null; total: SentText }>({ article, total: NOTHING_SENT });
   // A new article starts at zero.
@@ -105,12 +110,17 @@ export function useSimplification(article: Article | null, settings: Settings, a
 
     const queue = startSimplifyQueue({
       texts: article.blocks.map((block) => block.text),
-      indices: indices.filter((index) => kept[index] === undefined),
+      indices: readingOrder(
+        indices.filter((index) => kept[index] === undefined),
+        onScreenRef.current.article === article ? onScreenRef.current.indices : [],
+      ),
       concurrency,
-      run: async (text, signal, onText) => {
+      // No streaming: the original stays readable until the whole simplified
+      // paragraph replaces it, so the text does not change while it is read.
+      run: async (text, signal) => {
         const current = providerRef.current;
         if (!current) throw new DOMException('No provider', 'AbortError');
-        const result = await simplifyParagraph(current, text, { level, language: targetLanguage, onText, signal });
+        const result = await simplifyParagraph(current, text, { level, language: targetLanguage, signal });
         return result.text;
       },
       onChange: (index, state) => {
@@ -130,5 +140,9 @@ export function useSimplification(article: Article | null, settings: Settings, a
     sent: sent.article === article ? sent.total : NOTHING_SENT,
     retry: (index) => queueRef.current?.retry(index),
     retryFailed: () => queueRef.current?.retryFailed(),
+    prioritize: (onScreen) => {
+      onScreenRef.current = { article, indices: onScreen };
+      queueRef.current?.prioritize(onScreen);
+    },
   };
 }

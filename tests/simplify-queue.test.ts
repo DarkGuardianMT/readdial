@@ -3,6 +3,7 @@ import { BudgetError } from '@/lib/budget/guard';
 import { ProviderError } from '@/lib/providers/types';
 import {
   describeSimplifyError,
+  readingOrder,
   simplifiableIndices,
   startSimplifyQueue,
   type ParagraphState,
@@ -101,6 +102,37 @@ describe('startSimplifyQueue', () => {
     await flush();
     expect(states.get(1)).toEqual({ status: 'working' });
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe('reading order', () => {
+  it('puts the paragraphs on screen first, then the ones below, then the ones above', () => {
+    expect(readingOrder([1, 2, 3, 4, 5, 6, 7], [5, 4])).toEqual([4, 5, 6, 7, 1, 2, 3]);
+  });
+
+  it('keeps the order when nothing waiting is on screen', () => {
+    expect(readingOrder([3, 4, 5], [])).toEqual([3, 4, 5]);
+    expect(readingOrder([3, 4, 5], [1, 2])).toEqual([3, 4, 5]);
+  });
+
+  it('sends the paragraphs on screen next, leaving those already on their way', async () => {
+    const { run, calls } = controllableRun();
+    const { onChange } = recorder();
+    const many = ['Kop', 'Een.', 'Twee.', 'Drie.', 'Vier.', 'Vijf.', 'Zes.'];
+    const queue = startSimplifyQueue({ texts: many, indices: [1, 2, 3, 4, 5, 6], run, onChange });
+    expect(calls.map((c) => c.text)).toEqual(['Een.', 'Twee.']);
+
+    // The reader scrolled to paragraphs 5 and 6 (and 1, already on its way).
+    queue.prioritize([1, 5, 6]);
+    calls[0]?.resolve('Een!');
+    calls[1]?.resolve('Twee!');
+    await flush();
+    expect(calls.map((c) => c.text)).toEqual(['Een.', 'Twee.', 'Vijf.', 'Zes.']);
+
+    calls[2]?.resolve('Vijf!');
+    calls[3]?.resolve('Zes!');
+    await flush();
+    expect(calls.map((c) => c.text).slice(4)).toEqual(['Drie.', 'Vier.']);
   });
 });
 
