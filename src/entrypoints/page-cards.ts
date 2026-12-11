@@ -1,0 +1,287 @@
+// Experiment: help on the page itself. Injected into the current tab only when
+// the reader turns it on in the side panel; never registered as a content
+// script. It marks the paragraphs the panel read and, on a click, shows a card
+// under the paragraph with its simplified text. The model, consent and budget
+// all stay in the side panel; this script only shows what the panel sends.
+// The page's own text is never changed, and the card lives in a shadow root so
+// the site's styles cannot reach it.
+
+import { browser, type Browser } from 'wxt/browser';
+import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
+import { matchBlocks } from '@/lib/page-cards/match';
+import { PAGE_CARDS_PORT, isPanelToPage, type CardContent, type PageToPanel } from '@/lib/page-cards/protocol';
+
+// The same elements the panel reads (src/lib/extract/read-page.ts).
+const BLOCK_SELECTOR = 'h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, dd';
+const MARK = 'data-readdial-block';
+const OPEN = 'data-readdial-open';
+/** Clicks on these are the page's own: links and form controls keep working. */
+const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="button"], [contenteditable]';
+
+interface Instance {
+  stop(): void;
+}
+
+declare global {
+  interface Window {
+    __readdialPageCards?: Instance;
+  }
+}
+
+export default defineUnlistedScript(() => {
+  // Injected again (the reader turned it off and on): start clean.
+  window.__readdialPageCards?.stop();
+  let port: Browser.runtime.Port | null = null;
+
+  const onConnect = (incoming: Browser.runtime.Port) => {
+    if (incoming.name !== PAGE_CARDS_PORT) return;
+    port?.disconnect();
+    cleanUp();
+    port = incoming;
+    incoming.onMessage.addListener(handle);
+    incoming.onDisconnect.addListener(() => {
+      if (port === incoming) {
+        port = null;
+        cleanUp();
+      }
+    });
+  };
+  browser.runtime.onConnect.addListener(onConnect);
+
+  const send = (message: PageToPanel) => port?.postMessage(message);
+
+  // --- Marks on the page ----------------------------------------------------
+
+  const style = document.createElement('style');
+  style.textContent = `
+    [${MARK}] { cursor: pointer; }
+    [${MARK}]:hover { outline: 2px dashed rgba(9, 105, 218, 0.45); outline-offset: 3px; border-radius: 2px; }
+    [${OPEN}] { outline: 2px solid rgba(9, 105, 218, 0.7); outline-offset: 3px; border-radius: 2px; }
+  `;
+  let marked: Element[] = [];
+
+  function mark(blocks: { index: number; text: string }[]): number {
+    unmark();
+    const elements = Array.from(document.body.querySelectorAll(BLOCK_SELECTOR)).filter(
+      (element) => element.querySelector(BLOCK_SELECTOR) === null,
+    );
+    const matches = matchBlocks(
+      blocks,
+      elements.map((element) => element.textContent ?? ''),
+    );
+    matches.forEach((index, position) => {
+      const element = elements[position];
+      if (index < 0 || !element) return;
+      element.setAttribute(MARK, String(index));
+      marked.push(element);
+    });
+    if (marked.length > 0) document.head.append(style);
+    return marked.length;
+  }
+
+  function unmark() {
+    for (const element of marked) {
+      element.removeAttribute(MARK);
+      element.removeAttribute(OPEN);
+    }
+    marked = [];
+    style.remove();
+  }
+
+  // --- The card ---------------------------------------------------------------
+
+  const host = document.createElement('div');
+  host.style.cssText = 'position:absolute;top:0;left:0;z-index:2147483647;';
+  const shadow = host.attachShadow({ mode: 'closed' });
+  shadow.innerHTML = `
+    <style>
+      :host { all: initial; }
+      .card {
+        box-sizing: border-box;
+        font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color: #1f2328;
+        background: #ffffff;
+        border: 1px solid #d1d9e0;
+        border-left: 4px solid #0969da;
+        border-radius: 8px;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+        padding: 10px 14px 12px;
+      }
+      .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+      .label { font-size: 12px; color: #59636e; }
+      .close, .retry { font: inherit; font-size: 13px; background: none; border: none; color: #0969da; cursor: pointer; padding: 2px 4px; }
+      .close { font-size: 18px; line-height: 1; color: #59636e; }
+      .text { margin: 0; }
+      .muted { color: #59636e; margin: 0; }
+      .warning { margin: 0 0 6px; padding: 2px 8px; border-left: 3px solid #bf8700; font-size: 13px; }
+      /* Follows the page, not the computer: a dark card on a light news site looks wrong. */
+      .card.dark { color: #e6edf3; background: #1f2328; border-color: #3d444d; border-left-color: #4493f8; }
+      .card.dark .label, .card.dark .muted, .card.dark .close { color: #9198a1; }
+      .card.dark .retry { color: #4493f8; }
+    </style>
+    <div class="card" role="dialog" aria-label="ReadDial">
+      <div class="top"><span class="label"></span><button class="close" type="button" aria-label="Close">&times;</button></div>
+      <div class="body"></div>
+    </div>`;
+  const card = shadow.querySelector('.card') as HTMLDivElement;
+  const label = shadow.querySelector('.label') as HTMLSpanElement;
+  const body = shadow.querySelector('.body') as HTMLDivElement;
+  (shadow.querySelector('.close') as HTMLButtonElement).addEventListener('click', () => closeCard());
+
+  let openIndex: number | null = null;
+  let openElement: Element | null = null;
+
+  function openCard(element: Element, index: number) {
+    openElement?.removeAttribute(OPEN);
+    openElement = element;
+    openIndex = index;
+    element.setAttribute(OPEN, '');
+    label.textContent = 'ReadDial';
+    render({ kind: 'waiting' });
+    card.classList.toggle('dark', pageIsDark());
+    if (!host.isConnected) document.documentElement.append(host);
+    place();
+    send({ type: 'open', index });
+  }
+
+  function closeCard() {
+    if (openIndex === null) return;
+    openElement?.removeAttribute(OPEN);
+    openElement = null;
+    openIndex = null;
+    host.remove();
+    send({ type: 'closed' });
+  }
+
+  /** Puts the card right under its paragraph, as wide as the paragraph. */
+  function place() {
+    if (!openElement) return;
+    const rect = openElement.getBoundingClientRect();
+    const width = Math.min(Math.max(rect.width, 300), 640, document.documentElement.clientWidth - 16);
+    const left = Math.min(Math.max(rect.left, 8), document.documentElement.clientWidth - width - 8);
+    host.style.top = `${rect.bottom + window.scrollY + 10}px`;
+    host.style.left = `${left + window.scrollX}px`;
+    card.style.width = `${width}px`;
+  }
+
+  function render(content: CardContent) {
+    body.replaceChildren();
+    const paragraph = (text: string, className: string) => {
+      const element = document.createElement('p');
+      element.className = className;
+      element.textContent = text;
+      return element;
+    };
+    switch (content.kind) {
+      case 'waiting':
+        body.append(paragraph('Simplifying…', 'muted'));
+        break;
+      case 'done': {
+        if (content.changedNumbers.length > 0) {
+          const list = content.changedNumbers.join(', ');
+          const verb = content.changedNumbers.length === 1 ? 'is' : 'are';
+          body.append(paragraph(`Check the numbers: ${list} ${verb} not in the original above.`, 'warning'));
+        }
+        const text = paragraph(content.text, 'text');
+        text.lang = content.lang;
+        body.append(text);
+        break;
+      }
+      case 'error': {
+        body.append(paragraph(content.message, 'muted'));
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'retry';
+        retry.textContent = 'Retry';
+        retry.addEventListener('click', () => openIndex !== null && send({ type: 'retry', index: openIndex }));
+        body.append(retry);
+        break;
+      }
+      case 'not-simplified':
+        body.append(paragraph(content.reason, 'muted'));
+        break;
+    }
+  }
+
+  // --- Page events ----------------------------------------------------------
+
+  const onClick = (event: MouseEvent) => {
+    if (event.button !== 0 || event.composedPath().includes(host)) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const block = target?.closest(`[${MARK}]`);
+    // A click on a link or a button inside the paragraph does what the page wants.
+    if (!block || target?.closest(INTERACTIVE)) {
+      if (!target?.closest(INTERACTIVE)) closeCard();
+      return;
+    }
+    // Selecting text to copy it is not a click on the paragraph.
+    if (String(window.getSelection() ?? '').trim() !== '') return;
+    const index = Number(block.getAttribute(MARK));
+    if (index === openIndex) closeCard();
+    else openCard(block, index);
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') closeCard();
+  };
+  const onResize = () => place();
+
+  function handle(message: unknown) {
+    if (!isPanelToPage(message)) return;
+    switch (message.type) {
+      case 'init':
+        if (normalizeUrl(message.url) !== normalizeUrl(location.href)) {
+          send({ type: 'stale' });
+          return;
+        }
+        send({ type: 'ready', found: mark(message.blocks) });
+        document.addEventListener('click', onClick, true);
+        document.addEventListener('keydown', onKey, true);
+        window.addEventListener('resize', onResize);
+        break;
+      case 'card':
+        if (message.index !== openIndex) return;
+        label.textContent = message.label;
+        render(message.content);
+        place();
+        break;
+      case 'off':
+        cleanUp();
+        port?.disconnect();
+        port = null;
+        break;
+    }
+  }
+
+  function cleanUp() {
+    closeCard();
+    unmark();
+    document.removeEventListener('click', onClick, true);
+    document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('resize', onResize);
+  }
+
+  window.__readdialPageCards = {
+    stop() {
+      cleanUp();
+      port?.disconnect();
+      port = null;
+      browser.runtime.onConnect.removeListener(onConnect);
+    },
+  };
+});
+
+/** Whether the page has a dark background, so the card can match it. */
+function pageIsDark(): boolean {
+  for (const element of [document.body, document.documentElement]) {
+    const match = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(element).backgroundColor);
+    if (!match || match[4] === '0') continue; // transparent: look further up
+    const [r, g, b] = [match[1], match[2], match[3]].map(Number) as [number, number, number];
+    return 0.299 * r + 0.587 * g + 0.114 * b < 128;
+  }
+  return false; // no background at all: the browser's white
+}
+
+/** The same page, also when only the #fragment differs. */
+function normalizeUrl(url: string): string {
+  return url.split('#')[0] ?? url;
+}

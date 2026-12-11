@@ -16,6 +16,7 @@ import { SetupChoice } from '../components/SetupChoice';
 import { useCloudSites } from '../hooks/useCloudSites';
 import { useEngineStatus } from '../hooks/useLocalModel';
 import { useOriginals, type Originals } from '../hooks/useOriginals';
+import { usePageCards, type PageCards } from '../hooks/usePageCards';
 import { usePhraseHelp, type PhraseHelp } from '../hooks/usePhraseHelp';
 import { useSimplification, type Simplification } from '../hooks/useSimplification';
 
@@ -61,6 +62,18 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   const simplification = useSimplification(article, settings, apiKey, setupComplete && cloudAllowed);
   const originals = useOriginals(article);
   const phraseHelp = usePhraseHelp(simplification.provider, settings, article);
+  const pageCards = usePageCards(
+    article,
+    simplification,
+    settings,
+    !setupComplete
+      ? 'Finish setting up ReadDial in its side panel first.'
+      : askCloud
+        ? `Allow ${askCloud} in the ReadDial side panel to have its paragraphs simplified.`
+        : cloudBlocked
+          ? 'ReadDial does not send this text to the cloud: it could not tell which website it comes from.'
+          : null,
+  );
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const pasteId = useId();
@@ -194,6 +207,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           simplification={simplification}
           originals={originals}
           phraseHelp={phraseHelp}
+          pageCards={pageCards}
           askCloud={askCloud}
           cloudBlocked={cloudBlocked}
         />
@@ -239,6 +253,7 @@ function ArticleView({
   simplification,
   originals,
   phraseHelp,
+  pageCards,
   askCloud,
   cloudBlocked,
 }: {
@@ -247,6 +262,7 @@ function ArticleView({
   simplification: Simplification;
   originals: Originals;
   phraseHelp: PhraseHelp;
+  pageCards: PageCards;
   /** The site to ask about before anything is sent to the cloud. */
   askCloud: string | null;
   /** Cloud mode, but the page has no web address to ask about: nothing is sent. */
@@ -302,6 +318,7 @@ function ArticleView({
             Show all originals
           </label>
         )}
+        {pageCards.available && <PageCardsControl pageCards={pageCards} />}
         {phraseHelp.available && (
           <p className="hint">
             Click a word to see what it means in this sentence.
@@ -385,6 +402,35 @@ function useOnScreen(
       observer.disconnect();
     };
   }, [bodyRef, article]);
+}
+
+/** Experiment: the simplified paragraph in a card on the page itself. */
+function PageCardsControl({ pageCards }: { pageCards: PageCards }) {
+  const { status, start, stop } = pageCards;
+  if (status.kind === 'on') {
+    return (
+      <p className="hint page-cards" role="status">
+        {status.found === 0
+          ? 'ReadDial found none of these paragraphs on the page itself.'
+          : `Click a paragraph on the page to see it simplified there (${status.found} of ${status.total} found).`}{' '}
+        <button type="button" className="link-button" onClick={stop}>
+          Turn off
+        </button>
+      </p>
+    );
+  }
+  return (
+    <div className="page-cards">
+      <button type="button" className="link-button" onClick={start} disabled={status.kind === 'starting'}>
+        {status.kind === 'starting' ? 'Adding help to the page…' : 'Help on the page (experiment)'}
+      </button>
+      {status.kind === 'error' && (
+        <p className="hint" role="alert">
+          {status.message}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /** Asked once per site in cloud mode, before any text of it leaves the computer. */

@@ -94,6 +94,8 @@ export interface SimplifyQueue {
    * simplified, finished or failed are left alone.
    */
   prioritize(indices: readonly number[]): void;
+  /** Simplifies this paragraph next, if it is still waiting (the reader asked for it). */
+  moveToFront(index: number): void;
   /** Stops everything; results that still arrive are ignored. */
   cancel(): void;
 }
@@ -169,6 +171,13 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
     },
     prioritize(indices) {
       pending.splice(0, pending.length, ...readingOrder(pending, indices));
+    },
+    moveToFront(index) {
+      const position = pending.indexOf(index);
+      if (position > 0) {
+        pending.splice(position, 1);
+        pending.unshift(index);
+      }
     },
     cancel() {
       controller.abort();

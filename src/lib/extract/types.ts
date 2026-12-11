@@ -26,6 +26,8 @@ export interface Article {
   siteName: string | null;
   lang: string;
   blocks: Block[];
+  /** The tab the page was read from; only for source "page". */
+  tabId?: number;
 }
 
 export type ReadPageError =

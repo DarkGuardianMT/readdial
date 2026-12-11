@@ -103,6 +103,7 @@ export async function readActivePage(): Promise<ReadPageResult> {
       siteName: result.siteName,
       lang: result.lang,
       blocks,
+      tabId: tab.id,
     },
   };
 }

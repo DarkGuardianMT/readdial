@@ -30,6 +30,8 @@ export interface Simplification {
   retryFailed: () => void;
   /** Tells which paragraphs are on screen: those are simplified next. */
   prioritize: (indices: number[]) => void;
+  /** The paragraph the reader asked about on the page (a card), or null: it goes first of all. */
+  focus: (index: number | null) => void;
 }
 
 /**
@@ -42,6 +44,7 @@ export function useSimplification(article: Article | null, settings: Settings, a
   const queueRef = useRef<SimplifyQueue | null>(null);
   // The paragraphs on screen, so a new queue (another level) starts there too.
   const onScreenRef = useRef<{ article: Article | null; indices: number[] }>({ article: null, indices: [] });
+  const focusRef = useRef<{ article: Article | null; index: number | null }>({ article: null, index: null });
   const cacheRef = useRef(new WeakMap<Article, Map<string, States>>());
   const [sent, setSent] = useState<{ article: Article | null; total: SentText }>({ article, total: NOTHING_SENT });
   // A new article starts at zero.
@@ -110,9 +113,12 @@ export function useSimplification(article: Article | null, settings: Settings, a
 
     const queue = startSimplifyQueue({
       texts: article.blocks.map((block) => block.text),
-      indices: readingOrder(
-        indices.filter((index) => kept[index] === undefined),
-        onScreenRef.current.article === article ? onScreenRef.current.indices : [],
+      indices: withFocusFirst(
+        readingOrder(
+          indices.filter((index) => kept[index] === undefined),
+          onScreenRef.current.article === article ? onScreenRef.current.indices : [],
+        ),
+        focusRef.current.article === article ? focusRef.current.index : null,
       ),
       concurrency,
       // No streaming: the original stays readable until the whole simplified
@@ -143,6 +149,17 @@ export function useSimplification(article: Article | null, settings: Settings, a
     prioritize: (onScreen) => {
       onScreenRef.current = { article, indices: onScreen };
       queueRef.current?.prioritize(onScreen);
+      const focused = focusRef.current;
+      if (focused.article === article && focused.index !== null) queueRef.current?.moveToFront(focused.index);
+    },
+    focus: (index) => {
+      focusRef.current = { article, index };
+      if (index !== null) queueRef.current?.moveToFront(index);
     },
   };
+}
+
+function withFocusFirst(order: number[], focus: number | null): number[] {
+  if (focus === null || !order.includes(focus)) return order;
+  return [focus, ...order.filter((index) => index !== focus)];
 }
