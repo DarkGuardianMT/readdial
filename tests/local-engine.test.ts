@@ -1,5 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
-import { LocalEngine, type WorkerLike } from '@/lib/local/engine';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  ANSWER_SILENCE_MS,
+  INTERRUPT_SILENCE_MS,
+  LOAD_SILENCE_MS,
+  LocalEngine,
+  type WorkerLike,
+} from '@/lib/local/engine';
 import { describeLocalError } from '@/lib/local/errors';
 import { ALL_LOCAL_MODELS, CANDIDATE_MODELS, LOCAL_MODELS, formatGigabytes, getLocalModel, isLocalModelId } from '@/lib/local/models';
 import type { WorkerRequest, WorkerResponse } from '@/lib/local/protocol';
@@ -161,6 +167,120 @@ describe('LocalEngine', () => {
     await expect(download).rejects.toMatchObject({ kind: 'unavailable' });
     expect(worker().terminated).toBe(true);
     expect(engine.getStatus()).toEqual({ kind: 'idle' });
+  });
+});
+
+function lastChatId(worker: FakeWorker): number {
+  const chat = worker.chats().at(-1);
+  if (chat?.type !== 'chat') throw new Error('no chat');
+  return chat.id;
+}
+
+describe('LocalEngine when the worker gets stuck', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function setupWithFakeClock() {
+    vi.useFakeTimers();
+    return setup();
+  }
+
+  it('gives up at once on a request that is cancelled while it waits, and keeps the order', async () => {
+    const { engine, worker } = setupWithFakeClock();
+    const controller = new AbortController();
+    const first = engine.chat(QWEN, ask('a'));
+    const second = engine.chat(QWEN, ask('b'), { signal: controller.signal });
+    const third = engine.chat(QWEN, ask('c'));
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    await expect(second).rejects.toMatchObject({ kind: 'aborted' });
+    // The third still waits for the first.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worker().chats()).toHaveLength(1);
+    worker().reply({ type: 'done', id: 1, text: 'A', finishReason: 'stop' });
+    await first;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worker().chats().map((chat) => chat.messages)).toEqual([ask('a'), ask('c')]);
+    worker().reply({ type: 'done', id: lastChatId(worker()), text: 'C', finishReason: 'stop' });
+    expect((await third).text).toBe('C');
+  });
+
+  it('gives up at once on a cancelled answer, and restarts a worker that does not stop', async () => {
+    const { engine, worker, workers } = setupWithFakeClock();
+    const controller = new AbortController();
+    const first = engine.chat(QWEN, ask('a'), { signal: controller.signal });
+    const second = engine.chat(QWEN, ask('b'));
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    await expect(first).rejects.toMatchObject({ kind: 'aborted' });
+    expect(worker().sent.at(-1)).toEqual({ type: 'interrupt' });
+    // The worker is still busy with the first answer: the second waits.
+    await vi.advanceTimersByTimeAsync(INTERRUPT_SILENCE_MS - 1);
+    expect(worker().chats()).toHaveLength(1);
+    // It never answers: a new worker takes the second request.
+    await vi.advanceTimersByTimeAsync(1);
+    expect(worker(0).terminated).toBe(true);
+    expect(workers).toHaveLength(2);
+    expect(worker(1).sent[0]).toEqual({ type: 'load', model: QWEN, allowDownload: false });
+    worker(1).reply({ type: 'loaded', gpu: 'nvidia' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worker(1).chats()[0]?.messages).toEqual(ask('b'));
+    worker(1).reply({ type: 'done', id: lastChatId(worker(1)), text: 'B', finishReason: 'stop' });
+    expect((await second).text).toBe('B');
+  });
+
+  it('restarts a worker that stops answering, and the next request goes on', async () => {
+    const { engine, worker } = setupWithFakeClock();
+    const first = engine.chat(QWEN, ask('a'));
+    const second = engine.chat(QWEN, ask('b'));
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await vi.advanceTimersByTimeAsync(0);
+    // Words and "still thinking" keep it alive.
+    await vi.advanceTimersByTimeAsync(ANSWER_SILENCE_MS - 1);
+    worker().reply({ type: 'alive', id: 1 });
+    await vi.advanceTimersByTimeAsync(ANSWER_SILENCE_MS - 1);
+    worker().reply({ type: 'text', id: 1, text: 'Hal' });
+    await vi.advanceTimersByTimeAsync(ANSWER_SILENCE_MS - 1);
+    expect(worker().terminated).toBe(false);
+    // Then nothing more.
+    const failed = expect(first).rejects.toMatchObject({ kind: 'timeout' });
+    await vi.advanceTimersByTimeAsync(1);
+    await failed;
+    expect(worker(0).terminated).toBe(true);
+    expect(engine.getStatus()).toMatchObject({ kind: 'loading', model: QWEN });
+    worker(1).reply({ type: 'loaded', gpu: 'nvidia' });
+    await vi.advanceTimersByTimeAsync(0);
+    worker(1).reply({ type: 'done', id: lastChatId(worker(1)), text: 'B', finishReason: 'stop' });
+    expect((await second).text).toBe('B');
+  });
+
+  it('ends loading that stays silent, and tells why', async () => {
+    const { engine, worker } = setupWithFakeClock();
+    const chat = engine.chat(QWEN, ask('a'));
+    const failed = expect(chat).rejects.toMatchObject({ kind: 'timeout' });
+    await vi.advanceTimersByTimeAsync(LOAD_SILENCE_MS - 1);
+    worker().reply({ type: 'progress', phase: 'loading', progress: 0.5 });
+    await vi.advanceTimersByTimeAsync(LOAD_SILENCE_MS - 1);
+    expect(worker().terminated).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await failed;
+    expect(worker().terminated).toBe(true);
+    expect(engine.getStatus()).toMatchObject({ kind: 'error', model: QWEN, error: { kind: 'timeout' } });
+  });
+
+  it('does not restart a worker that answered in time', async () => {
+    const { engine, worker, workers } = setupWithFakeClock();
+    const chat = engine.chat(QWEN, ask('a'));
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await vi.advanceTimersByTimeAsync(0);
+    worker().reply({ type: 'done', id: 1, text: 'A', finishReason: 'stop' });
+    await chat;
+    await vi.advanceTimersByTimeAsync(LOAD_SILENCE_MS + ANSWER_SILENCE_MS);
+    expect(workers).toHaveLength(1);
+    expect(engine.getStatus()).toEqual({ kind: 'ready', model: QWEN });
   });
 });
 

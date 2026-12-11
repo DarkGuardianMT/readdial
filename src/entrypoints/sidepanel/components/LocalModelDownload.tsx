@@ -1,4 +1,5 @@
-import { localEngine, removeLocalModel } from '@/lib/local/local-engine';
+import { useEffect, useState } from 'react';
+import { cachedModelFiles, localEngine, onLocalModelRemoved, removeLocalModel } from '@/lib/local/local-engine';
 import { formatGigabytes, getLocalModel, type LocalModelId } from '@/lib/local/models';
 import { describeProviderError } from '@/lib/providers/errors';
 import { useEngineStatus } from '../hooks/useLocalModel';
@@ -16,8 +17,10 @@ export function LocalModelDownload({ model, downloaded, onStart }: LocalModelDow
   const { label, downloadBytes } = getLocalModel(model);
   const mine = status.kind !== 'idle' && status.model === model ? status : null;
   const otherDownloading = status.kind === 'downloading' && status.model !== model;
+  const busy = mine?.kind === 'downloading' || mine?.kind === 'loading' || mine?.kind === 'preparing';
+  const leftover = useLeftoverFiles(model, !downloaded && !busy, status);
 
-  if (!downloaded && (mine?.kind === 'downloading' || mine?.kind === 'loading' || mine?.kind === 'preparing')) {
+  if (!downloaded && busy) {
     const percent = Math.round(mine.progress * 100);
     const text =
       mine.kind === 'downloading'
@@ -84,8 +87,46 @@ export function LocalModelDownload({ model, downloaded, onStart }: LocalModelDow
           ? 'Another model is being downloaded.'
           : 'One-time download from Hugging Face. After that it also works without internet.'}
       </p>
+      {leftover && (
+        <p className="hint">
+          {leftover.bytes > 0 ? formatGigabytes(leftover.bytes) : 'Part'} of an unfinished download is on this
+          device; downloading again goes on from there.{' '}
+          <button type="button" className="link-button" onClick={() => void leftover.remove()}>
+            Delete it
+          </button>
+        </p>
+      )}
     </div>
   );
+}
+
+/**
+ * Files of a download that never finished: they take disk space, so the
+ * reader can delete them. Checked again whenever the engine's state changes
+ * (a download stopped or failed) and after files were deleted.
+ */
+function useLeftoverFiles(model: LocalModelId, check: boolean, status: unknown) {
+  const [found, setFound] = useState<{ bytes: number } | null>(null);
+  const [checks, setChecks] = useState(0);
+  useEffect(() => onLocalModelRemoved(() => setChecks((n) => n + 1)), []);
+  useEffect(() => {
+    if (!check || typeof caches === 'undefined') {
+      setFound(null);
+      return;
+    }
+    let active = true;
+    cachedModelFiles(model)
+      .then(({ files, bytes }) => active && setFound(files > 0 ? { bytes } : null))
+      .catch(() => active && setFound(null));
+    return () => {
+      active = false;
+    };
+  }, [model, check, status, checks]);
+  if (!found) return null;
+  return {
+    bytes: found.bytes,
+    remove: () => removeLocalModel(model),
+  };
 }
 
 function LocalError({ message }: { message: string }) {

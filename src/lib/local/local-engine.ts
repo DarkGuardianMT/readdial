@@ -3,7 +3,7 @@
 
 import { markLocalModel } from '../settings/storage';
 import { LocalEngine, type WorkerLike } from './engine';
-import { getLocalModel, type LocalModelId } from './models';
+import { getLocalModel, isLocalModelId, type LocalModelId } from './models';
 
 export const localEngine = new LocalEngine({
   createWorker: () =>
@@ -12,17 +12,60 @@ export const localEngine = new LocalEngine({
   onMissing: (model) => void markLocalModel(model, false),
 });
 
-/** Deletes a model's files, also those of a download that never finished. */
-export async function removeLocalModel(model: LocalModelId): Promise<void> {
+// Every side panel (one per window) has its own engine. A model removed in
+// one window must not keep running, or keep downloading, in another.
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('readdial-local-model');
+channel?.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
+  const model = (data as { removing?: unknown } | null)?.removing;
+  if (isLocalModelId(model)) stopIfUsing(model);
+});
+
+function stopIfUsing(model: LocalModelId): void {
   const status = localEngine.getStatus();
   if (status.kind !== 'idle' && status.model === model) localEngine.stop();
-  await markLocalModel(model, false);
-  const { weightsUrl } = getLocalModel(model);
+}
+
+/** Whether a cached file belongs to this model: its weights and configuration, or its compiled library. */
+function belongsTo(model: LocalModelId, url: string): boolean {
+  const { weightsUrl, lib } = getLocalModel(model);
+  return url.startsWith(weightsUrl) || url.endsWith(`/model-libs/${lib.file}`);
+}
+
+async function* cachedFiles(model: LocalModelId): AsyncGenerator<{ cache: Cache; request: Request }> {
   for (const name of await caches.keys()) {
     if (!name.startsWith('webllm/')) continue;
     const cache = await caches.open(name);
     for (const request of await cache.keys()) {
-      if (request.url.startsWith(weightsUrl)) await cache.delete(request);
+      if (belongsTo(model, request.url)) yield { cache, request };
     }
   }
+}
+
+/** What is left of a model in the browser's cache, for example after a download that never finished. */
+export async function cachedModelFiles(model: LocalModelId): Promise<{ files: number; bytes: number }> {
+  let files = 0;
+  let bytes = 0;
+  for await (const { cache, request } of cachedFiles(model)) {
+    files++;
+    const response = await cache.match(request);
+    bytes += Number(response?.headers.get('content-length') ?? 0) || 0;
+  }
+  return { files, bytes };
+}
+
+const removals = new EventTarget();
+
+/** Calls `listener` after any model's files were deleted in this panel. */
+export function onLocalModelRemoved(listener: () => void): () => void {
+  removals.addEventListener('removed', listener);
+  return () => removals.removeEventListener('removed', listener);
+}
+
+/** Deletes a model's files, also those of a download that never finished. */
+export async function removeLocalModel(model: LocalModelId): Promise<void> {
+  stopIfUsing(model);
+  channel?.postMessage({ removing: model });
+  await markLocalModel(model, false);
+  for await (const { cache, request } of cachedFiles(model)) await cache.delete(request);
+  removals.dispatchEvent(new Event('removed'));
 }

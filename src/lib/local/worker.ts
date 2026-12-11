@@ -61,7 +61,18 @@ async function load({ model, allowDownload }: Extract<WorkerRequest, { type: 'lo
     await warmUp(engine);
     scope.postMessage({ type: 'loaded', gpu: await engine.getGPUVendor() });
   } catch (error) {
-    scope.postMessage({ type: 'load-error', ...describeLocalError(error) });
+    const described = describeLocalError(error);
+    // While reading nothing is downloaded on purpose, so a network error means
+    // some of the model's smaller files are missing and could not be fetched.
+    if (!allowDownload && described.kind === 'network') {
+      scope.postMessage({
+        type: 'load-error',
+        kind: 'model-missing',
+        message: 'Some of its files are missing and could not be downloaded without internet.',
+      });
+    } else {
+      scope.postMessage({ type: 'load-error', ...described });
+    }
   }
 }
 
@@ -113,7 +124,7 @@ async function chat(request: Extract<WorkerRequest, { type: 'chat' }>): Promise<
       if (now - sentAt >= TEXT_INTERVAL_MS) {
         sentAt = now;
         const shown = stripThinking(text);
-        if (shown) scope.postMessage({ type: 'text', id, text: shown });
+        scope.postMessage(shown ? { type: 'text', id, text: shown } : { type: 'alive', id });
       }
     }
     scope.postMessage({ type: 'done', id, text: stripThinking(text).trim(), finishReason, ...done });

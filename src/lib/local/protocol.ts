@@ -27,5 +27,7 @@ export type WorkerResponse =
   | { type: 'load-error'; kind: ProviderErrorKind; message: string }
   /** The whole answer so far. */
   | { type: 'text'; id: number; text: string }
+  /** Still writing, with nothing to show yet (a thinking block): the answer is not stuck. */
+  | { type: 'alive'; id: number }
   | { type: 'done'; id: number; text: string; finishReason: string; usage?: Usage; speed?: Speed }
   | { type: 'chat-error'; id: number; kind: ProviderErrorKind; message: string };
