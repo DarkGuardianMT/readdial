@@ -16,8 +16,11 @@ export default defineConfig({
     // the toolbar button; no permanent access to any website.
     // unlimitedStorage: the local model is a download of 1 to 3 GB. Without
     // this, Chrome may throw it away when the disk gets full.
+    // identity: "Connect OpenRouter" opens OpenRouter's sign-in in a Chrome
+    // window and gets the key back (src/lib/providers/openrouter-connect.ts).
+    // It does not give access to the reader's Google account.
     // (sidePanel is added automatically because a sidepanel entrypoint exists.)
-    permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage'],
+    permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'identity'],
     // The local model runs as WebAssembly, which Chrome blocks by default.
     // Scripts and WebAssembly still only come from the extension itself.
     content_security_policy: {

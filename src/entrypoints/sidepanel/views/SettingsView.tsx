@@ -7,6 +7,7 @@ import {
   TARGET_LANGUAGES,
   hasErrors,
   validateSettings,
+  DEFAULT_CLOUD_MODEL,
   type Limits,
   type Settings,
 } from '@/lib/settings/schema';
@@ -14,6 +15,7 @@ import { LOCAL_MODELS, formatGigabytes, type LocalModelId } from '@/lib/local/mo
 import { saveApiKey, saveSettings } from '@/lib/settings/storage';
 import { formatUsd } from '@/lib/budget/format';
 import { LocalModelDownload } from '../components/LocalModelDownload';
+import { ConnectOpenRouter } from '../components/ConnectOpenRouter';
 import { TestConnection } from '../components/TestConnection';
 import { useLocalSupport } from '../hooks/useLocalModel';
 import { useSpend } from '../hooks/useSpend';
@@ -30,7 +32,7 @@ const LIMIT_FIELDS: { key: keyof Limits; label: string; hint: string }[] = [
   {
     key: 'monthlyBudgetUsd',
     label: 'Monthly budget (USD)',
-    hint: 'ReadDial stops sending requests when this month’s spending reaches this amount.',
+    hint: 'ReadDial adds up what OpenRouter charges for each request and stops sending requests when this month’s total reaches this amount. The credit limit of the key on OpenRouter is a second stop, for all months together.',
   },
   {
     key: 'maxCharsPerRequest',
@@ -223,9 +225,10 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
           </>
         ) : (
           <>
+            <ConnectOpenRouter settings={settings} hasKey={apiKey !== ''} primary={apiKey === ''} />
             <div className="field">
               <label className="field-label" htmlFor={`${id}-key`}>
-                API key
+                {apiKey === '' ? 'Or paste an API key' : 'API key'}
               </label>
               <div className="input-row">
                 <input
@@ -265,7 +268,7 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
                 value={draft.model}
                 onChange={(e) => update({ model: e.target.value })}
                 spellCheck={false}
-                placeholder="vendor/model-name"
+                placeholder={DEFAULT_CLOUD_MODEL}
                 aria-invalid={errors.model ? true : undefined}
               />
               <p className="hint">

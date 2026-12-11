@@ -23,6 +23,9 @@ export const PROVIDERS = [
 ] as const;
 export type ProviderId = (typeof PROVIDERS)[number]['id'];
 
+/** Cloud model after "Connect OpenRouter" (measured 2026-12-09: faithful and cheap). */
+export const DEFAULT_CLOUD_MODEL = 'google/gemma-4-31b-it';
+
 export interface Limits {
   /** Hard stop for cloud spending per calendar month, in US dollars. */
   monthlyBudgetUsd: number;
@@ -103,6 +106,11 @@ export function isSetupComplete(
 ): boolean {
   if (settings.provider === 'webllm') return downloadedModels.includes(settings.localModel);
   return apiKey.trim() !== '' && settings.model.trim() !== '';
+}
+
+/** The cloud provider, with the default model unless the reader picked one. */
+export function withCloudDefaults(settings: Settings): Settings {
+  return { ...settings, provider: 'openrouter', model: settings.model.trim() || DEFAULT_CLOUD_MODEL };
 }
 
 /** Names the provider and model in use; results from different ones never mix. */

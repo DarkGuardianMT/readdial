@@ -2,6 +2,7 @@ import { LOCAL_MODELS, type LocalModelId } from '@/lib/local/models';
 import type { Settings } from '@/lib/settings/schema';
 import { saveSettings } from '@/lib/settings/storage';
 import { useLocalSupport } from '../hooks/useLocalModel';
+import { ConnectOpenRouter } from './ConnectOpenRouter';
 import { LocalModelDownload } from './LocalModelDownload';
 
 interface SetupChoiceProps {
@@ -54,18 +55,16 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
       <div className="setup-option">
         <h3>In the cloud</h3>
         <p>
-          Better quality and faster on most computers. You need your own OpenRouter key, and the paragraphs you read
+          Better quality and faster on most computers. You need an OpenRouter account, and the paragraphs you read
           are sent to OpenRouter.
         </p>
-        <div>
-          <button
-            type="button"
-            className={`button${support?.ok === false ? '' : ' secondary'}`}
-            onClick={() => void chooseCloud()}
-          >
-            Use a cloud model
+        <ConnectOpenRouter settings={settings} hasKey={false} primary={support?.ok === false} />
+        <p className="hint">
+          Have a key already?{' '}
+          <button type="button" className="link-button" onClick={() => void chooseCloud()}>
+            Paste it in Settings
           </button>
-        </div>
+        </p>
       </div>
 
       <p className="hint">You can change this later in Settings. Reading the original text works without a model.</p>
