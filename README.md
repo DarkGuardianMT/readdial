@@ -1,3 +1,136 @@
 # ReadDial — Read the web at your level
 
-ReadDial is an open-source, local-first browser extension that rewrites any web page at your reading level (A2, B1 or B2) while keeping it in the language you are learning, so you keep reading instead of translating; when you get stuck, it explains what a phrase — including separable verbs — means in that sentence, in your own language, and it runs on an in-browser model by default or on your own API key if you prefer.
+ReadDial is an open-source, local-first Chrome extension that rewrites a web
+page at your reading level (A2, B1 or B2) **in the language you are learning**,
+so you keep reading instead of translating. When you get stuck on a word, it
+explains what the phrase means **in that sentence**, in your own language,
+including Dutch separable verbs such as "hangt … af".
+
+It runs on a model inside your browser by default, so the text never leaves
+your computer, or on a cloud model through your own OpenRouter account.
+
+> **Status:** early. Dutch only, with help in Turkish or English. Not in the
+> Chrome Web Store yet: you build it and load it yourself.
+
+## What it does
+
+- **Reads the page you are on** in the side panel, without menus or ads. You
+  can also paste text.
+- **Simplifies it** to A2, B1 or B2, paragraph by paragraph. An **Original**
+  button under each paragraph shows what it really said.
+- **Explains phrases.** Click a word to see what the phrase means in that
+  sentence. With a local model, Chrome also translates the whole sentence.
+- **Runs locally or in the cloud.** The local model is free and private but
+  makes more mistakes. A cloud model is better and costs about $0.0001 per
+  paragraph on your own OpenRouter account.
+- **Protects your money and your text:** a monthly budget, and in cloud mode
+  nothing from a site is sent before you allow that site once.
+
+## Install (unpacked)
+
+You need [Node.js](https://nodejs.org/) 24 and npm, and Chrome 138 or newer on
+a desktop computer.
+
+```sh
+git clone https://github.com/DarkGuardianMT/readdial.git
+cd readdial
+npm install
+npm run build
+```
+
+`npm run build` also downloads the files that run the local models (about
+27 MB) and checks them.
+
+Then open `chrome://extensions`, turn on **Developer mode**, click **Load
+unpacked** and pick the `.output/chrome-mv3` folder. Pin ReadDial and click its
+toolbar button on any article.
+
+## First run
+
+The side panel asks how to simplify text:
+
+- **On this device:** a one-time download (2.4 GB), then it works offline. It
+  needs a graphics card with WebGPU and about 6 GB of graphics memory; Settings
+  has smaller models.
+- **In the cloud:** click **Connect OpenRouter**, sign in or create an account,
+  and allow ReadDial. Paid models need credit on your OpenRouter account.
+
+## Privacy
+
+ReadDial has no server. What it keeps stays in your browser
+(`chrome.storage.local`, never synced to your Google account).
+
+| What | Where it goes |
+| --- | --- |
+| Page text, local model | Nowhere: the model and the sentence translation run on your computer. |
+| Page text, cloud model | To OpenRouter and the model's provider, only for sites you allowed. |
+| Your OpenRouter key, settings, spending, allowed sites | This browser only. |
+| The pages you read and the answers | Memory only; gone when the panel closes. |
+
+ReadDial reads a page only after you click its toolbar button, unless you allow
+a site permanently. Settings → Privacy shows all of this and lets you remove
+sites.
+
+## How well it works
+
+On a small Dutch test set (23 paragraphs), the default cloud model changed the
+meaning of no paragraph and explained 35 of 36 phrase meanings correctly. The
+default local model changed the meaning of 2 to 3 paragraphs and got about half
+of the phrase meanings right, which is why the sentence translation and the
+**Original** button are there. Method, examples and all models tried:
+[docs/evaluation.md](docs/evaluation.md).
+
+## How it is built
+
+```mermaid
+flowchart LR
+  subgraph tab[The page you read]
+    page[Article] --> extract[extract-article.ts<br/>Readability]
+  end
+  subgraph panel[Side panel, React]
+    reader[Reader view] --> queue[Simplify queue<br/>and phrase help]
+    settings[Settings view]
+  end
+  extract -- "after a toolbar click<br/>(activeTab)" --> reader
+  queue --> guard[Budget guard<br/>and send counter]
+  guard --> iface{{ChatProvider}}
+  iface --> cloud[OpenRouter client<br/>fetch, your key]
+  iface --> local[WebLLM in a worker<br/>WebGPU]
+  cloud -. "only allowed sites" .-> openrouter[(openrouter.ai)]
+  local -. "model files, once" .-> hf[(Hugging Face)]
+  reader --> translator[Chrome Translator<br/>on the device]
+  settings --> store[(chrome.storage.local)]
+  guard --> store
+```
+
+Every model sits behind one small interface, `ChatProvider`
+(`src/lib/providers/types.ts`), so adding a provider does not touch the rest.
+
+## Development
+
+```sh
+npm run dev       # Chrome with hot reload
+npm run compile   # type check
+npm test          # unit tests
+```
+
+The evaluation scripts and how to run them are described in
+[eval/README.md](eval/README.md).
+
+## Known limits
+
+- Dutch only to read; help in Turkish or English.
+- Local models sometimes change the meaning. Check the original when it matters.
+- Readability does not find the text on every page; pasting always works.
+- Chrome on desktop only; the sentence translation needs Chrome 138 or newer.
+
+## Roadmap
+
+Next ideas: simplifying the page in place, more languages, better local phrase
+help, and the Chrome Web Store.
+
+## License
+
+The code is [MIT](LICENSE). The evaluation texts keep their own licenses
+([eval/data/SOURCES.md](eval/data/SOURCES.md)). The local models (Qwen3.5,
+Gemma 4) are Apache 2.0.
