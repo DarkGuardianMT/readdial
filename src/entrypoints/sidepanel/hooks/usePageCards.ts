@@ -2,10 +2,24 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { browser, type Browser } from 'wxt/browser';
 import { classifyScriptError } from '@/lib/extract/read-page';
 import type { Article } from '@/lib/extract/types';
-import { PAGE_CARDS_PORT, isPageToPanel, type CardContent, type PanelToPage } from '@/lib/page-cards/protocol';
+import { PAGE_CARDS_PORT, isPageToPanel, type CardContent, type CardHelp, type PanelToPage } from '@/lib/page-cards/protocol';
+import { phraseLabel, sentenceAt, wordAt } from '@/lib/phrases/locate';
 import type { Settings } from '@/lib/settings/schema';
 import { changedNumbers } from '@/lib/simplify/numbers';
+import type { TranslationState } from '@/lib/translate/chrome-translator';
+import type { PhraseHelp, PhraseState } from './usePhraseHelp';
 import type { Simplification } from './useSimplification';
+
+/** The word the reader clicked in the open card. */
+interface CardClick {
+  index: number;
+  /** The text it was clicked in: a new level gives a new text, and the click is forgotten. */
+  text: string;
+  offset: number;
+  word: string;
+  /** A lookup that names this word was sent. */
+  asked: boolean;
+}
 
 export type PageCardsStatus =
   | { kind: 'off' }
@@ -32,14 +46,16 @@ export function usePageCards(
   article: Article | null,
   simplification: Simplification,
   settings: Settings,
+  phraseHelp: PhraseHelp,
   blockedReason: string | null,
 ): PageCards {
   const [status, setStatus] = useState<PageCardsStatus>({ kind: 'off' });
   const portRef = useRef<Browser.runtime.Port | null>(null);
   const openRef = useRef<number | null>(null);
   const lastSentRef = useRef('');
-  const latest = useRef({ article, simplification, settings, blockedReason });
-  latest.current = { article, simplification, settings, blockedReason };
+  const clickRef = useRef<CardClick | null>(null);
+  const latest = useRef({ article, simplification, settings, phraseHelp, blockedReason });
+  latest.current = { article, simplification, settings, phraseHelp, blockedReason };
 
   const post = (port: Browser.runtime.Port, message: PanelToPage) => {
     try {
@@ -56,12 +72,26 @@ export function usePageCards(
     const now = latest.current;
     if (!port || index === null || !now.article) return;
     const original = now.article.blocks[index]?.text ?? '';
-    const message: PanelToPage = {
-      type: 'card',
-      index,
-      label: cardLabel(now.settings, now.simplification),
-      content: cardContent(index, original, now.simplification, now.settings, now.blockedReason),
-    };
+    const content = cardContent(index, original, now.simplification, now.settings, now.blockedReason);
+    if (content.kind === 'done' && now.phraseHelp.available) {
+      const click = clickRef.current?.index === index && clickRef.current.text === content.text ? clickRef.current : null;
+      const state = now.phraseHelp.get(content.text);
+      // The first lookup did not cover the clicked word: ask once more, naming it.
+      if (click && !click.asked && state?.status === 'done' && phraseIndexAt(state.phrases, click.offset) < 0) {
+        click.asked = true;
+        now.phraseHelp.analyze(content.text, click.offset);
+        return;
+      }
+      const sentence = click ? sentenceAt(content.text, click.offset) : '';
+      content.help = cardHelp(
+        content.text,
+        state,
+        click,
+        now.settings.helpLanguage,
+        sentence ? now.phraseHelp.sentences?.get(sentence) : undefined,
+      );
+    }
+    const message: PanelToPage = { type: 'card', index, label: cardLabel(now.settings, now.simplification), content };
     const serialized = JSON.stringify(message);
     if (serialized === lastSentRef.current) return;
     lastSentRef.current = serialized;
@@ -75,6 +105,7 @@ export function usePageCards(
     const port = portRef.current;
     portRef.current = null;
     openRef.current = null;
+    clickRef.current = null;
     latest.current.simplification.focus(null);
     if (port) {
       post(port, { type: 'off' });
@@ -130,6 +161,7 @@ export function usePageCards(
             break;
           case 'open':
             openRef.current = message.index;
+            clickRef.current = null;
             lastSentRef.current = '';
             now.focus(message.index);
             push();
@@ -137,8 +169,12 @@ export function usePageCards(
           case 'retry':
             now.retry(message.index);
             break;
+          case 'word':
+            onWord(message.index, message.offset);
+            break;
           case 'closed':
             openRef.current = null;
+            clickRef.current = null;
             now.focus(null);
             break;
         }
@@ -154,6 +190,24 @@ export function usePageCards(
       post(port, { type: 'init', url, blocks: paragraphs });
     })();
   }, [push]);
+
+  /** A click on a word in the card: show its phrase, or look the paragraph up. */
+  function onWord(index: number, offset: number) {
+    const now = latest.current;
+    const state = now.simplification.states[index];
+    if (index !== openRef.current || state?.status !== 'done' || !now.phraseHelp.available) return;
+    const text = state.text;
+    const word = wordAt(text, offset);
+    if (!word) return;
+    const phrases = now.phraseHelp.get(text);
+    const known = phrases ? phraseIndexAt(phrases.phrases, word.start) >= 0 : false;
+    // While a lookup of the whole paragraph is on its way, wait for it first.
+    const waiting = phrases?.status === 'loading';
+    clickRef.current = { index, text, offset: word.start, word: word.word, asked: !known && !waiting };
+    if (!known && !waiting) now.phraseHelp.analyze(text, word.start);
+    now.phraseHelp.sentences?.translate(sentenceAt(text, word.start));
+    push();
+  }
 
   return {
     available: article?.source === 'page' && article.tabId !== undefined && article.url !== null,
@@ -193,10 +247,64 @@ export function cardContent(
         text: state.text,
         lang: settings.targetLanguage,
         changedNumbers: changedNumbers(original, state.text),
+        help: null,
       };
     case 'error':
       return { kind: 'error', message: state.message };
     default:
       return { kind: 'waiting' };
+  }
+}
+
+function phraseIndexAt(phrases: { spans: { start: number; end: number }[] }[], offset: number): number {
+  return phrases.findIndex((phrase) => phrase.spans.some((span) => offset >= span.start && offset < span.end));
+}
+
+/** Phrase help for the card, from the panel's phrase help state. Pure, so it is unit-tested. */
+export function cardHelp(
+  text: string,
+  state: PhraseState | undefined,
+  click: Pick<CardClick, 'offset' | 'word' | 'asked'> | null,
+  helpLanguage: string,
+  translation: TranslationState | undefined,
+): CardHelp {
+  const phrases = state?.phrases ?? [];
+  const help: CardHelp = {
+    helpLanguage,
+    phrases: phrases.map((phrase) => phrase.spans.map(({ start, end }) => ({ start, end }))),
+    active: null,
+    looking: state?.status === 'loading',
+  };
+  if (state?.status === 'error') help.message = state.message;
+  if (!click) return help;
+
+  const active = phraseIndexAt(phrases, click.offset);
+  const phrase = phrases[active];
+  if (phrase) {
+    help.active = active;
+    help.details = {
+      words: phraseLabel(text, phrase.spans),
+      ...(phrase.lemma ? { lemma: phrase.lemma } : {}),
+      meaning: phrase.meaning,
+      ...(phrase.explanation ? { explanation: phrase.explanation } : {}),
+    };
+  } else if (state?.status === 'done' && click.asked) {
+    help.message = `No explanation was found for “${click.word}”.`;
+  }
+  if (translation?.status === 'done') help.sentence = { text: translation.text };
+  else if (translation) help.sentence = { progress: describeTranslation(translation) };
+  return help;
+}
+
+function describeTranslation(state: Exclude<TranslationState, { status: 'done' }>): string {
+  switch (state.status) {
+    case 'preparing':
+      return state.progress === undefined
+        ? 'Getting the translator ready…'
+        : `Chrome is downloading the languages, only this once… ${Math.round(state.progress * 100)}%`;
+    case 'translating':
+      return 'Translating the sentence…';
+    case 'error':
+      return 'Chrome could not translate this sentence.';
   }
 }

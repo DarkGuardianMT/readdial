@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardContent } from '@/entrypoints/sidepanel/hooks/usePageCards';
+import { cardContent, cardHelp } from '@/entrypoints/sidepanel/hooks/usePageCards';
 import { matchBlocks } from '@/lib/page-cards/match';
 import { isPageToPanel, isPanelToPage } from '@/lib/page-cards/protocol';
 import { startSimplifyQueue } from '@/lib/simplify/queue';
@@ -53,6 +53,7 @@ describe('cardContent', () => {
       text: 'In 1935 brak de dijk.',
       lang: 'nl',
       changedNumbers: ['1935'],
+      help: null,
     });
   });
 
@@ -66,11 +67,59 @@ describe('cardContent', () => {
   });
 });
 
+describe('cardHelp', () => {
+  const text = 'De regeling hangt af van je inkomen.';
+  const phrase = {
+    parts: ['hangt', 'af'],
+    lemma: 'afhangen van',
+    meaning: '-e bağlı olmak',
+    explanation: 'Gelirine bağlı.',
+    tokens: [2, 3],
+    spans: [
+      { start: 12, end: 17 },
+      { start: 18, end: 20 },
+    ],
+  };
+
+  it('underlines the phrases and opens the one that was clicked', () => {
+    const help = cardHelp(text, { status: 'done', phrases: [phrase] }, { offset: 18, word: 'af', asked: true }, 'tr', undefined);
+    expect(help).toMatchObject({
+      phrases: [[{ start: 12, end: 17 }, { start: 18, end: 20 }]],
+      active: 0,
+      looking: false,
+      details: { words: 'hangt af', lemma: 'afhangen van', meaning: '-e bağlı olmak', explanation: 'Gelirine bağlı.' },
+    });
+  });
+
+  it('waits while looking up, then says when nothing was found', () => {
+    const click = { offset: 24, word: 'inkomen', asked: true };
+    expect(cardHelp(text, { status: 'loading', phrases: [] }, click, 'tr', undefined)).toMatchObject({ looking: true });
+    expect(cardHelp(text, { status: 'done', phrases: [phrase] }, click, 'tr', undefined).message).toBe(
+      'No explanation was found for “inkomen”.',
+    );
+    // Not yet asked about this word: no verdict, a second lookup follows.
+    expect(cardHelp(text, { status: 'done', phrases: [phrase] }, { ...click, asked: false }, 'tr', undefined).message).toBeUndefined();
+  });
+
+  it('passes on the sentence translation and errors', () => {
+    const click = { offset: 3, word: 'regeling', asked: true };
+    expect(cardHelp(text, undefined, click, 'tr', { status: 'done', text: 'Düzenleme gelirine bağlı.' }).sentence).toEqual({
+      text: 'Düzenleme gelirine bağlı.',
+    });
+    expect(cardHelp(text, undefined, click, 'tr', { status: 'translating' }).sentence).toEqual({
+      progress: 'Translating the sentence…',
+    });
+    expect(cardHelp(text, { status: 'error', phrases: [], message: 'Too slow.' }, click, 'tr', undefined).message).toBe('Too slow.');
+  });
+});
+
 describe('page card messages', () => {
   it('accepts only well-formed messages', () => {
     expect(isPageToPanel({ type: 'open', index: 3 })).toBe(true);
     expect(isPageToPanel({ type: 'open', index: 'x' })).toBe(false);
     expect(isPageToPanel({ type: 'ready', found: 2 })).toBe(true);
+    expect(isPageToPanel({ type: 'word', index: 2, offset: 14 })).toBe(true);
+    expect(isPageToPanel({ type: 'word', index: 2 })).toBe(false);
     expect(isPageToPanel({ type: 'other' })).toBe(false);
     expect(isPanelToPage({ type: 'init', url: 'https://a.nl/', blocks: [] })).toBe(true);
     expect(isPanelToPage({ type: 'card', index: 1.5 })).toBe(false);

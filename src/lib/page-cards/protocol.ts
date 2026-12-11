@@ -4,10 +4,26 @@
 
 export const PAGE_CARDS_PORT = 'readdial-page-cards';
 
+/** Phrase help for the simplified text in the card; worked out by the panel. */
+export interface CardHelp {
+  helpLanguage: string;
+  /** The underlined phrases: the character ranges of each one's words. */
+  phrases: { start: number; end: number }[][];
+  /** The phrase the reader clicked, as an index into `phrases`. */
+  active: number | null;
+  details?: { words: string; lemma?: string; meaning: string; explanation?: string };
+  /** A lookup is on its way. */
+  looking: boolean;
+  /** Nothing found for the clicked word, or the lookup failed. */
+  message?: string;
+  /** The clicked sentence in the help language (Chrome's translation, next to a local model). */
+  sentence?: { text: string } | { progress: string };
+}
+
 /** What the card shows for one paragraph. */
 export type CardContent =
   | { kind: 'waiting' }
-  | { kind: 'done'; text: string; lang: string; changedNumbers: string[] }
+  | { kind: 'done'; text: string; lang: string; changedNumbers: string[]; help: CardHelp | null }
   | { kind: 'error'; message: string }
   /** Not simplified, and why (setup, consent, page limit). */
   | { kind: 'not-simplified'; reason: string };
@@ -23,6 +39,8 @@ export type PageToPanel =
   | { type: 'stale' }
   | { type: 'open'; index: number }
   | { type: 'retry'; index: number }
+  /** The reader clicked the word that starts at `offset` in the card's text. */
+  | { type: 'word'; index: number; offset: number }
   | { type: 'closed' };
 
 function hasType(value: unknown): value is { type: unknown } {
@@ -37,6 +55,11 @@ export function isPageToPanel(value: unknown): value is PageToPanel {
     case 'open':
     case 'retry':
       return Number.isInteger((value as { index?: unknown }).index);
+    case 'word':
+      return (
+        Number.isInteger((value as { index?: unknown }).index) &&
+        Number.isInteger((value as { offset?: unknown }).offset)
+      );
     case 'stale':
     case 'closed':
       return true;

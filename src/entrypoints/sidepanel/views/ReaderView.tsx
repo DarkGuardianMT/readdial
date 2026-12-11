@@ -66,6 +66,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
     article,
     simplification,
     settings,
+    phraseHelp,
     !setupComplete
       ? 'Finish setting up ReadDial in its side panel first.'
       : askCloud

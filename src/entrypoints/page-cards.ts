@@ -9,7 +9,8 @@
 import { browser, type Browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 import { matchBlocks } from '@/lib/page-cards/match';
-import { PAGE_CARDS_PORT, isPanelToPage, type CardContent, type PageToPanel } from '@/lib/page-cards/protocol';
+import { PAGE_CARDS_PORT, isPanelToPage, type CardContent, type CardHelp, type PageToPanel } from '@/lib/page-cards/protocol';
+import { tokenize } from '@/lib/phrases/locate';
 
 // The same elements the panel reads (src/lib/extract/read-page.ts).
 const BLOCK_SELECTOR = 'h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, dd';
@@ -114,10 +115,23 @@ export default defineUnlistedScript(() => {
       .text { margin: 0; }
       .muted { color: #59636e; margin: 0; }
       .warning { margin: 0 0 6px; padding: 2px 8px; border-left: 3px solid #bf8700; font-size: 13px; }
+      .text.clickable { cursor: pointer; }
+      .phrase { text-decoration: underline dotted; text-underline-offset: 3px; }
+      .phrase.active { background: rgba(9, 105, 218, 0.16); border-radius: 2px; }
+      .help { margin-top: 8px; padding-top: 8px; border-top: 1px solid #d1d9e0; }
+      .help p { margin: 0 0 4px; }
+      .words { font-weight: 600; }
+      .lemma { color: #59636e; font-weight: 400; }
+      .meaning { font-size: 15px; }
+      .explanation, .sentence-label { font-size: 13px; color: #59636e; }
+      .hint { font-size: 12px; color: #59636e; margin: 6px 0 0; }
       /* Follows the page, not the computer: a dark card on a light news site looks wrong. */
       .card.dark { color: #e6edf3; background: #1f2328; border-color: #3d444d; border-left-color: #4493f8; }
       .card.dark .label, .card.dark .muted, .card.dark .close { color: #9198a1; }
       .card.dark .retry { color: #4493f8; }
+      .card.dark .help { border-top-color: #3d444d; }
+      .card.dark .lemma, .card.dark .explanation, .card.dark .sentence-label, .card.dark .hint { color: #9198a1; }
+      .card.dark .phrase.active { background: rgba(68, 147, 248, 0.25); }
     </style>
     <div class="card" role="dialog" aria-label="ReadDial">
       <div class="top"><span class="label"></span><button class="close" type="button" aria-label="Close">&times;</button></div>
@@ -182,9 +196,8 @@ export default defineUnlistedScript(() => {
           const verb = content.changedNumbers.length === 1 ? 'is' : 'are';
           body.append(paragraph(`Check the numbers: ${list} ${verb} not in the original above.`, 'warning'));
         }
-        const text = paragraph(content.text, 'text');
-        text.lang = content.lang;
-        body.append(text);
+        body.append(renderText(content.text, content.lang, content.help));
+        if (content.help) renderHelp(content.help);
         break;
       }
       case 'error': {
@@ -201,6 +214,77 @@ export default defineUnlistedScript(() => {
         body.append(paragraph(content.reason, 'muted'));
         break;
     }
+  }
+
+  /** The simplified text; with phrase help, every word can be clicked. */
+  function renderText(text: string, lang: string, help: CardHelp | null): HTMLElement {
+    const element = document.createElement('p');
+    element.className = help ? 'text clickable' : 'text';
+    element.lang = lang;
+    if (!help) {
+      element.textContent = text;
+      return element;
+    }
+    const phraseOf = (start: number) =>
+      help.phrases.findIndex((spans) => spans.some((span) => start >= span.start && start < span.end));
+    let last = 0;
+    for (const token of tokenize(text)) {
+      if (token.start > last) element.append(text.slice(last, token.start));
+      const word = document.createElement('span');
+      word.textContent = token.word;
+      word.dataset.start = String(token.start);
+      const phrase = phraseOf(token.start);
+      if (phrase >= 0) word.className = phrase === help.active ? 'phrase active' : 'phrase';
+      element.append(word);
+      last = token.end;
+    }
+    if (last < text.length) element.append(text.slice(last));
+    element.addEventListener('click', (event) => {
+      if (String(window.getSelection() ?? '').trim() !== '') return;
+      const start = (event.target as Element | null)?.closest?.('[data-start]')?.getAttribute('data-start');
+      if (start !== null && start !== undefined && openIndex !== null) {
+        send({ type: 'word', index: openIndex, offset: Number(start) });
+      }
+    });
+    return element;
+  }
+
+  /** The meaning of the clicked phrase, and the sentence's translation. */
+  function renderHelp(help: CardHelp) {
+    const add = (text: string, className: string, lang?: string) => {
+      const element = document.createElement('p');
+      element.className = className;
+      element.textContent = text;
+      if (lang) element.lang = lang;
+      return element;
+    };
+    const box = document.createElement('div');
+    box.className = 'help';
+    if (help.details) {
+      const words = add(help.details.words, 'words');
+      if (help.details.lemma && help.details.lemma.toLowerCase() !== help.details.words.toLowerCase()) {
+        const lemma = document.createElement('span');
+        lemma.className = 'lemma';
+        lemma.textContent = ` · ${help.details.lemma}`;
+        words.append(lemma);
+      }
+      box.append(words, add(help.details.meaning, 'meaning', help.helpLanguage));
+      if (help.details.explanation) box.append(add(help.details.explanation, 'explanation', help.helpLanguage));
+    } else if (help.looking) {
+      box.append(add('Looking up phrases…', 'muted'));
+    } else if (help.message) {
+      box.append(add(help.message, 'muted'));
+    }
+    if (help.sentence) {
+      if ('text' in help.sentence) {
+        box.append(add('The whole sentence, translated by Chrome', 'sentence-label'));
+        box.append(add(help.sentence.text, 'meaning', help.helpLanguage));
+      } else {
+        box.append(add(help.sentence.progress, 'sentence-label'));
+      }
+    }
+    if (box.childElementCount > 0) body.append(box);
+    else body.append(add('Click a word to see what it means in this sentence.', 'hint'));
   }
 
   // --- Page events ----------------------------------------------------------
