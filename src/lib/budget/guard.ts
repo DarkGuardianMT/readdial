@@ -1,14 +1,18 @@
 // Spending guard: wraps any provider and
 //  1. refuses to send more than maxCharsPerRequest characters of user text,
-//  2. refuses cloud requests once this month's spending reached the budget,
+//  2. sets money aside for each cloud request before it is sent, and refuses
+//     the request if this month's spending plus what is set aside would pass
+//     the budget; so requests sent at the same time, also from other windows,
+//     cannot pass it together,
 //  3. adds each request's reported cost to a monthly counter.
 // The counter lives behind a small SpendStore interface, so the side panel
 // keeps it in chrome.storage.local and Node scripts can keep it in memory.
-// This is the second safety net; the first is a credit limit on the key itself.
+// It counts what the provider reports, so it is an estimate. This is the
+// second safety net; the first is a credit limit on the key itself.
 
 import type { Limits } from '../settings/schema';
 import { formatUsd } from './format';
-import type { ChatMessage, ChatOptions, ChatProvider, ChatResult, Usage } from '../providers/types';
+import { ProviderError, type ChatMessage, type ChatOptions, type ChatProvider, type ChatResult, type Usage } from '../providers/types';
 
 export interface SpendRecord {
   /** Calendar month the numbers belong to, "YYYY-MM" (local time). */
@@ -19,7 +23,26 @@ export interface SpendRecord {
   outputTokens: number;
   /** Requests whose cost the provider did not report. */
   requestsWithoutCost: number;
+  /**
+   * Requests stopped after they were sent (cancelled or timed out). The
+   * provider may have charged for them; their cost is not known.
+   */
+  interruptedRequests?: number;
+  /** Money set aside for requests on their way. */
+  reserved?: Reservation[];
 }
+
+export interface Reservation {
+  id: string;
+  usd: number;
+  /** When it was made (ms since 1970). */
+  at: number;
+}
+
+/** A reservation this old belongs to a panel that closed mid-request; it no longer counts. */
+export const RESERVATION_TTL_MS = 10 * 60_000;
+/** Set aside at least this much per request, also before any cost is known. */
+export const MIN_RESERVE_USD = 0.001;
 
 export interface SpendStore {
   load(): Promise<SpendRecord | null>;
@@ -52,6 +75,18 @@ export function currentRecord(stored: SpendRecord | null, now: Date): SpendRecor
   return stored && stored.month === month ? stored : emptyRecord(month);
 }
 
+/** Reservations that still count at this moment. */
+export function activeReservations(record: SpendRecord, nowMs: number): Reservation[] {
+  return (record.reserved ?? []).filter((entry) => nowMs - entry.at < RESERVATION_TTL_MS);
+}
+
+/** What to set aside for the next request: twice the average cost so far, and at least MIN_RESERVE_USD. */
+export function reserveFor(record: SpendRecord): number {
+  const withCost = record.requests - record.requestsWithoutCost;
+  const average = withCost > 0 ? record.costUsd / withCost : 0;
+  return Math.max(MIN_RESERVE_USD, 2 * average);
+}
+
 export function addUsage(record: SpendRecord, usage: Usage | undefined): SpendRecord {
   return {
     ...record,
@@ -74,6 +109,10 @@ export function checkRequest(input: {
   limits: Limits;
   record: SpendRecord;
   costsMoney: boolean;
+  /** Already set aside for other requests on their way. */
+  reservedUsd?: number;
+  /** To set aside for this request. */
+  reserveUsd?: number;
 }): void {
   const length = userTextLength(input.messages);
   if (length > input.limits.maxCharsPerRequest) {
@@ -82,10 +121,15 @@ export function checkRequest(input: {
       `This text is ${length} characters; the limit per request is ${input.limits.maxCharsPerRequest}.`,
     );
   }
-  if (input.costsMoney && input.record.costUsd >= input.limits.monthlyBudgetUsd) {
+  if (!input.costsMoney) return;
+  const spent = input.record.costUsd;
+  const onTheWay = input.reservedUsd ?? 0;
+  const budget = input.limits.monthlyBudgetUsd;
+  if (spent >= budget || spent + onTheWay + (input.reserveUsd ?? 0) > budget) {
+    const detail = onTheWay > 0 ? `${formatUsd(spent)} spent, more on its way` : `${formatUsd(spent)} spent`;
     throw new BudgetError(
       'budget',
-      `This month's budget of $${formatUsd(input.limits.monthlyBudgetUsd)} is used up ($${formatUsd(input.record.costUsd)} spent). Raise it in Settings or wait for next month.`,
+      `This month's budget of ${formatUsd(budget)} is used up (${detail}). Raise it in Settings or wait for next month.`,
     );
   }
 }
@@ -97,30 +141,77 @@ export interface GuardOptions {
   now?: () => Date;
 }
 
-/** Wraps a provider with the spending guard. The result is a provider too. */
-export function withBudgetGuard(provider: ChatProvider, options: GuardOptions): ChatProvider {
-  const now = options.now ?? (() => new Date());
-  // Requests can finish at the same time; queue the counter updates so
-  // two of them never overwrite each other.
+/** Runs fn alone: one at a time per lock, also across the extension's windows where Web Locks exist. */
+function createSpendLock(): <T>(fn: () => Promise<T>) => Promise<T> {
   let queue: Promise<unknown> = Promise.resolve();
-  const recordUsage = (usage: Usage | undefined) => {
-    const next = queue.then(async () => {
-      const record = currentRecord(await options.store.load(), now());
-      await options.store.save(addUsage(record, usage));
-    });
+  return <T>(fn: () => Promise<T>): Promise<T> => {
+    const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks;
+    const run = () => (locks ? (locks.request('readdial-spend', fn) as Promise<T>) : fn());
+    const next = queue.then(run, run);
     queue = next.catch(() => undefined);
     return next;
   };
+}
+
+/** One lock for every guard in this page, so they never overwrite each other's counter. */
+const spendLock = createSpendLock();
+
+/** Stopped on the way: the request may have reached the provider and cost money. */
+function wasInterrupted(error: unknown): boolean {
+  return error instanceof ProviderError && (error.kind === 'aborted' || error.kind === 'timeout');
+}
+
+let reservationCount = 0;
+
+/** Wraps a provider with the spending guard. The result is a provider too. */
+export function withBudgetGuard(provider: ChatProvider, options: GuardOptions): ChatProvider {
+  const now = options.now ?? (() => new Date());
+  const update = (change: (record: SpendRecord) => SpendRecord) =>
+    spendLock(async () => {
+      const record = currentRecord(await options.store.load(), now());
+      await options.store.save(change(record));
+    });
 
   return {
     ...provider,
     async chat(messages: ChatMessage[], chatOptions?: ChatOptions): Promise<ChatResult> {
       const limits = await options.getLimits();
-      const record = currentRecord(await options.store.load(), now());
-      checkRequest({ messages, limits, record, costsMoney: provider.sendsTextOffDevice });
+      if (!provider.sendsTextOffDevice) {
+        checkRequest({ messages, limits, record: emptyRecord(monthKey(now())), costsMoney: false });
+        return provider.chat(messages, chatOptions);
+      }
 
-      const result = await provider.chat(messages, chatOptions);
-      if (provider.sendsTextOffDevice) await recordUsage(result.usage);
+      // Check and set aside in one step, so two requests cannot both pass on the same numbers.
+      const id = `${Date.now()}-${++reservationCount}-${Math.random().toString(36).slice(2, 8)}`;
+      await spendLock(async () => {
+        const record = currentRecord(await options.store.load(), now());
+        const active = activeReservations(record, now().getTime());
+        const reserveUsd = reserveFor(record);
+        const reservedUsd = active.reduce((sum, entry) => sum + entry.usd, 0);
+        checkRequest({ messages, limits, record, costsMoney: true, reservedUsd, reserveUsd });
+        await options.store.save({ ...record, reserved: [...active, { id, usd: reserveUsd, at: now().getTime() }] });
+      });
+      const release = (record: SpendRecord): SpendRecord => ({
+        ...record,
+        reserved: activeReservations(record, now().getTime()).filter((entry) => entry.id !== id),
+      });
+
+      let result: ChatResult;
+      try {
+        result = await provider.chat(messages, chatOptions);
+      } catch (error) {
+        const interrupted = wasInterrupted(error);
+        await update((record) => ({
+          ...release(record),
+          interruptedRequests: (record.interruptedRequests ?? 0) + (interrupted ? 1 : 0),
+        })).catch(() => undefined);
+        throw error;
+      }
+      // The answer is paid for: a failure to write the counter must not turn it into an error
+      // that makes the reader ask (and pay) again.
+      await update((record) => addUsage(release(record), result.usage)).catch((error: unknown) =>
+        console.warn('ReadDial could not update the spending counter', error),
+      );
       return result;
     },
   };

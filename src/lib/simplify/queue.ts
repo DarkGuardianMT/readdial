@@ -33,7 +33,10 @@ export function describeSimplifyError(error: unknown): QueueError | null {
   }
   if (error instanceof ProviderError) {
     if (error.kind === 'aborted') return null;
+    // A rate limit stops the rest too: sending more now only earns more refusals.
+    // "Try again" sends them once the reader has waited a moment.
     const stopAll =
+      error.kind === 'rate-limit' ||
       error.kind === 'auth' ||
       error.kind === 'credits' ||
       error.kind === 'forbidden' ||

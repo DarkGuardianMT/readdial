@@ -119,8 +119,12 @@ describe('describeSimplifyError', () => {
     expect(describeSimplifyError(new ProviderError('bad-request', 'x'))?.stopAll).toBe(true);
   });
 
+  it('stops the rest on a rate limit instead of sending more', () => {
+    expect(describeSimplifyError(new ProviderError('rate-limit', 'x'))?.stopAll).toBe(true);
+  });
+
   it('keeps going for problems of one paragraph', () => {
-    expect(describeSimplifyError(new ProviderError('rate-limit', 'x'))?.stopAll).toBe(false);
+    expect(describeSimplifyError(new ProviderError('unavailable', 'x'))?.stopAll).toBe(false);
     const tooLong = describeSimplifyError(new BudgetError('too-long', 'This text is 2400 characters.'));
     expect(tooLong?.stopAll).toBe(false);
     expect(tooLong?.message).toContain('Max characters per request');

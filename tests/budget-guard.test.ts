@@ -5,9 +5,12 @@ import {
   currentRecord,
   emptyRecord,
   monthKey,
+  RESERVATION_TTL_MS,
+  reserveFor,
   withBudgetGuard,
+  type SpendStore,
 } from '@/lib/budget/guard';
-import type { ChatProvider, ChatResult } from '@/lib/providers/types';
+import { ProviderError, type ChatProvider, type ChatResult } from '@/lib/providers/types';
 import { DEFAULT_SETTINGS, type Limits } from '@/lib/settings/schema';
 
 const limits: Limits = { monthlyBudgetUsd: 1, maxCharsPerRequest: 100, maxParagraphsPerPage: 40 };
@@ -135,5 +138,96 @@ describe('withBudgetGuard', () => {
     await Promise.all(Array.from({ length: 10 }, () => guarded.chat([{ role: 'user', content: 'Hallo' }])));
     expect((await store.load())?.requests).toBe(10);
     expect((await store.load())?.costUsd).toBeCloseTo(0.1);
+  });
+
+  it('two guards on the same counter do not lose updates either', async () => {
+    const store = createMemorySpendStore();
+    const options = { getLimits: () => DEFAULT_SETTINGS.limits, store, now: december };
+    const cost = { usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.01 } };
+    const a = withBudgetGuard(fakeProvider(cost), options);
+    const b = withBudgetGuard(fakeProvider(cost), options);
+    await Promise.all(Array.from({ length: 6 }, (_, i) => (i % 2 ? a : b).chat([{ role: 'user', content: 'Hallo' }])));
+    expect((await store.load())?.requests).toBe(6);
+  });
+});
+
+describe('money set aside before sending', () => {
+  /** A provider whose answers wait until release() is called. */
+  function slowProvider(costUsd: number) {
+    const waiting: (() => void)[] = [];
+    const provider: ChatProvider = {
+      id: 'slow',
+      label: 'Slow',
+      sendsTextOffDevice: true,
+      chat: vi.fn(
+        () =>
+          new Promise<ChatResult>((resolve) =>
+            waiting.push(() => resolve({ text: 'ok', model: 'm', usage: { inputTokens: 1, outputTokens: 1, costUsd } })),
+          ),
+      ),
+    };
+    return { provider, releaseAll: () => waiting.splice(0).forEach((go) => go()) };
+  }
+
+  it('sets aside twice the average cost so far, and at least a tenth of a cent', () => {
+    expect(reserveFor(emptyRecord('2026-12'))).toBe(0.001);
+    expect(reserveFor({ ...emptyRecord('2026-12'), costUsd: 0.04, requests: 10 })).toBeCloseTo(0.008);
+  });
+
+  it('does not let requests sent at the same time pass the budget together', async () => {
+    // $0.004 spent in 1 request, so each new request sets aside $0.008. Budget $0.02.
+    const store = createMemorySpendStore({ ...emptyRecord('2026-12'), costUsd: 0.004, requests: 1 });
+    const { provider, releaseAll } = slowProvider(0.004);
+    const guarded = withBudgetGuard(provider, {
+      getLimits: () => ({ ...limits, monthlyBudgetUsd: 0.02 }),
+      store,
+      now: december,
+    });
+    const results = Array.from({ length: 5 }, () => guarded.chat([{ role: 'user', content: 'Hallo' }]).then(
+      () => 'sent',
+      (error: unknown) => (error as { kind?: string }).kind,
+    ));
+    await vi.waitFor(() => expect(provider.chat).toHaveBeenCalledTimes(2));
+    releaseAll();
+    expect(await Promise.all(results)).toEqual(['sent', 'sent', 'budget', 'budget', 'budget']);
+    expect(await store.load()).toMatchObject({ costUsd: 0.012, requests: 3, reserved: [] });
+  });
+
+  it('frees the money when a request fails, and counts one stopped on the way', async () => {
+    const store = createMemorySpendStore();
+    const failing = (error: Error): ChatProvider => ({ ...fakeProvider(), chat: vi.fn(async () => Promise.reject(error)) });
+    const options = { getLimits: () => limits, store, now: december };
+
+    await expect(withBudgetGuard(failing(new ProviderError('auth', 'bad key', 401)), options).chat([{ role: 'user', content: 'a' }])).rejects.toThrow();
+    expect(await store.load()).toMatchObject({ reserved: [], requests: 0 });
+
+    await expect(withBudgetGuard(failing(new ProviderError('aborted', 'stopped')), options).chat([{ role: 'user', content: 'a' }])).rejects.toThrow();
+    expect(await store.load()).toMatchObject({ reserved: [], interruptedRequests: 1 });
+  });
+
+  it('ignores money set aside by a panel that closed long ago', async () => {
+    const old = { id: 'gone', usd: 5, at: december().getTime() - RESERVATION_TTL_MS - 1 };
+    const store = createMemorySpendStore({ ...emptyRecord('2026-12'), reserved: [old] });
+    const guarded = withBudgetGuard(fakeProvider(), { getLimits: () => limits, store, now: december });
+    await expect(guarded.chat([{ role: 'user', content: 'Hallo' }])).resolves.toBeDefined();
+    expect((await store.load())?.reserved).toEqual([]);
+  });
+
+  it('still returns a paid answer when the counter cannot be written afterwards', async () => {
+    const inner = createMemorySpendStore();
+    let saves = 0;
+    const store: SpendStore = {
+      load: () => inner.load(),
+      async save(record) {
+        // The first save sets money aside; the one after the answer fails.
+        if (++saves === 2) throw new Error('disk full');
+        await inner.save(record);
+      },
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const guarded = withBudgetGuard(fakeProvider(), { getLimits: () => limits, store, now: december });
+    await expect(guarded.chat([{ role: 'user', content: 'Hallo' }])).resolves.toMatchObject({ text: 'ok' });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

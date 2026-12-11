@@ -33,7 +33,7 @@ const LIMIT_FIELDS: { key: keyof Limits; label: string; hint: string }[] = [
   {
     key: 'monthlyBudgetUsd',
     label: 'Monthly budget (USD)',
-    hint: 'ReadDial adds up what OpenRouter charges for each request and stops sending requests when this month’s total reaches this amount. The credit limit of the key on OpenRouter is a second stop, for all months together.',
+    hint: 'ReadDial adds up what OpenRouter reports for each request and stops sending when this month’s total, plus a little set aside for requests on their way, would pass this amount. The credit limit of the key on OpenRouter is the hard stop, for all months together.',
   },
   {
     key: 'maxCharsPerRequest',
@@ -54,7 +54,7 @@ function SpendSummary({ budgetUsd }: { budgetUsd: number }) {
 
   return (
     <div className="field spend">
-      <span className="field-label">Spent this month</span>
+      <span className="field-label">Spent this month (estimate)</span>
       <p className="spend-amount">
         ${formatUsd(spend.costUsd)} of ${formatUsd(budgetUsd)} · {spend.requests} request
         {spend.requests === 1 ? '' : 's'}
@@ -72,6 +72,19 @@ function SpendSummary({ budgetUsd }: { budgetUsd: number }) {
       {spend.requestsWithoutCost > 0 && (
         <p className="hint">{spend.requestsWithoutCost} request(s) had no reported cost and are not counted.</p>
       )}
+      {(spend.interruptedRequests ?? 0) > 0 && (
+        <p className="hint">
+          {spend.interruptedRequests} request(s) were stopped on the way; OpenRouter may have charged for them, and they
+          are not counted.
+        </p>
+      )}
+      <p className="hint">
+        Counted by ReadDial from what OpenRouter reports. The exact amount is on your{' '}
+        <a href="https://openrouter.ai/activity" target="_blank" rel="noreferrer">
+          OpenRouter activity page
+        </a>
+        .
+      </p>
     </div>
   );
 }
