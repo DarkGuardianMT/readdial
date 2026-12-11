@@ -9,6 +9,7 @@ import { LATEST_PHRASE_PROMPT_VERSION } from '../../src/lib/phrases/prompts';
 import { createWebLLMProvider } from '../../src/lib/providers/webllm';
 import { loadLocalModels } from '../../src/lib/settings/storage';
 import { LATEST_PROMPT_VERSION } from '../../src/lib/simplify/prompts';
+import { chromeTranslatorApi, openTranslator } from '../../src/lib/translate/chrome-translator';
 // Only the dev data: the test split stays out of reach here.
 import paragraphsRaw from '../data/dev.jsonl?raw';
 import sentencesRaw from '../data/phrases-dev.jsonl?raw';
@@ -24,16 +25,6 @@ const data = {
   paragraphs: parseJsonl<EvalItem>(paragraphsRaw, 'dev.jsonl'),
   sentences: parseJsonl<PhraseItem>(sentencesRaw, 'phrases-dev.jsonl'),
 };
-
-/** Chrome's Translator; TypeScript does not know it yet. */
-interface TranslatorApi {
-  create(options: {
-    sourceLanguage: string;
-    targetLanguage: string;
-    signal?: AbortSignal;
-    monitor?: (monitor: EventTarget) => void;
-  }): Promise<{ translate(text: string): Promise<string>; destroy(): void }>;
-}
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -126,23 +117,19 @@ async function load(model: LocalModelId): Promise<LoadTimes> {
 }
 
 /** Chrome only opens the translator right after a click, so call this first. */
-async function openTranslator(signal: AbortSignal) {
-  const api = (globalThis as { Translator?: TranslatorApi }).Translator;
+async function startTranslator(signal: AbortSignal) {
+  const api = chromeTranslatorApi();
   if (!api) throw new Error('This browser has no built-in Translator.');
   const start = performance.now();
-  const translator = await api.create({
-    sourceLanguage: 'nl',
-    targetLanguage: HELP_LANGUAGE,
-    signal,
-    monitor: (monitor) =>
-      monitor.addEventListener('downloadprogress', (event) =>
-        show('Chrome Translator: downloading the languages…', (event as ProgressEvent).loaded),
-      ),
-  });
+  const translator = await openTranslator(
+    api,
+    { from: 'nl', to: HELP_LANGUAGE },
+    { signal, onProgress: (progress) => show('Chrome Translator: downloading the languages…', progress) },
+  );
   return { translator, createMs: Math.round(performance.now() - start) };
 }
 
-async function translateAll(opening: ReturnType<typeof openTranslator>, signal: AbortSignal): Promise<void> {
+async function translateAll(opening: ReturnType<typeof startTranslator>, signal: AbortSignal): Promise<void> {
   try {
     show('Chrome Translator: translating the phrases…');
     const { translator, createMs } = await opening;
@@ -160,7 +147,7 @@ async function translateAll(opening: ReturnType<typeof openTranslator>, signal: 
 async function run(): Promise<void> {
   const chosen = [...document.querySelectorAll<HTMLInputElement>('#models input:checked')].map((input) => input.value);
   const { signal } = (controller = new AbortController());
-  const opening = element<HTMLInputElement>('translate').checked ? openTranslator(signal) : undefined;
+  const opening = element<HTMLInputElement>('translate').checked ? startTranslator(signal) : undefined;
   opening?.catch(() => {}); // Reported by translateAll.
   runButton.disabled = true;
   stopButton.disabled = false;

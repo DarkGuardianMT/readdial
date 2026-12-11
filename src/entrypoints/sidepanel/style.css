@@ -501,11 +501,24 @@ a {
   margin: 0;
 }
 
+.phrase-card > :first-child {
+  padding-right: 44px;
+}
+
 .phrase-details {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-right: 44px;
+}
+
+.sentence-translation {
+  font-size: 14px;
+}
+
+.sentence-translation:not(:first-child) {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 .phrase-meaning {

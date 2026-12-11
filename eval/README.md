@@ -134,7 +134,7 @@ dev data.
 The page can also try Chrome's built-in Translator (Chrome 138 or newer) as the
 source of the meanings. It translates the expected phrases and the phrases each
 model found in this run, and gets its own report (`…-chrome-translator.md`).
-The extension itself does not use the Translator.
+The extension uses it for whole sentences, next to a local model.
 
 To measure another model, add it to `CANDIDATE_MODELS` in
 `src/lib/local/models.ts`. Candidates are only in the eval build; delete their

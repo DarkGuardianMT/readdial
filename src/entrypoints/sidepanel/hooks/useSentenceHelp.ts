@@ -1,0 +1,29 @@
+import { useState } from 'react';
+import type { Settings } from '@/lib/settings/schema';
+import { SentenceTranslations, chromeTranslatorApi, type TranslationState } from '@/lib/translate/chrome-translator';
+
+export interface SentenceHelp {
+  get: (sentence: string) => TranslationState | undefined;
+  translate: (sentence: string) => void;
+}
+
+/**
+ * The whole sentence in the reader's own language, by Chrome's Translator.
+ * Only next to a local model: on the dev data Chrome got far more meanings
+ * right than those models, while cloud models explain phrases well themselves.
+ * Null when it is not used or this browser does not have it.
+ */
+export function useSentenceHelp(settings: Settings): SentenceHelp | null {
+  const [, setVersion] = useState(0);
+  const [translations] = useState(() => {
+    const api = chromeTranslatorApi();
+    return api && new SentenceTranslations(api, () => setVersion((version) => version + 1));
+  });
+  if (!translations || settings.provider !== 'webllm') return null;
+
+  const pair = { from: settings.targetLanguage, to: settings.helpLanguage };
+  return {
+    get: (sentence) => translations.get(sentence, pair),
+    translate: (sentence) => void translations.translate(sentence, pair),
+  };
+}

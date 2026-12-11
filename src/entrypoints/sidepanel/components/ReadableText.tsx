@@ -1,7 +1,8 @@
 import { useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react';
 import type { LocatedPhrase } from '@/lib/phrases/analyze';
-import { phraseLabel, segmentText, wordAt } from '@/lib/phrases/locate';
+import { phraseLabel, segmentText, sentenceAt, wordAt } from '@/lib/phrases/locate';
 import type { HelpLanguage } from '@/lib/settings/schema';
+import type { TranslationState } from '@/lib/translate/chrome-translator';
 import type { PhraseHelp } from '../hooks/usePhraseHelp';
 
 interface ReadableTextProps {
@@ -27,6 +28,9 @@ interface PendingClick {
  * whole paragraph (one request); the phrases are then underlined and open at
  * once. Keyboard users start the lookup with "Explain phrases" and move
  * through the underlined phrases with Tab.
+ *
+ * Next to a local model the card also translates the sentence. That is there
+ * at once, while the model takes several seconds to find the phrases.
  */
 export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, actions }: ReadableTextProps) {
   const state = phraseHelp.available ? phraseHelp.get(text) : undefined;
@@ -35,6 +39,8 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
   const [hovered, setHovered] = useState<number | null>(null);
   const [pending, setPending] = useState<PendingClick | null>(null);
   const [notFound, setNotFound] = useState<string | null>(null);
+  /** Where the reader clicked last, for the sentence translation. */
+  const [clicked, setClicked] = useState<number | null>(null);
   const cardId = useId();
 
   // A new text (another level, another page) starts closed.
@@ -45,6 +51,7 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
     setHovered(null);
     setPending(null);
     setNotFound(null);
+    setClicked(null);
   }
 
   // Once a lookup finishes, open the phrase the reader clicked. If the answer
@@ -80,6 +87,7 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
     if (!word) return;
     const offset = word.start;
     setNotFound(null);
+    setClicked(offset);
     const index = phraseIndexAt(phrases, offset);
     if (index >= 0) {
       setActive(index);
@@ -94,20 +102,33 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
     phraseHelp.analyze(text, offset);
   }
 
+  const shown = active === null ? undefined : phrases[hovered ?? active] ?? phrases[active];
+  const { sentences } = phraseHelp;
+  const sentenceOffset = shown?.spans[0]?.start ?? clicked;
+  const sentence = sentences && sentenceOffset !== null ? sentenceAt(text, sentenceOffset) : '';
+  const translation = sentence ? sentences?.get(sentence) : undefined;
+  useEffect(() => {
+    if (sentence) sentences?.translate(sentence);
+  }, [sentence]);
+
+  function close() {
+    setActive(null);
+    setPending(null);
+    setNotFound(null);
+    setClicked(null);
+  }
+
   // Esc closes the card, wherever the focus is (a mouse click leaves it on the page).
-  const cardOpen = active !== null || notFound !== null;
+  const cardOpen = shown !== undefined || notFound !== null || translation !== undefined;
   useEffect(() => {
     if (!cardOpen) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setActive(null);
-      setNotFound(null);
+      if (event.key === 'Escape') close();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [cardOpen]);
 
-  const shown = active === null ? undefined : phrases[hovered ?? active] ?? phrases[active];
   const showExplain = phraseHelp.available && (state === undefined || state.status === 'error');
 
   return (
@@ -164,21 +185,15 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
         </p>
       )}
 
-      {(shown || notFound) && (
+      {cardOpen && (
         <div className="phrase-card" id={cardId} role="region" aria-label="Phrase help" aria-live="polite">
           {shown ? (
             <PhraseDetails phrase={shown} words={phraseLabel(text, shown.spans)} lang={lang} helpLanguage={helpLanguage} />
           ) : (
-            <p className="hint">No explanation was found for “{notFound}”.</p>
+            notFound && <p className="hint">No explanation was found for “{notFound}”.</p>
           )}
-          <button
-            type="button"
-            className="link-button phrase-close"
-            onClick={() => {
-              setActive(null);
-              setNotFound(null);
-            }}
-          >
+          {translation && <SentenceTranslation state={translation} helpLanguage={helpLanguage} />}
+          <button type="button" className="link-button phrase-close" onClick={close}>
             Close
           </button>
         </div>
@@ -219,6 +234,32 @@ function PhraseDetails({
       )}
     </div>
   );
+}
+
+function SentenceTranslation({ state, helpLanguage }: { state: TranslationState; helpLanguage: HelpLanguage }) {
+  return (
+    <div className="sentence-translation">
+      <p className="hint">The whole sentence, translated by Chrome</p>
+      {state.status === 'done' ? (
+        <p lang={helpLanguage}>{state.text}</p>
+      ) : (
+        <p className="hint">{describeProgress(state)}</p>
+      )}
+    </div>
+  );
+}
+
+function describeProgress(state: Exclude<TranslationState, { status: 'done' }>): string {
+  switch (state.status) {
+    case 'preparing':
+      return state.progress === undefined
+        ? 'Getting the translator ready…'
+        : `Chrome is downloading the languages, only this once… ${Math.round(state.progress * 100)}%`;
+    case 'translating':
+      return 'Translating…';
+    case 'error':
+      return 'Chrome could not translate this sentence. Close this and click again to retry.';
+  }
 }
 
 function phraseIndexAt(phrases: LocatedPhrase[], offset: number): number {

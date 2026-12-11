@@ -4,6 +4,7 @@ import { LATEST_PHRASE_PROMPT_VERSION } from '@/lib/phrases/prompts';
 import type { ChatProvider } from '@/lib/providers/types';
 import { activeModelKey, type Settings } from '@/lib/settings/schema';
 import { describeSimplifyError } from '@/lib/simplify/queue';
+import { useSentenceHelp, type SentenceHelp } from './useSentenceHelp';
 
 export type PhraseState =
   /** Phrases found so far stay visible while more are looked up. */
@@ -20,6 +21,8 @@ export interface PhraseHelp {
    * also told which word the reader clicked, so that word gets an explanation.
    */
   analyze: (text: string, focus?: number) => void;
+  /** Whole sentences in the help language, where that is used. */
+  sentences: SentenceHelp | null;
 }
 
 /**
@@ -33,6 +36,8 @@ export function usePhraseHelp(provider: ChatProvider | null, settings: Settings)
   const providerRef = useRef(provider);
   providerRef.current = provider;
 
+  const sentences = useSentenceHelp(settings);
+
   const { level, targetLanguage, helpLanguage } = settings;
   const model = activeModelKey(settings);
   const keyFor = (text: string) => `${model}|${helpLanguage}|${level}|${LATEST_PHRASE_PROMPT_VERSION}|${text}`;
@@ -44,6 +49,7 @@ export function usePhraseHelp(provider: ChatProvider | null, settings: Settings)
 
   return {
     available: provider !== null,
+    sentences,
     get: (text) => cacheRef.current.get(keyFor(text)),
     analyze: (text, focus) => {
       const current = providerRef.current;
