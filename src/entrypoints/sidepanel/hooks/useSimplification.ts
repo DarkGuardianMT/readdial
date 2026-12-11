@@ -51,9 +51,23 @@ export function useSimplification(article: Article | null, settings: Settings, a
         : previous,
     );
 
+  // Read again right before each request leaves the device: a Forget or a
+  // provider change stops requests that are already on their way.
+  const sendingRef = useRef({ enabled, article, model: activeModelKey(settings) });
+  sendingRef.current = { enabled, article, model: activeModelKey(settings) };
+  const mayStillSend = (forArticle: Article | null, model: string) => () => {
+    const now = sendingRef.current;
+    return now.enabled && now.article === forArticle && now.model === model;
+  };
+
   // Rebuilt on every render, so a new key or new limits apply at once,
   // also to retries of a queue that is already running.
-  const provider = enabled ? createGuardedProvider(settings, apiKey, countSent) : null;
+  const provider = enabled
+    ? createGuardedProvider(settings, apiKey, {
+        onSend: countSent,
+        mayStillSend: mayStillSend(article, activeModelKey(settings)),
+      })
+    : null;
   const providerRef = useRef(provider);
   providerRef.current = provider;
 

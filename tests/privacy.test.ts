@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { withSendCounter } from '@/lib/providers/counting-provider';
 import type { ChatProvider } from '@/lib/providers/types';
-import { PASTED_TEXT, allowCloudSite, cloudSiteKey, forgetCloudSite, loadCloudSites } from '@/lib/settings/cloud-sites';
+import { withSendGate } from '@/lib/providers/guarded-provider';
+import { allowCloudSite, cloudSource, forgetCloudSite, loadCloudSites } from '@/lib/settings/cloud-sites';
 
 function fakeProvider(sendsTextOffDevice: boolean): ChatProvider {
   return {
@@ -31,11 +32,25 @@ describe('withSendCounter', () => {
 });
 
 describe('cloud sites', () => {
-  it('names a page by its host and all pasted text alike', () => {
-    expect(cloudSiteKey({ source: 'page', url: 'https://www.nos.nl/artikel/1' })).toBe('nos.nl');
-    expect(cloudSiteKey({ source: 'page', url: 'https://nl.wikipedia.org/wiki/Delta' })).toBe('nl.wikipedia.org');
-    expect(cloudSiteKey({ source: 'paste', url: null })).toBe(PASTED_TEXT);
-    expect(cloudSiteKey({ source: 'page', url: 'not a url' })).toBe(PASTED_TEXT);
+  it('names a page by its site, and tells pasted text and unknown pages apart', () => {
+    expect(cloudSource({ source: 'page', url: 'https://www.nos.nl/artikel/1' })).toEqual({ kind: 'site', site: 'nos.nl' });
+    expect(cloudSource({ source: 'page', url: 'https://nl.wikipedia.org/wiki/Delta' })).toEqual({
+      kind: 'site',
+      site: 'nl.wikipedia.org',
+    });
+    expect(cloudSource({ source: 'paste', url: null })).toEqual({ kind: 'paste' });
+  });
+
+  it('keeps plain http and other ports apart from the https site', () => {
+    expect(cloudSource({ source: 'page', url: 'http://nos.nl/a' })).toEqual({ kind: 'site', site: 'http://nos.nl' });
+    expect(cloudSource({ source: 'page', url: 'https://nos.nl:8443/a' })).toEqual({ kind: 'site', site: 'nos.nl:8443' });
+  });
+
+  it('never treats a page without a web address as pasted text', () => {
+    expect(cloudSource({ source: 'page', url: null })).toEqual({ kind: 'unknown' });
+    expect(cloudSource({ source: 'page', url: 'not a url' })).toEqual({ kind: 'unknown' });
+    expect(cloudSource({ source: 'page', url: 'file:///C:/notes.html' })).toEqual({ kind: 'unknown' });
+    expect(cloudSource({ source: 'page', url: 'data:text/html,hallo' })).toEqual({ kind: 'unknown' });
   });
 
   it('remembers allowed sites once each and forgets them', async () => {
@@ -46,5 +61,28 @@ describe('cloud sites', () => {
     expect(await loadCloudSites()).toEqual(['bbc.com', 'nos.nl']);
     await forgetCloudSite('nos.nl');
     expect(await loadCloudSites()).toEqual(['bbc.com']);
+  });
+
+  it('drops the old entry that allowed all pasted text', async () => {
+    fakeBrowser.reset();
+    await fakeBrowser.storage.local.set({ cloudSites: ['nos.nl', 'pasted text'] });
+    expect(await loadCloudSites()).toEqual(['nos.nl']);
+  });
+});
+
+describe('withSendGate', () => {
+  it('sends while sending is allowed and cancels once it is not', async () => {
+    let allowed = true;
+    const inner = fakeProvider(true);
+    const gated = withSendGate(inner, () => allowed);
+    await gated.chat([{ role: 'user', content: 'Hallo.' }]);
+    allowed = false;
+    await expect(gated.chat([{ role: 'user', content: 'Hallo.' }])).rejects.toMatchObject({ name: 'AbortError' });
+    expect(inner.chat).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a local provider alone', () => {
+    const local = fakeProvider(false);
+    expect(withSendGate(local, () => false)).toBe(local);
   });
 });

@@ -98,7 +98,8 @@ export async function readActivePage(): Promise<ReadPageResult> {
     article: {
       source: 'page',
       title: result.title.trim() || tab.title || 'Untitled page',
-      url: tab.url ?? null,
+      // The page's own address: it belongs to the text that was read.
+      url: typeof result.url === 'string' && result.url !== '' ? result.url : null,
       siteName: result.siteName,
       lang: result.lang,
       blocks,

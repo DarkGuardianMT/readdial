@@ -8,7 +8,7 @@ import type { LocalModelId } from '@/lib/local/models';
 import type { Article, ReadPageError } from '@/lib/extract/types';
 import { LEVELS, TARGET_LANGUAGES, type HelpLanguage, type Level, type Settings } from '@/lib/settings/schema';
 import { saveSettings } from '@/lib/settings/storage';
-import { PASTED_TEXT, allowCloudSite, cloudSiteKey } from '@/lib/settings/cloud-sites';
+import { allowCloudSite, cloudSource } from '@/lib/settings/cloud-sites';
 import type { ParagraphState } from '@/lib/simplify/queue';
 import { ReadableText } from '../components/ReadableText';
 import { SetupChoice } from '../components/SetupChoice';
@@ -44,14 +44,22 @@ const ERROR_MESSAGES: Record<ReadPageError, string> = {
 export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpenSettings }: ReaderViewProps) {
   const [state, setState] = useState<ReaderState>({ status: 'idle' });
   const article = state.status === 'ready' ? state.article : null;
-  // In cloud mode nothing from a site is sent before the reader allowed that site once.
+  // In cloud mode nothing from a site is sent before the reader allowed that
+  // site once; pasted text is sent (a note says so); a page without a web
+  // address is never sent.
   const cloudSites = useCloudSites();
-  const site = article ? cloudSiteKey(article) : null;
-  const cloudAllowed = settings.provider !== 'openrouter' || (site !== null && (cloudSites?.includes(site) ?? false));
-  const askCloud = setupComplete && article !== null && cloudSites !== null && !cloudAllowed;
+  const cloud = settings.provider === 'openrouter';
+  const source = article ? cloudSource(article) : null;
+  const cloudAllowed =
+    !cloud ||
+    source?.kind === 'paste' ||
+    (source?.kind === 'site' && (cloudSites?.includes(source.site) ?? false));
+  const askCloud =
+    setupComplete && cloud && source?.kind === 'site' && cloudSites !== null && !cloudAllowed ? source.site : null;
+  const cloudBlocked = setupComplete && cloud && source?.kind === 'unknown';
   const simplification = useSimplification(article, settings, apiKey, setupComplete && cloudAllowed);
   const originals = useOriginals(article);
-  const phraseHelp = usePhraseHelp(simplification.provider, settings);
+  const phraseHelp = usePhraseHelp(simplification.provider, settings, article);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const pasteId = useId();
@@ -63,18 +71,27 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   useEffect(() => {
     const listener = (message: unknown) => {
       const current = stateRef.current;
-      if (isActionClickedMessage(message) && current.status === 'error' && current.error === 'no-access') {
-        void handleReadPage();
-      }
+      if (!isActionClickedMessage(message) || current.status !== 'error' || current.error !== 'no-access') return;
+      // The message reaches the panels of all windows; only the one showing
+      // the clicked tab reads it.
+      void browser.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+        if (tab?.id === message.tabId) void handleReadPage();
+      });
     };
     browser.runtime.onMessage.addListener(listener);
     return () => browser.runtime.onMessage.removeListener(listener);
   }, []);
 
+  // Only the newest read or paste may fill the panel: a slow read that ends
+  // after the reader pasted text, or read again, is thrown away.
+  const latestRef = useRef(0);
+
   async function handleReadPage() {
+    const request = ++latestRef.current;
     setState({ status: 'reading' });
     try {
       const result = await readActivePage();
+      if (request !== latestRef.current) return;
       if (result.ok) {
         setState({ status: 'ready', article: result.article });
         setPasteOpen(false);
@@ -83,6 +100,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         setPasteOpen(true);
       }
     } catch (error) {
+      if (request !== latestRef.current) return;
       setState({
         status: 'error',
         error: 'failed',
@@ -95,6 +113,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   function handleUsePastedText() {
     const blocks = splitPastedText(pasteText);
     if (blocks.length === 0) return;
+    latestRef.current += 1;
     setState({
       status: 'ready',
       article: { source: 'paste', title: 'Pasted text', url: null, siteName: null, lang: '', blocks },
@@ -142,6 +161,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           <label className="field-label" htmlFor={`${pasteId}-text`}>
             Paste the text you want to read
           </label>
+          {setupComplete && <p className="hint paste-destination">{pasteDestination(settings)}</p>}
           <textarea
             id={`${pasteId}-text`}
             value={pasteText}
@@ -173,11 +193,18 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           simplification={simplification}
           originals={originals}
           phraseHelp={phraseHelp}
-          askCloud={askCloud ? site : null}
+          askCloud={askCloud}
+          cloudBlocked={cloudBlocked}
         />
       )}
     </section>
   );
+}
+
+/** Said next to the paste box, so nobody pastes private text without knowing where it goes. */
+function pasteDestination(settings: Settings): string {
+  if (settings.provider === 'webllm') return 'Text you paste stays on this computer: the local model simplifies it.';
+  return `Text you paste is sent to OpenRouter, which passes it to the model ${settings.model}, to simplify it and to explain phrases.`;
 }
 
 function LevelPicker({ level, onChange }: { level: Level; onChange: (level: Level) => void }) {
@@ -212,6 +239,7 @@ function ArticleView({
   originals,
   phraseHelp,
   askCloud,
+  cloudBlocked,
 }: {
   article: Article;
   settings: Settings;
@@ -220,6 +248,8 @@ function ArticleView({
   phraseHelp: PhraseHelp;
   /** The site to ask about before anything is sent to the cloud. */
   askCloud: string | null;
+  /** Cloud mode, but the page has no web address to ask about: nothing is sent. */
+  cloudBlocked: boolean;
 }) {
   const paragraphs = countParagraphs(article.blocks);
   const limit = settings.limits.maxParagraphsPerPage;
@@ -250,6 +280,14 @@ function ArticleView({
         )}
         {article.source === 'page' && article.url && <SiteAccess url={article.url} />}
         {askCloud && <CloudConsent site={askCloud} settings={settings} paragraphs={Math.min(paragraphs, limit)} />}
+        {cloudBlocked && (
+          <div className="notice" role="status">
+            <p>
+              ReadDial could not tell which website this text comes from, so it does not send it to the cloud. You
+              read the original. To have it simplified, copy the text and paste it.
+            </p>
+          </div>
+        )}
         {provider && <SimplifyStatus simplification={simplification} settings={settings} />}
         {provider && indices.length > 0 && (
           <label className="show-originals">
@@ -307,20 +345,19 @@ function ArticleView({
 
 /** Asked once per site in cloud mode, before any text of it leaves the computer. */
 function CloudConsent({ site, settings, paragraphs }: { site: string; settings: Settings; paragraphs: number }) {
-  const what = site === PASTED_TEXT ? 'Paragraphs you paste' : `Paragraphs from ${site}`;
   return (
     <div className="notice cloud-consent" role="region" aria-label="Send text to the cloud">
       <p>
-        {what} will be sent to OpenRouter, which passes them to the model <strong>{settings.model}</strong>. This page:
+        Paragraphs from {site} will be sent to OpenRouter, which passes them to the model <strong>{settings.model}</strong>. This page:
         up to {paragraphs} paragraph{paragraphs === 1 ? '' : 's'}, and the paragraphs you ask about.
       </p>
       <div className="consent-actions">
         <button type="button" className="button" onClick={() => void allowCloudSite(site)}>
-          {site === PASTED_TEXT ? 'Allow for pasted text' : `Allow for ${site}`}
+          Allow for {site}
         </button>
       </div>
       <p className="hint">
-        ReadDial will not ask again for {site === PASTED_TEXT ? 'pasted text' : site}. Settings → Privacy lists the
+        ReadDial will not ask again for {site}. Settings → Privacy lists the
         sites you allowed. Until then you read the original text.
       </p>
     </div>

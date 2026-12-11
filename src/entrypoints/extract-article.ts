@@ -25,6 +25,7 @@ export default defineUnlistedScript((): PageExtractResult => {
       html: article.content,
       lang: article.lang || document.documentElement.lang || '',
       siteName: article.siteName || null,
+      url: location.href,
     };
   } catch (error) {
     return { ok: false, reason: 'error', message: error instanceof Error ? error.message : String(error) };

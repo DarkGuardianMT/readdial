@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listSiteAccess, removeSitePattern, watchSiteAccess } from '@/lib/extract/site-access';
 import { LOCAL_MODELS, formatGigabytes, type LocalModelId } from '@/lib/local/models';
-import { PASTED_TEXT, forgetCloudSite } from '@/lib/settings/cloud-sites';
+import { forgetCloudSite } from '@/lib/settings/cloud-sites';
 import type { Settings } from '@/lib/settings/schema';
 import { chromeTranslatorApi } from '@/lib/translate/chrome-translator';
 import { useCloudSites } from '../hooks/useCloudSites';
@@ -35,7 +35,7 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
         ) : (
           <p className="hint">
             The paragraphs ReadDial simplifies, and the ones you ask about, go to OpenRouter, which passes them to the
-            model ({settings.model || 'none chosen'}). ReadDial asks once per site before the first one is sent.
+            model ({settings.model || 'none chosen'}). ReadDial asks once per site before the first one is sent. Text you paste is sent without asking; a note above the paste box says so.
             OpenRouter’s{' '}
             <a href="https://openrouter.ai/privacy" target="_blank" rel="noreferrer">
               privacy policy
@@ -64,7 +64,7 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
       <SiteList
         title="Sites allowed to send text to the cloud"
         empty="None yet."
-        sites={(cloudSites ?? []).map((site) => ({ id: site, label: site === PASTED_TEXT ? 'Pasted text' : site }))}
+        sites={(cloudSites ?? []).map((site) => ({ id: site, label: site }))}
         onRemove={(site) => void forgetCloudSite(site)}
         removeLabel="Forget"
       />

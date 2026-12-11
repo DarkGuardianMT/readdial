@@ -9,6 +9,11 @@ export type PageExtractResult =
       html: string;
       lang: string;
       siteName: string | null;
+      /**
+       * The address of the document that was read. Taken in the page, not from
+       * the tab, because the tab may have moved on between the two.
+       */
+      url: string;
     }
   | { ok: false; reason: 'no-article' }
   | { ok: false; reason: 'error'; message: string };
