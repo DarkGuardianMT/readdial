@@ -8,9 +8,11 @@ import type { LocalModelId } from '@/lib/local/models';
 import type { Article, ReadPageError } from '@/lib/extract/types';
 import { LEVELS, TARGET_LANGUAGES, type HelpLanguage, type Level, type Settings } from '@/lib/settings/schema';
 import { saveSettings } from '@/lib/settings/storage';
+import { PASTED_TEXT, allowCloudSite, cloudSiteKey } from '@/lib/settings/cloud-sites';
 import type { ParagraphState } from '@/lib/simplify/queue';
 import { ReadableText } from '../components/ReadableText';
 import { SetupChoice } from '../components/SetupChoice';
+import { useCloudSites } from '../hooks/useCloudSites';
 import { useEngineStatus } from '../hooks/useLocalModel';
 import { useOriginals, type Originals } from '../hooks/useOriginals';
 import { usePhraseHelp, type PhraseHelp } from '../hooks/usePhraseHelp';
@@ -42,7 +44,12 @@ const ERROR_MESSAGES: Record<ReadPageError, string> = {
 export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpenSettings }: ReaderViewProps) {
   const [state, setState] = useState<ReaderState>({ status: 'idle' });
   const article = state.status === 'ready' ? state.article : null;
-  const simplification = useSimplification(article, settings, apiKey, setupComplete);
+  // In cloud mode nothing from a site is sent before the reader allowed that site once.
+  const cloudSites = useCloudSites();
+  const site = article ? cloudSiteKey(article) : null;
+  const cloudAllowed = settings.provider !== 'openrouter' || (site !== null && (cloudSites?.includes(site) ?? false));
+  const askCloud = setupComplete && article !== null && cloudSites !== null && !cloudAllowed;
+  const simplification = useSimplification(article, settings, apiKey, setupComplete && cloudAllowed);
   const originals = useOriginals(article);
   const phraseHelp = usePhraseHelp(simplification.provider, settings);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -166,6 +173,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           simplification={simplification}
           originals={originals}
           phraseHelp={phraseHelp}
+          askCloud={askCloud ? site : null}
         />
       )}
     </section>
@@ -203,12 +211,15 @@ function ArticleView({
   simplification,
   originals,
   phraseHelp,
+  askCloud,
 }: {
   article: Article;
   settings: Settings;
   simplification: Simplification;
   originals: Originals;
   phraseHelp: PhraseHelp;
+  /** The site to ask about before anything is sent to the cloud. */
+  askCloud: string | null;
 }) {
   const paragraphs = countParagraphs(article.blocks);
   const limit = settings.limits.maxParagraphsPerPage;
@@ -238,6 +249,7 @@ function ArticleView({
           <p className="hint">Long page: only the first {limit} paragraphs are simplified.</p>
         )}
         {article.source === 'page' && article.url && <SiteAccess url={article.url} />}
+        {askCloud && <CloudConsent site={askCloud} settings={settings} paragraphs={Math.min(paragraphs, limit)} />}
         {provider && <SimplifyStatus simplification={simplification} settings={settings} />}
         {provider && indices.length > 0 && (
           <label className="show-originals">
@@ -249,7 +261,12 @@ function ArticleView({
             Show all originals
           </label>
         )}
-        {phraseHelp.available && <p className="hint">Click a word to see what it means in this sentence.</p>}
+        {phraseHelp.available && (
+          <p className="hint">
+            Click a word to see what it means in this sentence.
+            {phraseHelp.sentences && ' Chrome translates the sentence on this computer.'}
+          </p>
+        )}
       </header>
 
       {article.blocks.map((block, index) => {
@@ -285,6 +302,28 @@ function ArticleView({
         );
       })}
     </article>
+  );
+}
+
+/** Asked once per site in cloud mode, before any text of it leaves the computer. */
+function CloudConsent({ site, settings, paragraphs }: { site: string; settings: Settings; paragraphs: number }) {
+  const what = site === PASTED_TEXT ? 'Paragraphs you paste' : `Paragraphs from ${site}`;
+  return (
+    <div className="notice cloud-consent" role="region" aria-label="Send text to the cloud">
+      <p>
+        {what} will be sent to OpenRouter, which passes them to the model <strong>{settings.model}</strong>. This page:
+        up to {paragraphs} paragraph{paragraphs === 1 ? '' : 's'}, and the paragraphs you ask about.
+      </p>
+      <div className="consent-actions">
+        <button type="button" className="button" onClick={() => void allowCloudSite(site)}>
+          {site === PASTED_TEXT ? 'Allow for pasted text' : `Allow for ${site}`}
+        </button>
+      </div>
+      <p className="hint">
+        ReadDial will not ask again for {site === PASTED_TEXT ? 'pasted text' : site}. Settings → Privacy lists the
+        sites you allowed. Until then you read the original text.
+      </p>
+    </div>
   );
 }
 
@@ -370,7 +409,9 @@ function SimplifyStatus({ simplification, settings }: { simplification: Simplifi
       )}
       {provider?.sendsTextOffDevice && (
         <p className="hint">
-          Paragraphs are sent to {provider.label} ({settings.model}) to be simplified.
+          Sent to {provider.label} ({settings.model}) from this page so far:{' '}
+          {simplification.sent.characters.toLocaleString('en')} characters in {simplification.sent.requests} request
+          {simplification.sent.requests === 1 ? '' : 's'}.
         </p>
       )}
     </div>

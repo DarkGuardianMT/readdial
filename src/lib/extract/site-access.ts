@@ -33,6 +33,26 @@ export async function requestSiteAccess(url: string): Promise<boolean> {
   return browser.permissions.request({ origins: [pattern] });
 }
 
+/** Sites granted with "Always allow", as match patterns ("https://nos.nl/*"). */
+export async function listSiteAccess(): Promise<string[]> {
+  const required = new Set(browser.runtime.getManifest().host_permissions ?? []);
+  const { origins = [] } = await browser.permissions.getAll();
+  return origins.filter((origin) => !required.has(origin)).sort();
+}
+
+export async function removeSitePattern(pattern: string): Promise<boolean> {
+  return browser.permissions.remove({ origins: [pattern] });
+}
+
+export function watchSiteAccess(callback: () => void): () => void {
+  browser.permissions.onAdded.addListener(callback);
+  browser.permissions.onRemoved.addListener(callback);
+  return () => {
+    browser.permissions.onAdded.removeListener(callback);
+    browser.permissions.onRemoved.removeListener(callback);
+  };
+}
+
 export async function removeSiteAccess(url: string): Promise<boolean> {
   const pattern = siteMatchPattern(url);
   if (!pattern) return false;

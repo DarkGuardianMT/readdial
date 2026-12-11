@@ -16,6 +16,7 @@ import { saveApiKey, saveSettings } from '@/lib/settings/storage';
 import { formatUsd } from '@/lib/budget/format';
 import { LocalModelDownload } from '../components/LocalModelDownload';
 import { ConnectOpenRouter } from '../components/ConnectOpenRouter';
+import { PrivacySection } from '../components/PrivacySection';
 import { TestConnection } from '../components/TestConnection';
 import { useLocalSupport } from '../hooks/useLocalModel';
 import { useSpend } from '../hooks/useSpend';
@@ -317,6 +318,8 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
           );
         })}
       </fieldset>
+
+      <PrivacySection settings={settings} hasKey={apiKey !== ''} localModels={localModels} />
 
       <div className="actions">
         <button type="submit" className="button" disabled={!dirty || hasErrors(errors)}>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Article } from '@/lib/extract/types';
+import { NOTHING_SENT, type SentText } from '@/lib/providers/counting-provider';
 import { createGuardedProvider } from '@/lib/providers/guarded-provider';
 import type { ChatProvider } from '@/lib/providers/types';
 import { activeModelKey, type Settings } from '@/lib/settings/schema';
@@ -22,6 +23,8 @@ export interface Simplification {
   indices: number[];
   /** The provider in use, or null when nothing is simplified (setup not complete). */
   provider: ChatProvider | null;
+  /** What left the device for this article: simplifying and phrase help together. */
+  sent: SentText;
   retry: (index: number) => void;
   retryFailed: () => void;
 }
@@ -35,10 +38,22 @@ export function useSimplification(article: Article | null, settings: Settings, a
   const [states, setStates] = useState<States>({});
   const queueRef = useRef<SimplifyQueue | null>(null);
   const cacheRef = useRef(new WeakMap<Article, Map<string, States>>());
+  const [sent, setSent] = useState<{ article: Article | null; total: SentText }>({ article, total: NOTHING_SENT });
+  // A new article starts at zero.
+  if (sent.article !== article) setSent({ article, total: NOTHING_SENT });
+  const countSent = ({ requests, characters }: SentText) =>
+    setSent((previous) =>
+      previous.article === article
+        ? {
+            article,
+            total: { requests: previous.total.requests + requests, characters: previous.total.characters + characters },
+          }
+        : previous,
+    );
 
   // Rebuilt on every render, so a new key or new limits apply at once,
   // also to retries of a queue that is already running.
-  const provider = enabled ? createGuardedProvider(settings, apiKey) : null;
+  const provider = enabled ? createGuardedProvider(settings, apiKey, countSent) : null;
   const providerRef = useRef(provider);
   providerRef.current = provider;
 
@@ -98,6 +113,7 @@ export function useSimplification(article: Article | null, settings: Settings, a
     states,
     indices,
     provider,
+    sent: sent.article === article ? sent.total : NOTHING_SENT,
     retry: (index) => queueRef.current?.retry(index),
     retryFailed: () => queueRef.current?.retryFailed(),
   };
