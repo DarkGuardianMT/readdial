@@ -34,7 +34,7 @@ a desktop computer.
 ```sh
 git clone https://github.com/DarkGuardianMT/readdial.git
 cd readdial
-npm install
+npm ci
 npm run build
 ```
 
@@ -73,11 +73,16 @@ sites.
 
 ## How well it works
 
-On a small Dutch test set (23 paragraphs), the default cloud model changed the
-meaning of no paragraph and explained 35 of 36 phrase meanings correctly. The
-default local model changed the meaning of 2 to 3 paragraphs and got about half
-of the phrase meanings right, which is why the sentence translation and the
-**Original** button are there. Method, examples and all models tried:
+On the 23 Dutch paragraphs used to choose the models (not a held-out test), the
+default cloud model kept every number, negation and condition and explained 35
+of 36 phrase meanings correctly, but it still overstated the original in a few
+paragraphs ("can get" became "gets"). The default local model dropped or
+changed a condition or number in 2 to 3 paragraphs and got about half of the
+phrase meanings right. So read the simplified text as help, not as the source:
+that is why the **Original** button and the sentence translation are there.
+
+The scores come from an AI model, not from native speakers, on a small set.
+Method, examples and the limits of this evaluation:
 [docs/evaluation.md](docs/evaluation.md).
 
 ## How it is built

@@ -5,9 +5,11 @@ How the default models were chosen. The scripts and data are in
 
 ## Method
 
-- **Text:** 23 Dutch paragraphs from Rijksoverheid.nl (CC0) and the Dutch
-  Wikipedia (CC BY-SA 4.0), chosen for their dates, numbers, negations,
-  conditions and separable verbs ([sources](../eval/data/SOURCES.md)).
+- **Text:** the dev split, 23 Dutch paragraphs from Rijksoverheid.nl (CC0)
+  and the Dutch Wikipedia (CC BY-SA 4.0), chosen for their dates, numbers,
+  negations, conditions and separable verbs ([sources](../eval/data/SOURCES.md)).
+  The models were chosen on this split, so the results below are not a
+  held-out test.
 - **Simplifying:** each paragraph to B1, scored 0–2 on four questions
   ([checklist](../eval/CHECKLIST.md)). A 0 for dates and numbers or for
   negations and conditions is a **meaning error**.
@@ -19,13 +21,21 @@ How the default models were chosen. The scripts and data are in
 
 ## Results
 
-| Model | Meaning errors (of 23) | Phrase meanings (of 36) | Time per paragraph | Cost per paragraph |
+| Model | Meaning errors (of 23, our scoring) | Phrase meanings (of 36) | Time per paragraph | Cost per paragraph |
 | --- | --- | --- | --- | --- |
-| **Gemma 4 31B** (cloud, default) | 0 | 35 | ~1.3 s | ~$0.0001 |
+| **Gemma 4 31B** (cloud, default) | 0 (2 by a stricter reading, see below) | 35 | ~1.3 s | ~$0.0001 |
 | Claude Haiku 5.5 (cloud) | 0 | – | ~1.9 s | ~$0.0002 |
 | **Qwen3.5 4B** (local, default, 2.4 GB) | 3 and 2 (two runs) | 17 and 14 | 5.5 s | free |
 | Gemma 4 E2B (local, 2.8 GB) | 4 | 17 | 6.2 s | free |
 | Qwen3.5 2B (local, 1.1 GB) | 3 | 4 | 3.2 s | free |
+
+Our checklist only counts lost numbers, negations and conditions as meaning
+errors. An outside review (Codex, also an AI model) re-read some of the cloud
+outputs and counted two more changes as errors: "ter verantwoording roepen"
+(hold to account) became "straffen" (punish) in nl-011, and "u kunt … krijgen"
+(you can get) became "u krijgt" (you get) in nl-027. By that stricter reading
+Gemma 4 31B has 2 meaning errors, not 0. The checklist will get questions for
+these kinds of changes (who does what, can or must, certain or possible).
 
 **Chrome's built-in translator** (on the device): translating the whole
 sentence gave 31 of 36 phrase meanings, in about 0.1 s. Translating the phrase
@@ -36,6 +46,22 @@ translation next to a local model.
 **Tried and left out:** Mistral Small 3.2 and Gemini 3.1 Flash Lite (cloud,
 meaning errors); Qwen3 4B (local, simplified little and changed digits);
 Ministral 3 3B (local, garbled output with WebLLM 0.2.89).
+
+## Limits of this evaluation
+
+- **Small:** 23 paragraphs and 15 sentences, mostly one run per model.
+- **Scored by AI:** Claude chose and scored the outputs; an outside AI review
+  disagreed with some scores. No native speaker has scored them yet.
+- **Not a clean test:** the 8 paragraphs of the test split are kept out of
+  prompt work, but 6 of them come from the same articles as dev paragraphs
+  (nl-004, nl-009, nl-012, nl-016, nl-023, nl-026). They share topic and
+  words with the dev split, so a test result is weaker evidence than it looks.
+  On the test split Gemma 4 31B also turned a possibility into a fact twice
+  (nl-009, nl-026). A new test set split by article is planned.
+- **Only B1 and Turkish** were measured. A2, B2 and English help work the same
+  way but have no scores.
+- **Not the full product:** each paragraph and sentence was sent on its own,
+  without the clicked position or the rest of the page.
 
 ## Meaning errors that were caught
 

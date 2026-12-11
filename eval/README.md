@@ -9,7 +9,7 @@ paragraphs, so results can be compared.
 | File | Use |
 | --- | --- |
 | `data/dev.jsonl` | Development set. Look at these results while improving the prompt. |
-| `data/test.jsonl` | Held-out test set. **Never used while writing or tuning prompts.** Run it only to report a final result for a prompt version. |
+| `data/test.jsonl` | Held-out test set. **Never used while writing or tuning prompts.** Run it only to report a final result for a prompt version. Six of its eight paragraphs come from the same articles as dev paragraphs (see [SOURCES.md](data/SOURCES.md)); a new set split by article is planned. |
 | `data/SOURCES.md` | Where every paragraph comes from and under which license. |
 
 Each line of a `.jsonl` file is one paragraph:
