@@ -29,9 +29,15 @@ export function chromeTranslatorApi(): TranslatorApi | null {
   return (globalThis as { Translator?: TranslatorApi }).Translator ?? null;
 }
 
+/** Any two language codes, e.g. "en" to "tr" for meanings a model wrote in English. */
+export interface AnyLanguagePair {
+  from: string;
+  to: string;
+}
+
 export function openTranslator(
   api: TranslatorApi,
-  { from, to }: LanguagePair,
+  { from, to }: AnyLanguagePair,
   options: { onProgress?: (progress: number) => void; signal?: AbortSignal } = {},
 ): Promise<Translator> {
   return api.create({
@@ -98,7 +104,21 @@ export class SentenceTranslations {
     }
   }
 
-  private open(pair: LanguagePair): Promise<Translator> {
+  /**
+   * Translates a short text with the same open translators, without keeping
+   * the result (phrase help keeps it). Rejects when the translator cannot open.
+   */
+  async text(text: string, pair: AnyLanguagePair): Promise<string> {
+    const translator = await this.open(pair);
+    return (await translator.translate(text)).trim();
+  }
+
+  /** Opens translators now: Chrome wants the click that led here to be recent. */
+  prepare(pairs: AnyLanguagePair[]): void {
+    for (const pair of pairs) this.open(pair).catch(() => {});
+  }
+
+  private open(pair: AnyLanguagePair): Promise<Translator> {
     const id = pairKey(pair);
     const existing = this.translators.get(id);
     if (existing) return existing.opening;
@@ -120,7 +140,7 @@ export class SentenceTranslations {
   }
 }
 
-function pairKey({ from, to }: LanguagePair): string {
+function pairKey({ from, to }: AnyLanguagePair): string {
   return `${from}>${to}`;
 }
 

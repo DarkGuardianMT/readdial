@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Article } from '@/lib/extract/types';
 import { analyzePhrases, type LocatedPhrase } from '@/lib/phrases/analyze';
+import { analyzeViaEnglish, explainClicked, type TranslateText } from '@/lib/phrases/clicked';
 import { mergePhrases } from '@/lib/phrases/locate';
 import { LATEST_PHRASE_PROMPT_VERSION } from '@/lib/phrases/prompts';
 import type { ChatProvider } from '@/lib/providers/types';
@@ -22,7 +23,10 @@ export interface PhraseHelp {
    * Looks up the phrases of one paragraph. With a click position, the model is
    * also told which word the reader clicked, so that word gets an explanation.
    * A local model first explains only the clicked word (a short answer, ahead
-   * of other work) and looks up the rest of the paragraph afterwards.
+   * of other work) and looks up the rest of the paragraph afterwards. It
+   * writes English, and Chrome's Translator turns that into the help language
+   * (see src/lib/phrases/clicked.ts); without the Translator it writes the
+   * help language itself.
    */
   analyze: (text: string, focus?: number) => void;
   /** Whole sentences in the help language, where that is used. */
@@ -50,8 +54,40 @@ export function usePhraseHelp(provider: ChatProvider | null, settings: Settings,
   const { level, targetLanguage, helpLanguage } = settings;
   // A local model writes a few words a second, so a whole list takes long.
   const wordFirst = settings.provider === 'webllm';
+  // Chrome translates what a local model writes in English: far better than its own Turkish.
+  const viaChrome = wordFirst && helpLanguage !== 'en' && sentences !== null;
   const model = activeModelKey(settings);
-  const keyFor = (text: string) => `${model}|${helpLanguage}|${level}|${LATEST_PHRASE_PROMPT_VERSION}|${text}`;
+  const way = viaChrome ? 'chrome' : 'model';
+  const keyFor = (text: string) => `${model}|${helpLanguage}|${level}|${LATEST_PHRASE_PROMPT_VERSION}|${way}|${text}`;
+
+  /**
+   * Phrases of a whole paragraph, new ones only. Through Chrome when it is
+   * used; when the Translator fails, the model writes the help language itself.
+   */
+  const paragraphPhrases = async (
+    current: ChatProvider,
+    text: string,
+    known: LocatedPhrase[],
+    signal: AbortSignal,
+    priority: 'user' | 'background',
+    focus?: number,
+  ): Promise<LocatedPhrase[]> => {
+    const options = { level, language: targetLanguage, helpLanguage, focus, signal, priority };
+    if (sentences && viaChrome) {
+      let translatorFailed = false;
+      const translate: TranslateText = (input, from, to) =>
+        sentences.text(input, from, to).catch((error: unknown) => {
+          translatorFailed = true;
+          throw error;
+        });
+      try {
+        return await analyzeViaEnglish(current, translate, text, options, known);
+      } catch (error) {
+        if (!translatorFailed || signal.aborted) throw error;
+      }
+    }
+    return (await analyzePhrases(current, text, options, known)).phrases;
+  };
 
   const set = (key: string, state: PhraseState) => {
     cacheRef.current.set(key, state);
@@ -63,10 +99,10 @@ export function usePhraseHelp(provider: ChatProvider | null, settings: Settings,
     if (wholeRef.current.has(key)) return;
     wholeRef.current.add(key);
     const known = cacheRef.current.get(key)?.phrases ?? [];
-    analyzePhrases(current, text, { level, language: targetLanguage, helpLanguage, signal, priority: 'background' }, known)
-      .then((result) => {
+    paragraphPhrases(current, text, known, signal, 'background')
+      .then((phrases) => {
         const now = cacheRef.current.get(key);
-        if (now) set(key, { ...now, phrases: mergePhrases(now.phrases, result.phrases) });
+        if (now) set(key, { ...now, phrases: mergePhrases(now.phrases, phrases) });
       })
       // Not shown: the clicked word is explained already. A later click tries again.
       .catch(() => wholeRef.current.delete(key));
@@ -91,17 +127,27 @@ export function usePhraseHelp(provider: ChatProvider | null, settings: Settings,
       const already = before?.phrases ?? [];
       const { signal } = controllerRef.current;
       const clickedOnly = wordFirst && focus !== undefined;
+      // Before any await: Chrome opens a translator only right after a click.
+      if (viaChrome) sentences?.prepare([{ from: targetLanguage, to: helpLanguage }, { from: 'en', to: helpLanguage }]);
       set(key, { status: 'loading', phrases: already });
-      analyzePhrases(
-        current,
-        text,
-        { level, language: targetLanguage, helpLanguage, focus, signal, scope: clickedOnly ? 'clicked' : 'paragraph', priority: 'user' },
-        already,
-      )
-        .then((result) => {
+      const options = { level, language: targetLanguage, helpLanguage, signal, priority: 'user' as const };
+      let lookup: Promise<LocatedPhrase[]>;
+      if (clickedOnly && viaChrome && sentences) {
+        // Measured best: English meaning through Chrome, checked against the
+        // translated sentence; the model picks when the two disagree.
+        lookup = explainClicked(current, sentences.text, text, focus, 'combined', options).then((result) =>
+          result.phrase ? [result.phrase] : [],
+        );
+      } else if (clickedOnly) {
+        lookup = analyzePhrases(current, text, { ...options, focus, scope: 'clicked' }, already).then((result) => result.phrases);
+      } else {
+        lookup = paragraphPhrases(current, text, already, signal, 'user', focus);
+      }
+      lookup
+        .then((phrases) => {
           // The rest of the paragraph may have arrived meanwhile.
           const now = cacheRef.current.get(key)?.phrases ?? already;
-          set(key, { status: 'done', phrases: mergePhrases(now, result.phrases) });
+          set(key, { status: 'done', phrases: mergePhrases(now, phrases) });
           if (clickedOnly) lookUpRest(current, text, key, signal);
           else wholeRef.current.add(key);
         })

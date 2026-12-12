@@ -10,12 +10,14 @@
 //               translated sentence, it is used; otherwise the model picks
 //               the meaning from the candidates in a second, short request.
 //
-// The eval page compares them; the best one is then used in the panel.
+// On the dev data (reports/2026-12-12-clicked-word-B1-tr.md) "combined" was
+// best, so the panel uses it with a local model; the eval page compares all four.
+// When Chrome's Translator cannot be used, every way falls back to "model".
 // Pure module: the provider and the translator are passed in.
 
 import type { ChatPriority, ChatProvider, Usage } from '../providers/types';
 import type { HelpLanguage, Level, TargetLanguage } from '../settings/schema';
-import { analyzePhrases, type LocatedPhrase } from './analyze';
+import { analyzePhrases, type LocatedPhrase, type PhraseOptions } from './analyze';
 import { sentenceAt } from './locate';
 import { PICK_MEANING_PROMPT_V1 } from './prompts';
 
@@ -53,7 +55,39 @@ export interface ClickedResult {
   usage?: Usage;
 }
 
+/** The translator failed (not available, languages not downloaded): not the model's fault. */
+class TranslationFailed extends Error {}
+
+/** `translate`, but its failures are marked, so the caller can fall back. */
+function marked(translate: TranslateText): TranslateText {
+  return async (text, from, to) => {
+    try {
+      return await translate(text, from, to);
+    } catch (error) {
+      throw new TranslationFailed(error instanceof Error ? error.message : String(error));
+    }
+  };
+}
+
 export async function explainClicked(
+  provider: ChatProvider,
+  translate: TranslateText,
+  text: string,
+  focus: number,
+  way: ClickedWay,
+  options: ClickedOptions,
+): Promise<ClickedResult> {
+  try {
+    return await explainWith(provider, marked(translate), text, focus, way, options);
+  } catch (error) {
+    if (!(error instanceof TranslationFailed) || options.signal?.aborted) throw error;
+    // Without a translator the model writes the help language itself.
+    const result = await explainWith(provider, translate, text, focus, 'model', options);
+    return { ...result, requests: result.requests + 1 };
+  }
+}
+
+async function explainWith(
   provider: ChatProvider,
   translate: TranslateText,
   text: string,
@@ -100,6 +134,32 @@ export async function explainClicked(
     requests: 2,
     usage: english.usage,
   };
+}
+
+/**
+ * Every phrase of a paragraph, with the model writing English and Chrome
+ * translating meanings and explanations ("english" for a whole paragraph).
+ * Phrases in `already` are left out. Rejects when the translator fails.
+ */
+export async function analyzeViaEnglish(
+  provider: ChatProvider,
+  translate: TranslateText,
+  text: string,
+  options: Omit<PhraseOptions, 'scope' | 'sentenceTranslation'>,
+  already: LocatedPhrase[] = [],
+): Promise<LocatedPhrase[]> {
+  const { helpLanguage } = options;
+  const result = await analyzePhrases(provider, text, { ...options, helpLanguage: 'en' }, already);
+  if (helpLanguage === 'en') return result.phrases;
+  return Promise.all(
+    result.phrases.map(async (phrase) => {
+      const [meaning, explanation] = await Promise.all([
+        translate(phrase.meaning, 'en', helpLanguage),
+        phrase.explanation ? translate(phrase.explanation, 'en', helpLanguage) : Promise.resolve(''),
+      ]);
+      return { ...phrase, meaning, explanation };
+    }),
+  );
 }
 
 /** Asks the model to choose a meaning; empty when the answer is unusable. */

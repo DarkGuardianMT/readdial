@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { renderClickedReport } from '../eval/clicked-report';
 import { CLICKED_RUN_FORMAT, clicksFor, runClickedEval } from '../eval/clicked-run';
 import type { PhraseItem } from '../eval/items';
-import { explainClicked, sharesWord, type TranslateText } from '@/lib/phrases/clicked';
+import { analyzeViaEnglish, explainClicked, sharesWord, type TranslateText } from '@/lib/phrases/clicked';
+import { locatePhrases } from '@/lib/phrases/locate';
 import type { ChatMessage, ChatOptions, ChatProvider } from '@/lib/providers/types';
 
 const text = 'Hij heeft servetjes uit een auto gegooid.';
@@ -106,12 +107,44 @@ describe('explainClicked', () => {
     expect(result.steps.picked).toBe('');
   });
 
+  it('falls back to the model writing Turkish when the translator fails', async () => {
+    const { provider, calls } = fakeModel();
+    const broken: TranslateText = async () => {
+      throw new Error('languages not downloaded');
+    };
+    const result = await explainClicked(provider, broken, text, focus, 'combined', opts);
+    expect(result.phrase?.meaning).toBe('servetler');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('does not hide a model error behind the fallback', async () => {
+    const failing: ChatProvider = { ...fakeModel().provider, chat: async () => Promise.reject(new Error('model stopped')) };
+    await expect(explainClicked(failing, fakeTranslate().translate, text, focus, 'combined', opts)).rejects.toThrow('model stopped');
+  });
+
   it('needs no translation for English help', async () => {
     const { provider } = fakeModel();
     const { translate, asked } = fakeTranslate();
     const result = await explainClicked(provider, translate, text, focus, 'combined', { ...opts, helpLanguage: 'en' });
     expect(result.phrase?.meaning).toBe('napkins');
     expect(asked).toEqual([]);
+  });
+});
+
+describe('analyzeViaEnglish', () => {
+  it('translates the meanings and explanations of a whole paragraph', async () => {
+    const { provider, calls } = fakeModel();
+    const { translate } = fakeTranslate();
+    const phrases = await analyzeViaEnglish(provider, translate, text, { ...opts, priority: 'background' });
+    expect(phrases[0]).toMatchObject({ lemma: 'servet', meaning: 'peçeteler', explanation: 'Kağıt peçeteler.' });
+    expect(calls[0]?.system).toContain('Their own language is English');
+    expect(calls[0]?.options).toMatchObject({ priority: 'background' });
+  });
+
+  it('leaves out phrases that are already shown', async () => {
+    const { provider } = fakeModel();
+    const already = locatePhrases(text, [{ parts: ['servetjes'], lemma: 'servet', meaning: 'peçete', explanation: '' }]);
+    expect(await analyzeViaEnglish(provider, fakeTranslate().translate, text, opts, already)).toEqual([]);
   });
 });
 

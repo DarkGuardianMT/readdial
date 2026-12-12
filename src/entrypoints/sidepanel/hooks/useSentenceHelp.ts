@@ -1,10 +1,19 @@
 import { useState } from 'react';
 import type { Settings } from '@/lib/settings/schema';
-import { SentenceTranslations, chromeTranslatorApi, type TranslationState } from '@/lib/translate/chrome-translator';
+import {
+  SentenceTranslations,
+  chromeTranslatorApi,
+  type AnyLanguagePair,
+  type TranslationState,
+} from '@/lib/translate/chrome-translator';
 
 export interface SentenceHelp {
   get: (sentence: string) => TranslationState | undefined;
   translate: (sentence: string) => void;
+  /** Any short text between two languages, with the same translators (phrase help). */
+  text: (text: string, from: string, to: string) => Promise<string>;
+  /** Opens the translators for these pairs while the reader's click is recent. */
+  prepare: (pairs: AnyLanguagePair[]) => void;
 }
 
 /**
@@ -25,5 +34,7 @@ export function useSentenceHelp(settings: Settings): SentenceHelp | null {
   return {
     get: (sentence) => translations.get(sentence, pair),
     translate: (sentence) => void translations.translate(sentence, pair),
+    text: (text, from, to) => translations.text(text, { from, to }),
+    prepare: (pairs) => translations.prepare(pairs),
   };
 }
