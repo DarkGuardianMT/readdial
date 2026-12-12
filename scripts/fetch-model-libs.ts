@@ -11,7 +11,7 @@
 // measured. Those go to eval/model-libs/, which a normal build does not copy.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,6 +26,14 @@ const sha256 = (data: Uint8Array) => createHash('sha256').update(data).digest('h
 async function fetchLibs(models: readonly LocalModel[], target: string): Promise<void> {
   mkdirSync(target, { recursive: true });
   for (const { lib } of models) await fetchLib(lib, join(target, lib.file));
+  // A model that is no longer in the list must not ship with the extension.
+  const wanted = new Set(models.map(({ lib }) => lib.file));
+  for (const file of readdirSync(target)) {
+    if (file.endsWith('.wasm') && !wanted.has(file)) {
+      console.log(`Removing ${file}: its model is no longer in this list`);
+      rmSync(join(target, file));
+    }
+  }
 }
 
 async function fetchLib(lib: LocalModel['lib'], path: string): Promise<void> {

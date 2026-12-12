@@ -24,10 +24,11 @@ export interface LocalModel {
 }
 
 /**
- * The first one is the default. Measured on the dev data (2026-12-10): Qwen 4B
- * writes the most natural Dutch, Gemma explains phrases as well as Qwen 4B with
- * a little less memory, and Qwen 2B is far behind both. All of them change the
- * meaning of a paragraph now and then, which cloud models rarely do.
+ * The first one is the default; the second is for weaker computers (see
+ * device.ts and speed.ts). Measured on the dev data (2026-12-10): Qwen 4B
+ * writes the most natural Dutch and Qwen 2B is far behind it, but much faster
+ * and smaller. Both change the meaning of a paragraph now and then, which
+ * cloud models rarely do.
  */
 export const LOCAL_MODELS = [
   {
@@ -43,20 +44,6 @@ export const LOCAL_MODELS = [
       sha256: '678b0de0a58403011036d32eae82c8b81a10a87f6abb9622ee97db45df96464b',
     },
     skipThinking: true,
-  },
-  {
-    id: 'gemma-4-E2B-it-q4f16_1-MLC',
-    label: 'Gemma 4 E2B',
-    hint: 'Needs a little less memory, but writes odd sentences now and then.',
-    downloadBytes: 2_830_000_000,
-    vramMb: 3387,
-    weightsUrl:
-      'https://huggingface.co/mlc-ai/gemma-4-E2B-it-q4f16_1-MLC/resolve/633df598b7a473759367855273c63912c9e2bc9a/',
-    lib: {
-      file: 'gemma-4-E2B-it-q4f16_1_cs512-webgpu.wasm',
-      sha256: '6e9cdce823ca2872184146c9b650f0dcfcd3fb114d79c2e34afa4c20f73ce4d2',
-    },
-    skipThinking: false,
   },
   {
     id: 'Qwen3.5-2B-q4f16_1-MLC',
@@ -78,12 +65,30 @@ export const LOCAL_MODELS = [
  * Models that are only measured, not offered to readers: their libraries are
  * only in the eval build (scripts/build-eval.ts). A good one moves up.
  *
+ * Gemma 4 E2B was offered until 2026-12-12: it explains phrases as well as
+ * Qwen3.5 4B but writes odder Dutch, is slower, downloads more (2.8 GB) and
+ * saves only about 0.5 GB of graphics memory, so it suited no computer better.
+ *
  * Measured on 2026-12-10 and not good enough: Qwen3 4B simplifies little and
  * gets digits wrong ("1979" became "979").
  * Ministral: garbled with WebLLM 0.2.89 (digits go missing). Worth another try
  * with a newer version, since Dutch is one of its official languages.
  */
 export const CANDIDATE_MODELS = [
+  {
+    id: 'gemma-4-E2B-it-q4f16_1-MLC',
+    label: 'Gemma 4 E2B',
+    hint: 'Needs a little less memory, but writes odd sentences now and then.',
+    downloadBytes: 2_830_000_000,
+    vramMb: 3387,
+    weightsUrl:
+      'https://huggingface.co/mlc-ai/gemma-4-E2B-it-q4f16_1-MLC/resolve/633df598b7a473759367855273c63912c9e2bc9a/',
+    lib: {
+      file: 'gemma-4-E2B-it-q4f16_1_cs512-webgpu.wasm',
+      sha256: '6e9cdce823ca2872184146c9b650f0dcfcd3fb114d79c2e34afa4c20f73ce4d2',
+    },
+    skipThinking: false,
+  },
   {
     id: 'Qwen3-4B-q4f16_1-MLC',
     label: 'Qwen3 4B',

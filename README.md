@@ -141,5 +141,5 @@ help, and the Chrome Web Store.
 ## License
 
 The code is [MIT](LICENSE). The evaluation texts keep their own licenses
-([eval/data/SOURCES.md](eval/data/SOURCES.md)). The local models (Qwen3.5,
-Gemma 4) are Apache 2.0.
+([eval/data/SOURCES.md](eval/data/SOURCES.md)). The local models (Qwen3.5)
+are Apache 2.0.
