@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { adviseSetup, describeGpu, gpuKind, readDeviceSignals, type DeviceSignals } from '@/lib/local/device';
+import { adviseSetup, describeGpu, gpuKind, readDeviceSignals, smallerModelAfter, type DeviceSignals } from '@/lib/local/device';
+import { ProviderError } from '@/lib/providers/types';
 import { paragraphSeconds, speedAdvice, SpeedLog, type SpeedSample } from '@/lib/local/speed';
 
 const LARGE = 'Qwen3.5-4B-q4f16_1-MLC' as const;
@@ -110,5 +111,20 @@ describe('speed advice', () => {
     expect(log.getSamples()).toHaveLength(10);
     expect(log.getSamples()[0]?.tokensPerSecond).toBe(3);
     expect(calls).toBe(12);
+  });
+});
+
+describe('smallerModelAfter', () => {
+  it('offers the smaller model when the large one failed on the card', () => {
+    expect(smallerModelAfter(new ProviderError('device', 'Device was lost. This can happen due to insufficient memory.'), LARGE)).toEqual({
+      model: SMALL,
+      memory: true,
+    });
+    expect(smallerModelAfter(new ProviderError('device', 'Shader compilation failed'), LARGE)).toEqual({ model: SMALL, memory: false });
+  });
+
+  it('offers nothing for other failures or when the small model failed', () => {
+    expect(smallerModelAfter(new ProviderError('network', 'The download was interrupted.'), LARGE)).toBeNull();
+    expect(smallerModelAfter(new ProviderError('device', 'out of memory'), SMALL)).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import { saveSettings } from '@/lib/settings/storage';
 import { useLocalSupport, useSetupAdvice } from '../hooks/useLocalModel';
 import { ConnectOpenRouter } from './ConnectOpenRouter';
 import { LocalModelDownload } from './LocalModelDownload';
+import { SmallerModelOffer } from './SmallerModelOffer';
 
 interface SetupChoiceProps {
   settings: Settings;
@@ -43,6 +44,7 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
               Free, no account. The text you read never leaves your computer. It makes more mistakes than a cloud model:
               check the original when it matters.
             </p>
+            <SmallerModelOffer settings={settings} />
             {support && (
               <LocalModelDownload
                 model={settings.localModel}

@@ -14,6 +14,7 @@ import type { ParagraphState } from '@/lib/simplify/queue';
 import { ReadableText } from '../components/ReadableText';
 import { SetupChoice } from '../components/SetupChoice';
 import { SlowNotice } from '../components/SlowNotice';
+import { SmallerModelOffer } from '../components/SmallerModelOffer';
 import { useCloudSites } from '../hooks/useCloudSites';
 import { useEngineStatus } from '../hooks/useLocalModel';
 import { useOriginals, type Originals } from '../hooks/useOriginals';
@@ -144,6 +145,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       )}
 
       {setupComplete && <SlowNotice settings={settings} onOpenSettings={onOpenSettings} />}
+      {setupComplete && <SmallerModelOffer settings={settings} />}
 
       <LevelPicker level={settings.level} onChange={(level) => void saveSettings({ ...settings, level })} />
 

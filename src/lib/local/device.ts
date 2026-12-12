@@ -6,6 +6,7 @@
 // runs (see speed.ts).
 // The pure part (adviseSetup) is unit-tested; readDeviceSignals reads the browser.
 
+import type { ProviderError } from '../providers/types';
 import { getLocalModel, LOCAL_MODELS, type LocalModelId } from './models';
 
 export interface DeviceSignals {
@@ -122,6 +123,18 @@ export function adviseSetup(signals: DeviceSignals): SetupAdvice {
     }
   }
   return { choice: 'local', model, confidence, reasons };
+}
+
+/**
+ * After the model failed on the graphics card: the smaller model to offer, or
+ * null. A card with too little memory is the usual cause (the browser cannot
+ * tell its size beforehand), and the smaller model needs about half as much.
+ */
+export function smallerModelAfter(error: ProviderError, model: LocalModelId): { model: LocalModelId; memory: boolean } | null {
+  if (error.kind !== 'device' || model === SMALL) return null;
+  // Out of memory, or the card was lost while loading: on Windows that is how running out of memory usually looks.
+  const memory = /memory|allocat|device.*lost|lost.*device|removed/i.test(error.message);
+  return { model: SMALL, memory };
 }
 
 function capitalize(text: string): string {
