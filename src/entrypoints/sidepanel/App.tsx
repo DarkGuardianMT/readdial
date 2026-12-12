@@ -3,15 +3,10 @@ import { localEngine } from '@/lib/local/local-engine';
 import { isSetupComplete } from '@/lib/settings/schema';
 import { useEngineStatus } from './hooks/useLocalModel';
 import { useSettings } from './hooks/useSettings';
+import { nextTab, TABS, type Tab } from './tabs';
 import { ReaderView } from './views/ReaderView';
 import { SettingsView } from './views/SettingsView';
 
-type Tab = 'reader' | 'settings';
-
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'reader', label: 'Reader' },
-  { id: 'settings', label: 'Settings' },
-];
 
 export function App() {
   const [tab, setTab] = useState<Tab>('reader');
@@ -29,7 +24,19 @@ export function App() {
     <div className="app">
       <header className="app-header">
         <h1 className="app-title">ReadDial</h1>
-        <nav className="tabs" role="tablist" aria-label="Views">
+        {/* One Tab stop for the tab list; the arrow keys, Home and End move between the tabs. */}
+        <nav
+          className="tabs"
+          role="tablist"
+          aria-label="Views"
+          onKeyDown={(event) => {
+            const next = nextTab(tab, event.key);
+            if (!next) return;
+            event.preventDefault();
+            setTab(next);
+            document.getElementById(`tab-${next}`)?.focus();
+          }}
+        >
           {TABS.map(({ id, label }) => (
             <button
               key={id}
@@ -38,6 +45,7 @@ export function App() {
               id={`tab-${id}`}
               aria-selected={tab === id}
               aria-controls={`panel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
               className="tab"
               onClick={() => setTab(id)}
             >

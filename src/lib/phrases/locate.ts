@@ -173,13 +173,23 @@ export interface Segment {
   phrase?: number;
   /** Inside the highlighted sentence (the one the reader clicked in). */
   inSentence?: boolean;
+  /** The word the keyboard cursor is on. */
+  cursor?: boolean;
 }
 
 /** Splits the text into plain runs and phrase parts, in order; joined they give the text back. */
-export function segmentText(text: string, phrases: { spans: Span[] }[], sentence?: Span | null): Segment[] {
+export function segmentText(
+  text: string,
+  phrases: { spans: Span[] }[],
+  sentence?: Span | null,
+  /** The word the keyboard cursor is on, if any. */
+  cursor?: Span | null,
+): Segment[] {
   const segments = phraseSegments(text, phrases);
-  if (!sentence) return segments;
-  // Plain text is cut where the sentence starts and ends; phrases stay whole.
+  if (!sentence && !cursor) return segments;
+  const inside = (span: Span | null | undefined, start: number, end: number) =>
+    !!span && start >= span.start && end <= span.end;
+  // Plain text is cut where the sentence and the cursor word start and end; phrases stay whole.
   const result: Segment[] = [];
   let at = 0;
   for (const segment of segments) {
@@ -187,18 +197,41 @@ export function segmentText(text: string, phrases: { spans: Span[] }[], sentence
     const end = at + segment.text.length;
     at = end;
     if (segment.phrase !== undefined) {
-      result.push(start >= sentence.start && end <= sentence.end ? { ...segment, inSentence: true } : segment);
+      const marked: Segment = { ...segment };
+      if (inside(sentence, start, end)) marked.inSentence = true;
+      if (cursor && cursor.start < end && cursor.end > start) marked.cursor = true;
+      result.push(marked);
       continue;
     }
-    const cuts = [start, Math.min(Math.max(sentence.start, start), end), Math.min(Math.max(sentence.end, start), end), end];
-    for (let i = 0; i < 3; i++) {
+    const edges = [sentence?.start, sentence?.end, cursor?.start, cursor?.end].filter(
+      (edge): edge is number => edge !== undefined && edge > start && edge < end,
+    );
+    const cuts = [start, ...new Set(edges.sort((x, y) => x - y)), end];
+    for (let i = 0; i < cuts.length - 1; i++) {
       const from = cuts[i] as number;
       const to = cuts[i + 1] as number;
-      if (to <= from) continue;
-      result.push(i === 1 ? { text: text.slice(from, to), inSentence: true } : { text: text.slice(from, to) });
+      const piece: Segment = { text: text.slice(from, to) };
+      if (inside(sentence, from, to)) piece.inSentence = true;
+      if (inside(cursor, from, to)) piece.cursor = true;
+      result.push(piece);
     }
   }
   return result;
+}
+
+/** The start of the word a key moves the cursor to: arrows step a word, Home and End jump. Null for other keys. */
+export function stepWord(text: string, from: number | null, key: string): number | null {
+  const tokens = tokenize(text);
+  if (tokens.length === 0) return null;
+  const at = from === null ? -1 : tokens.findIndex((token) => from >= token.start && from < token.end);
+  const last = tokens.length - 1;
+  const to =
+    key === 'ArrowRight' ? (at < 0 ? 0 : Math.min(at + 1, last))
+    : key === 'ArrowLeft' ? (at < 0 ? 0 : Math.max(at - 1, 0))
+    : key === 'Home' ? 0
+    : key === 'End' ? last
+    : null;
+  return to === null ? null : (tokens[to]?.start ?? null);
 }
 
 function phraseSegments(text: string, phrases: { spans: Span[] }[]): Segment[] {

@@ -115,6 +115,8 @@ export default defineUnlistedScript(() => {
       .text.clickable { cursor: pointer; }
       .phrase { text-decoration: underline dotted; text-underline-offset: 3px; }
       .phrase.active { background: rgba(9, 105, 218, 0.16); border-radius: 2px; }
+      .text:focus-visible { outline: 1px dashed rgba(9, 105, 218, 0.5); outline-offset: 3px; }
+      .cursor { outline: 2px solid #0969da; outline-offset: 1px; border-radius: 2px; }
       .help { margin-top: 8px; padding-top: 8px; border-top: 1px solid #d1d9e0; }
       .help p { margin: 0 0 4px; }
       .words { font-weight: 600; }
@@ -134,6 +136,7 @@ export default defineUnlistedScript(() => {
       .card.dark .sentence { background: rgba(68, 147, 248, 0.14); }
       .card.dark .translation { border-left-color: rgba(68, 147, 248, 0.45); }
       .card.dark .phrase.active { background: rgba(68, 147, 248, 0.25); }
+      .card.dark .cursor { outline-color: #4493f8; }
     </style>
     <div class="card" role="dialog" aria-label="ReadDial">
       <div class="top"><span class="label"></span><button class="close" type="button" aria-label="Close">&times;</button></div>
@@ -145,6 +148,8 @@ export default defineUnlistedScript(() => {
   (shadow.querySelector('.close') as HTMLButtonElement).addEventListener('click', () => closeCard());
 
   let openIndex: number | null = null;
+  /** The word the keyboard cursor is on in the card's text (its start offset). */
+  let cursorStart: number | null = null;
   let openElement: Element | null = null;
 
   function openCard(element: Element, index: number) {
@@ -152,6 +157,7 @@ export default defineUnlistedScript(() => {
     openElement = element;
     openIndex = index;
     element.setAttribute(OPEN, '');
+    cursorStart = null;
     label.textContent = 'ReadDial';
     render({ kind: 'waiting' });
     card.classList.toggle('dark', pageIsDark());
@@ -181,6 +187,8 @@ export default defineUnlistedScript(() => {
   }
 
   function render(content: CardContent) {
+    // New content replaces the text; a reader moving through it by keyboard keeps the focus.
+    const textHadFocus = shadow.activeElement instanceof HTMLElement && shadow.activeElement.classList.contains('text');
     body.replaceChildren();
     const paragraph = (text: string, className: string) => {
       const element = document.createElement('p');
@@ -198,8 +206,10 @@ export default defineUnlistedScript(() => {
           const verb = content.changedNumbers.length === 1 ? 'is' : 'are';
           body.append(paragraph(`Check the numbers: ${list} ${verb} not in the original above.`, 'warning'));
         }
-        body.append(renderText(content.text, content.lang, content.help));
+        const text = renderText(content.text, content.lang, content.help);
+        body.append(text);
         if (content.help) renderHelp(content.help);
+        if (textHadFocus && content.help) text.focus();
         break;
       }
       case 'error': {
@@ -258,10 +268,46 @@ export default defineUnlistedScript(() => {
       last = token.end;
     }
     addText(last, text.length);
+    // Keyboard: Tab to the text, the arrow keys (Home, End) choose a word, Enter or Space explains it.
+    element.tabIndex = 0;
+    element.setAttribute('aria-label', 'Simplified text. Choose a word with the arrow keys and press Enter to explain it.');
+    const words = () => [...element.querySelectorAll<HTMLElement>('[data-start]')];
+    const showCursor = () => {
+      const focused = shadow.activeElement === element;
+      for (const word of words()) word.classList.toggle('cursor', focused && Number(word.dataset.start) === cursorStart);
+    };
+    element.addEventListener('focus', () => {
+      if (cursorStart === null || !words().some((word) => Number(word.dataset.start) === cursorStart)) {
+        cursorStart = Number(words()[0]?.dataset.start ?? 0);
+      }
+      showCursor();
+    });
+    element.addEventListener('blur', showCursor);
+    element.addEventListener('keydown', (event) => {
+      const list = words();
+      const at = list.findIndex((word) => Number(word.dataset.start) === cursorStart);
+      if ((event.key === 'Enter' || event.key === ' ') && at >= 0 && openIndex !== null) {
+        send({ type: 'word', index: openIndex, offset: Number(list[at]?.dataset.start) });
+      } else {
+        const to =
+          event.key === 'ArrowRight' ? Math.min(at + 1, list.length - 1)
+          : event.key === 'ArrowLeft' ? Math.max(at - 1, 0)
+          : event.key === 'Home' ? 0
+          : event.key === 'End' ? list.length - 1
+          : null;
+        if (to === null) return;
+        cursorStart = Number(list[to]?.dataset.start ?? cursorStart);
+        showCursor();
+      }
+      // The page's own keyboard shortcuts must not act on these keys too.
+      event.preventDefault();
+      event.stopPropagation();
+    });
     element.addEventListener('click', (event) => {
       if (String(window.getSelection() ?? '').trim() !== '') return;
       const start = (event.target as Element | null)?.closest?.('[data-start]')?.getAttribute('data-start');
       if (start !== null && start !== undefined && openIndex !== null) {
+        cursorStart = Number(start);
         send({ type: 'word', index: openIndex, offset: Number(start) });
       }
     });

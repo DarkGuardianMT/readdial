@@ -708,3 +708,25 @@ a {
   align-items: center;
   gap: 8px;
 }
+
+/* Keyboard: the word the arrow keys are on */
+
+.word-cursor {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+.clickable-text:focus-visible {
+  outline: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-offset: 3px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -1,7 +1,6 @@
-import { useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { LocatedPhrase } from '@/lib/phrases/analyze';
-import { phraseLabel, segmentText, sentenceAt,
-  sentenceSpanAt, wordAt } from '@/lib/phrases/locate';
+import { phraseLabel, segmentText, sentenceAt, sentenceSpanAt, stepWord, wordAt } from '@/lib/phrases/locate';
 import type { HelpLanguage } from '@/lib/settings/schema';
 import type { TranslationState } from '@/lib/translate/chrome-translator';
 import type { PhraseHelp } from '../hooks/usePhraseHelp';
@@ -27,8 +26,9 @@ interface PendingClick {
 /**
  * A paragraph with phrase help. Clicking a word looks up the phrases of the
  * whole paragraph (one request); the phrases are then underlined and open at
- * once. Keyboard users start the lookup with "Explain phrases" and move
- * through the underlined phrases with Tab.
+ * once. Keyboard users can do the same: Tab to the paragraph, choose a word
+ * with the arrow keys, Enter to explain it; the underlined phrases are also
+ * Tab stops.
  *
  * Next to a local model the card also translates the sentence. That is there
  * at once, while the model takes several seconds to find the phrases.
@@ -43,6 +43,10 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
   /** Where the reader clicked last, for the sentence translation. */
   const [clicked, setClicked] = useState<number | null>(null);
   const cardId = useId();
+  const keysId = useId();
+  /** The word the keyboard cursor is on (its start), and whether the paragraph has the focus. */
+  const [cursor, setCursor] = useState<number | null>(null);
+  const [focused, setFocused] = useState(false);
 
   // A new text (another level, another page) starts closed.
   const [shownText, setShownText] = useState(text);
@@ -53,6 +57,7 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
     setPending(null);
     setNotFound(null);
     setClicked(null);
+    setCursor(null);
   }
 
   // Once a lookup finishes, open the phrase the reader clicked. If the answer
@@ -86,7 +91,30 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
     // A click on the right half of a word's last letter lands just after it.
     const word = wordAt(text, point) ?? wordAt(text, point - 1);
     if (!word) return;
-    const offset = word.start;
+    setCursor(word.start);
+    pickWord(word.start, word.word);
+  }
+
+  /** Arrow keys, Home and End move between words; Enter or Space explains the word. */
+  function handleKeyDown(event: KeyboardEvent<HTMLParagraphElement>) {
+    // Keys on an underlined phrase (a button inside) are the button's.
+    if (!phraseHelp.available || event.target !== event.currentTarget) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      const word = cursor === null ? undefined : wordAt(text, cursor);
+      if (!word) return;
+      event.preventDefault();
+      pickWord(word.start, word.word);
+      return;
+    }
+    const next = stepWord(text, cursor, event.key);
+    if (next === null) return;
+    event.preventDefault();
+    setCursor(next);
+  }
+
+  /** Opens the phrase with this word, looking it up first when needed. */
+  function pickWord(offset: number, wordText: string) {
+    const word = { start: offset, word: wordText };
     setNotFound(null);
     setClicked(offset);
     const index = phraseIndexAt(phrases, offset);
@@ -140,11 +168,25 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
         className={`article-paragraph${phraseHelp.available ? ' clickable-text' : ''}${className ? ` ${className}` : ''}`}
         lang={lang}
         onClick={handleClick}
+        onKeyDown={handleKeyDown}
+        tabIndex={phraseHelp.available ? 0 : undefined}
+        aria-describedby={phraseHelp.available ? keysId : undefined}
+        onFocus={(event) => {
+          if (event.target !== event.currentTarget) return;
+          setFocused(true);
+          setCursor((current) => current ?? clicked ?? stepWord(text, null, 'Home'));
+        }}
+        onBlur={(event) => {
+          if (event.target === event.currentTarget) setFocused(false);
+        }}
       >
-        {segmentText(text, phrases, sentenceSpan).map((segment, i) =>
+        {segmentText(text, phrases, sentenceSpan, focused && cursor !== null ? wordAt(text, cursor) : null).map((segment, i) =>
           segment.phrase === undefined ? (
-            segment.inSentence ? (
-              <span key={i} className="active-sentence">
+            segment.inSentence || segment.cursor ? (
+              <span
+                key={i}
+                className={[segment.inSentence && 'active-sentence', segment.cursor && 'word-cursor'].filter(Boolean).join(' ')}
+              >
                 {segment.text}
               </span>
             ) : (
@@ -154,7 +196,7 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
             <button
               key={i}
               type="button"
-              className={`phrase-part${hovered === segment.phrase || active === segment.phrase ? ' highlight' : ''}${segment.inSentence ? ' active-sentence' : ''}`}
+              className={`phrase-part${hovered === segment.phrase || active === segment.phrase ? ' highlight' : ''}${segment.inSentence ? ' active-sentence' : ''}${segment.cursor ? ' word-cursor' : ''}`}
               aria-expanded={active === segment.phrase}
               onClick={(event) => {
                 event.stopPropagation();
@@ -171,6 +213,12 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
           ),
         )}
       </p>
+
+      {phraseHelp.available && (
+        <span id={keysId} className="visually-hidden">
+          Choose a word with the arrow keys and press Enter to explain it.
+        </span>
+      )}
 
       {(actions || showExplain) && (
         <div className="paragraph-actions">
