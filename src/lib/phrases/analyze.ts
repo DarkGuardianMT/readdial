@@ -4,11 +4,14 @@
 
 import { ProviderError, type ChatMessage, type ChatPriority, type ChatProvider, type Usage } from '../providers/types';
 import type { HelpLanguage, Level, TargetLanguage } from '../settings/schema';
-import { locatePhrases, sentenceAt, wordAt, type Located } from './locate';
+import { locatePhrases, sentenceAt, tokenize, wordAt, type Located } from './locate';
+import { completePhrase, findSplitParticle, splitVerbParticle, withTokens } from './split-verbs';
 import {
   CLICKED_PHRASE_PROMPT_V1,
   CLICKED_WORD_MARKER,
   SENTENCE_TRANSLATION_MARKER,
+  SPLIT_PARTICLE_MARKER,
+  SPLIT_VERB_CHECK_PROMPT_V1,
   LATEST_PHRASE_PROMPT_VERSION,
   PHRASE_PROMPTS,
   type PhrasePromptVersion,
@@ -55,12 +58,20 @@ export interface PhraseResult {
   model: string;
   promptVersion: PhrasePromptVersion;
   usage?: Usage;
+  /** Model requests: 2 when a separable verb was checked. */
+  requests: number;
+  /**
+   * The model left out a particle it was told about, and a second request
+   * checked it: "joined" (it is the verb's part), "apart" or "unusable".
+   */
+  splitVerb?: 'joined' | 'apart' | 'unusable';
 }
 
 // A list of 12 phrases is about 1 000 tokens; models that think first need more.
 const MAX_OUTPUT_TOKENS = 4096;
 // One phrase is under 100 tokens.
 const MAX_CLICKED_OUTPUT_TOKENS = 512;
+const MAX_SPLIT_CHECK_TOKENS = 192;
 const TEMPERATURE = 0.2;
 
 const PHRASE_SCHEMA = {
@@ -97,8 +108,10 @@ export function buildPhraseMessages(
   }
   const withTranslation = clicked && word !== undefined && Boolean(options.sentenceTranslation);
   if (withTranslation) user += `\n${SENTENCE_TRANSLATION_MARKER} "${options.sentenceTranslation}"`;
+  const particle = clicked && word !== undefined && options.focus !== undefined ? splitVerbParticle(text, options.focus) : null;
+  if (particle) user += `\n${SPLIT_PARTICLE_MARKER} "${particle}"`;
   return [
-    { role: 'system', content: prompt({ ...options, withTranslation }) },
+    { role: 'system', content: prompt({ ...options, withTranslation, withParticle: particle !== null }) },
     { role: 'user', content: user },
   ];
 }
@@ -162,13 +175,116 @@ export async function analyzePhrases(
   }
   const parsed = parsePhraseAnswer(result.text);
   const phrases = clicked ? parsed.slice(0, 1) : parsed;
-  const located = locatePhrases(text, phrases, already, options.focus);
-  return {
+  // Words the dictionary form shows the model forgot to mark (a split verb's particle) are added.
+  const placed = locatePhrases(text, phrases, already, options.focus);
+  const located: LocatedPhrase[] = [];
+  placed.forEach((phrase, index) => {
+    const others = [...already, ...located, ...placed.slice(index + 1)];
+    located.push(completePhrase(text, phrase, new Set(others.flatMap((other) => other.tokens))));
+  });
+  const answer: PhraseResult = {
     phrases: located,
     dropped: phrases.length - located.length,
     model: result.model,
     promptVersion,
     usage: result.usage,
+    requests: 1,
+  };
+  return clicked ? checkSplitVerb(provider, text, options, answer, already) : answer;
+}
+
+/**
+ * The model was told about a particle later in the clause ("loopt ... voor")
+ * but its phrase leaves it out. Small models often do, and then give the
+ * meaning of the bare verb ("runs"). One short question decides it.
+ */
+async function checkSplitVerb(
+  provider: ChatProvider,
+  text: string,
+  options: PhraseOptions,
+  answer: PhraseResult,
+  already: LocatedPhrase[],
+): Promise<PhraseResult> {
+  const phrase = answer.phrases[0];
+  if (!phrase || options.focus === undefined) return answer;
+  const particle = findSplitParticle(text, options.focus);
+  const focus = options.focus;
+  const clicked = tokenize(text).findIndex((token) => focus >= token.start && focus < token.end);
+  if (!particle || !phrase.tokens.includes(clicked) || phrase.tokens.includes(particle.index)) return answer;
+  if (already.some((other) => other.tokens.includes(particle.index))) return answer;
+
+  const verb = wordAt(text, focus)?.word ?? '';
+  const lines = [`Sentence: "${sentenceAt(text, focus)}"`, `Verb: "${verb}"`, `Later word: "${particle.word}"`];
+  // The whole verb, from the model's own dictionary form ("lopen" → "voorlopen"): a small
+  // model knows the word "voorlopen" better than it sees it in "loopt … voor".
+  const whole = wholeVerb(particle.word, phrase.lemma);
+  if (whole) lines.push(`Whole verb: "${whole}"`);
+  const user = lines.join('\n');
+  const result = await provider.chat(
+    [
+      { role: 'system', content: SPLIT_VERB_CHECK_PROMPT_V1(options) },
+      { role: 'user', content: user },
+    ],
+    {
+      maxTokens: MAX_SPLIT_CHECK_TOKENS,
+      temperature: TEMPERATURE,
+      responseFormat: 'json',
+      signal: options.signal,
+      priority: options.priority,
+    },
+  );
+  const usage = addUsage(answer.usage, result.usage);
+  const checked = { ...answer, usage, requests: 2 };
+  const verdict = parseSplitVerbAnswer(result.text);
+  if (verdict === null) return { ...checked, splitVerb: 'unusable' };
+  if (!verdict.separable) return { ...checked, splitVerb: 'apart' };
+  const joined: LocatedPhrase = {
+    ...withTokens(text, phrase, [...phrase.tokens, particle.index]),
+    parts: [...phrase.parts, particle.word],
+    lemma: verdict.lemma || `${particle.word}${phrase.lemma}`,
+    meaning: verdict.meaning,
+    explanation: verdict.explanation,
+  };
+  return { ...checked, phrases: [joined, ...answer.phrases.slice(1)], splitVerb: 'joined' };
+}
+
+/** The particle written before a one-word dictionary form, unless it is already there. */
+export function wholeVerb(particle: string, lemma: string): string | null {
+  const words = lemma.trim().toLocaleLowerCase('nl').split(/\s+/);
+  const verb = words[0];
+  const lower = particle.toLocaleLowerCase('nl');
+  if (words.length !== 1 || !verb || !/^\p{L}+$/u.test(verb) || verb.startsWith(lower)) return null;
+  return lower + verb;
+}
+
+/** {"separable":false}, or true with a meaning; null when the answer cannot be used. */
+export function parseSplitVerbAnswer(
+  raw: string,
+): { separable: false } | { separable: true; lemma: string; meaning: string; explanation: string } | null {
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  let json: unknown;
+  try {
+    json = JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+  if (!isRecord(json) || typeof json.separable !== 'boolean') return null;
+  if (!json.separable) return { separable: false };
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+  const meaning = text(json.meaning);
+  if (meaning === '') return null;
+  return { separable: true, lemma: text(json.lemma), meaning, explanation: text(json.explanation) };
+}
+
+function addUsage(a: Usage | undefined, b: Usage | undefined): Usage | undefined {
+  if (!a || !b) return a ?? b;
+  const cost = a.costUsd !== undefined || b.costUsd !== undefined ? (a.costUsd ?? 0) + (b.costUsd ?? 0) : undefined;
+  return {
+    inputTokens: a.inputTokens + b.inputTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    ...(cost !== undefined ? { costUsd: cost } : {}),
   };
 }
 

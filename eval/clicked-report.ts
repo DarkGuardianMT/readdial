@@ -27,7 +27,7 @@ function marked(item: PhraseItem, answer: ClickedAnswer): boolean {
 }
 
 function summary(run: ClickedModelRun, items: PhraseItem[]): string[] {
-  const lines = ['| Way | Phrase marked | Errors | Time per click (median) | Two model requests |', '| --- | --- | --- | --- | --- |'];
+  const lines = ['| Way | Phrase marked | Errors | Time per click (median) | More than one model request |', '| --- | --- | --- | --- | --- |'];
   for (const way of CLICKED_WAYS) {
     const answers = run.answers.filter((answer) => answer.way === way);
     const markedCount = answers.filter((answer) => {
@@ -35,7 +35,7 @@ function summary(run: ClickedModelRun, items: PhraseItem[]): string[] {
       return item ? marked(item, answer) : false;
     }).length;
     const errors = answers.filter((answer) => answer.error).length;
-    const twice = answers.filter((answer) => answer.result?.requests === 2).length;
+    const twice = answers.filter((answer) => (answer.result?.requests ?? 0) >= 2).length;
     lines.push(
       `| ${WAY_LABELS[way]} | ${markedCount}/${answers.length} | ${errors} | ${seconds(median(answers.map((answer) => answer.ms)))} | ${way === 'combined' ? `${twice}/${answers.length}` : '–'} |`,
     );
@@ -69,6 +69,7 @@ export function renderClickedReport(file: ClickedRunFile, items: PhraseItem[]): 
         steps.candidate !== undefined && `candidate: ${steps.candidate}`,
         steps.agreed !== undefined && (steps.agreed ? 'agreed' : 'disagreed'),
         steps.picked !== undefined && `picked: ${steps.picked || '(unusable)'}`,
+        steps.splitVerb !== undefined && `split verb: ${steps.splitVerb}`,
       ].filter(Boolean);
       lines.push(
         [

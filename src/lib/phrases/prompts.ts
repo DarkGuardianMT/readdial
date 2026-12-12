@@ -11,7 +11,12 @@ export interface PhrasePromptInput {
   helpLanguage: HelpLanguage;
   /** The message also has a machine translation of the clicked sentence (clicked-word prompt only). */
   withTranslation?: boolean;
+  /** The message also names a possible separable particle later in the clause (clicked-word prompt only). */
+  withParticle?: boolean;
 }
+
+/** Marks the line with a particle that may belong to the clicked verb. */
+export const SPLIT_PARTICLE_MARKER = 'Possible separable part:';
 
 /** Marks the line with a machine translation of the clicked sentence. */
 export const SENTENCE_TRANSLATION_MARKER = 'Translation of that sentence:';
@@ -47,7 +52,7 @@ export function PHRASE_PROMPT_V1({ level, language, helpLanguage }: PhrasePrompt
  * within seconds. The rest of the paragraph is looked up afterwards with
  * PHRASE_PROMPT_V1. Not measured on the eval set yet.
  */
-export function CLICKED_PHRASE_PROMPT_V1({ level, language, helpLanguage, withTranslation }: PhrasePromptInput): string {
+export function CLICKED_PHRASE_PROMPT_V1({ level, language, helpLanguage, withTranslation, withParticle }: PhrasePromptInput): string {
   const target = TARGET_LANGUAGES.find((lang) => lang.code === language)?.label ?? language;
   const help = HELP_LANGUAGES.find((lang) => lang.code === helpLanguage)?.label ?? helpLanguage;
   return [
@@ -68,6 +73,11 @@ export function CLICKED_PHRASE_PROMPT_V1({ level, language, helpLanguage, withTr
           `8. The line starting with "${SENTENCE_TRANSLATION_MARKER}" is a machine translation of that sentence into ${help}. Use it to find the ${help} words for the phrase, but check them against the text: the translation can be wrong.`,
         ]
       : []),
+    ...(withParticle
+      ? [
+          `9. The line starting with "${SPLIT_PARTICLE_MARKER}" names a word later in the same clause that may be the separable part of the clicked verb ("neemt ... af" is "afnemen", to decrease, not "nemen"). If it belongs to the clicked verb, the phrase is the whole verb with both parts, its "lemma" is the whole verb, and the meaning is that of the whole verb. If the clicked word is not a verb, or the word does not belong to it, ignore this line.`,
+        ]
+      : []),
     '',
     'Answer with JSON only, nothing else:',
     '{"phrases":[{"parts":["..."],"lemma":"...","meaning":"...","explanation":"..."}]}',
@@ -85,6 +95,25 @@ export function PICK_MEANING_PROMPT_V1({ helpLanguage }: Pick<PhrasePromptInput,
     `Give the ${help} words that mean the phrase in this sentence. Prefer words from the machine translation when they fit; otherwise the candidate when it fits; otherwise write a short ${help} meaning yourself.`,
     'Answer with JSON only, nothing else:',
     '{"meaning":"..."}',
+  ].join('\n');
+}
+
+/**
+ * A second, short request when the model was told about a particle later in
+ * the clause but left it out: is it the verb's separable part after all?
+ * Small models answer a narrow yes/no question better than they notice the
+ * particle while doing everything else.
+ */
+export function SPLIT_VERB_CHECK_PROMPT_V1({ language, helpLanguage }: Pick<PhrasePromptInput, 'language' | 'helpLanguage'>): string {
+  const lang = TARGET_LANGUAGES.find((entry) => entry.code === language)?.label ?? language;
+  const help = HELP_LANGUAGES.find((entry) => entry.code === helpLanguage)?.label ?? helpLanguage;
+  return [
+    `You check one ${lang} sentence for a separable verb. You get the sentence, a verb form in it, a word later in the same clause, and the whole verb they would make together.`,
+    'Decide whether that word is the separable part of the verb in this sentence. Examples: in "De vraag neemt langzaam af" it is ("afnemen", to decrease); in "Hij denkt er niet aan" it is not ("aan" belongs to "er": "denken aan", to think of).',
+    'A separable part is often followed by a preposition of its own ("hangt af van", "kijkt uit naar"); that does not make it a preposition.',
+    `If it is, answer {"separable":true,"lemma":"<the whole verb, written as one word>","meaning":"<a short ${help} meaning of the whole verb in this sentence>","explanation":"<one short ${help} sentence about what it means here>"}.`,
+    'If it is not, answer {"separable":false}.',
+    'Answer with JSON only, nothing else.',
   ].join('\n');
 }
 

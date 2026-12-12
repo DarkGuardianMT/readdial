@@ -49,10 +49,16 @@ export interface ClickedResult {
     agreed?: boolean;
     /** "combined": the model's choice when they did not agree. */
     picked?: string;
+    /** A left-out separable particle was checked in an extra request (see PhraseResult). */
+    splitVerb?: 'joined' | 'apart' | 'unusable';
   };
   /** Model requests, for the time a click takes. */
   requests: number;
   usage?: Usage;
+}
+
+function split(result: { splitVerb?: 'joined' | 'apart' | 'unusable' }): Pick<ClickedResult['steps'], 'splitVerb'> {
+  return result.splitVerb ? { splitVerb: result.splitVerb } : {};
 }
 
 /** The translator failed (not available, languages not downloaded): not the model's fault. */
@@ -101,37 +107,42 @@ async function explainWith(
   // English help needs no translation at all.
   if (way === 'model' || helpLanguage === 'en') {
     const result = await analyzePhrases(provider, text, base);
-    return { phrase: result.phrases[0] ?? null, steps: {}, requests: 1, usage: result.usage };
+    return { phrase: result.phrases[0] ?? null, steps: split(result), requests: result.requests, usage: result.usage };
   }
 
   if (way === 'hint') {
     const sentenceTranslation = await translate(sentence, language, helpLanguage);
     const result = await analyzePhrases(provider, text, { ...base, sentenceTranslation });
-    return { phrase: result.phrases[0] ?? null, steps: { sentenceTranslation }, requests: 1, usage: result.usage };
+    return {
+      phrase: result.phrases[0] ?? null,
+      steps: { sentenceTranslation, ...split(result) },
+      requests: result.requests,
+      usage: result.usage,
+    };
   }
 
   const english = await analyzePhrases(provider, text, { ...base, helpLanguage: 'en' });
   const found = english.phrases[0];
-  if (!found) return { phrase: null, steps: {}, requests: 1, usage: english.usage };
+  if (!found) return { phrase: null, steps: split(english), requests: english.requests, usage: english.usage };
   const model = { meaning: found.meaning, explanation: found.explanation };
   const [meaning, explanation] = await Promise.all([
     translate(found.meaning, 'en', helpLanguage),
     found.explanation ? translate(found.explanation, 'en', helpLanguage) : Promise.resolve(''),
   ]);
   if (way === 'english') {
-    return { phrase: { ...found, meaning, explanation }, steps: { model }, requests: 1, usage: english.usage };
+    return { phrase: { ...found, meaning, explanation }, steps: { model, ...split(english) }, requests: english.requests, usage: english.usage };
   }
 
   const sentenceTranslation = await translate(sentence, language, helpLanguage);
   const agreed = sharesWord(meaning, sentenceTranslation);
-  const steps: ClickedResult['steps'] = { model, sentenceTranslation, candidate: meaning, agreed };
-  if (agreed) return { phrase: { ...found, meaning, explanation }, steps, requests: 1, usage: english.usage };
+  const steps: ClickedResult['steps'] = { model, sentenceTranslation, candidate: meaning, agreed, ...split(english) };
+  if (agreed) return { phrase: { ...found, meaning, explanation }, steps, requests: english.requests, usage: english.usage };
 
   const picked = await pickMeaning(provider, { sentence, sentenceTranslation, phrase: found, candidate: meaning }, options);
   return {
     phrase: { ...found, meaning: picked || meaning, explanation },
     steps: { ...steps, picked },
-    requests: 2,
+    requests: english.requests + 1,
     usage: english.usage,
   };
 }
