@@ -148,3 +148,20 @@ describe('moveToFront', () => {
     expect(calls).toEqual(['a', 'e']);
   });
 });
+
+describe('textElements', () => {
+  it('finds paragraphs written as divs but not the divs around them', async () => {
+    const { parseHTML } = await import('linkedom');
+    const { textElements } = await import('@/lib/page-cards/elements');
+    const { document } = parseHTML(`<html><body>
+      <div class="article">
+        <div class="text">Utrecht - Het duurt nog een maand <a href="#">extra</a>.</div>
+        <div class="text"><strong>Ook</strong> de knip blijft.</div>
+        <p>Een gewone alinea.</p>
+        <ul><li>Een punt</li></ul>
+        <div class="empty"> </div>
+      </div></body></html>`);
+    const texts = textElements(document.body as unknown as Element).map((element) => element.textContent?.trim());
+    expect(texts).toEqual(['Utrecht - Het duurt nog een maand extra.', 'Ook de knip blijft.', 'Een gewone alinea.', 'Een punt']);
+  });
+});

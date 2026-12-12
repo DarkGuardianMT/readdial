@@ -8,12 +8,11 @@
 
 import { browser, type Browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
+import { textElements } from '@/lib/page-cards/elements';
 import { matchBlocks } from '@/lib/page-cards/match';
 import { PAGE_CARDS_PORT, isPanelToPage, type CardContent, type CardHelp, type PageToPanel } from '@/lib/page-cards/protocol';
 import { tokenize } from '@/lib/phrases/locate';
 
-// The same elements the panel reads (src/lib/extract/read-page.ts).
-const BLOCK_SELECTOR = 'h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, dd';
 const MARK = 'data-readdial-block';
 const OPEN = 'data-readdial-open';
 /** Clicks on these are the page's own: links and form controls keep working. */
@@ -63,9 +62,7 @@ export default defineUnlistedScript(() => {
 
   function mark(blocks: { index: number; text: string }[]): number {
     unmark();
-    const elements = Array.from(document.body.querySelectorAll(BLOCK_SELECTOR)).filter(
-      (element) => element.querySelector(BLOCK_SELECTOR) === null,
-    );
+    const elements = textElements(document.body);
     const matches = matchBlocks(
       blocks,
       elements.map((element) => element.textContent ?? ''),

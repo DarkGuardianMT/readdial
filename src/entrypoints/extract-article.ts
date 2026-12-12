@@ -4,7 +4,7 @@
 
 import { Readability } from '@mozilla/readability';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
-import { removeCommentSections } from '@/lib/extract/comments';
+import { removeCommentSections, removeNotForReading } from '@/lib/extract/comments';
 import type { PageExtractResult } from '@/lib/extract/types';
 
 export default defineUnlistedScript((): PageExtractResult => {
@@ -12,10 +12,13 @@ export default defineUnlistedScript((): PageExtractResult => {
     // Reader comments can outweigh the article; take them out of the copy first.
     // If that leaves nothing, try once more with the untouched page.
     const cleaned = document.cloneNode(true) as Document;
+    removeNotForReading(cleaned);
     const removed = removeCommentSections(cleaned);
     let article = new Readability(cleaned).parse();
     if (!article?.content && removed > 0) {
-      article = new Readability(document.cloneNode(true) as Document).parse();
+      const untouched = document.cloneNode(true) as Document;
+      removeNotForReading(untouched);
+      article = new Readability(untouched).parse();
     }
     if (!article?.content) return { ok: false, reason: 'no-article' };
 

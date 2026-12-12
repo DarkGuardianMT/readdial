@@ -1,6 +1,8 @@
 // Turning raw text into a clean list of blocks (headings and paragraphs).
 // Pure module: used by the side panel for both extracted pages and pasted text.
 
+import { isBoilerplate, isListLine, startsSiteList } from './boilerplate';
+
 export type BlockKind = 'heading' | 'paragraph';
 
 export interface Block {
@@ -23,17 +25,30 @@ export function countWords(text: string): number {
 
 /**
  * Clean blocks: normalize whitespace, drop empty and very short paragraphs,
- * drop exact repeats (sites often repeat a lead paragraph), and drop a
- * heading that has no paragraph after it.
+ * drop exact repeats (sites often repeat a lead paragraph), drop the site's
+ * own lines (dates, calls to action, lists of other articles; see
+ * boilerplate.ts), and drop a heading that has no paragraph after it.
+ * For pages only: pasted text keeps everything the reader chose.
  */
 export function cleanBlocks(blocks: Block[]): Block[] {
   const seen = new Set<string>();
   const cleaned: Block[] = [];
+  // Inside a list like "Kijk ook": its titles are skipped until a real paragraph comes.
+  let inSiteList = false;
 
   for (const block of blocks) {
     const text = normalizeWhitespace(block.text);
     if (text === '') continue;
-    if (block.kind === 'paragraph' && countWords(text) < MIN_PARAGRAPH_WORDS) continue;
+    if (startsSiteList(text)) {
+      inSiteList = true;
+      continue;
+    }
+    if (inSiteList) {
+      // A heading ends the list: the article may go on after a "Lees ook" box.
+      if (block.kind === 'paragraph' && isListLine(text)) continue;
+      inSiteList = false;
+    }
+    if (block.kind === 'paragraph' && (countWords(text) < MIN_PARAGRAPH_WORDS || isBoilerplate(text))) continue;
 
     const key = `${block.kind}:${text}`;
     if (seen.has(key)) continue;

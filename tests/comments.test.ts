@@ -1,7 +1,7 @@
 import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
 import { describe, expect, it } from 'vitest';
-import { isCommentSection, removeCommentSections } from '@/lib/extract/comments';
+import { isCommentSection, removeCommentSections, removeNotForReading } from '@/lib/extract/comments';
 
 function documentFrom(body: string): Document {
   return parseHTML(`<!DOCTYPE html><html><head><title>Test</title></head><body>${body}</body></html>`).document as unknown as Document;
@@ -59,5 +59,74 @@ describe('isCommentSection', () => {
   it('does not confuse "redactie" (editors) with "reactie"', () => {
     const doc = documentFrom(`<div class="redactie"><p>Door de redactie</p></div>`);
     expect(isCommentSection(doc.querySelector('.redactie') as Element)).toBe(false);
+  });
+});
+
+describe('removeNotForReading', () => {
+  const WIKI = `
+    <div id="mw-content-text"><div class="mw-parser-output">
+      <p>De Elfstedentocht is een schaatstocht langs de elf Friese steden, die alleen bij strenge vorst wordt verreden over natuurijs.</p>
+      ${['Geschiedenis', 'Route', 'Winnaars'].map((title) => `
+        <div class="mw-heading mw-heading2"><h2 id="${title}">${title}</h2><span class="mw-editsection"><span>[</span><a href="#">bewerken</a> | <a href="#">brontekst bewerken</a><span>]</span></span></div>
+        <p>Over de ${title.toLowerCase()} van de tocht is veel geschreven, en de verhalen worden in Friesland nog altijd met trots verteld aan iedereen die het horen wil.</p>
+        <p>Ook buiten Friesland volgen miljoenen mensen de tocht op televisie, en in de dorpen langs de route staan duizenden toeschouwers langs het ijs.</p>`).join('')}
+      <div class="mw-references-wrap"><ol class="references">
+        ${Array.from({ length: 8 }, (_, i) => `<li id="cite_note-${i}"><span class="mw-cite-backlink"><a href="#">↑</a></span> <span class="reference-text">Bron ${i}, Leeuwarder Courant, geraadpleegd op 3 januari 2020.</span></li>`).join('')}
+      </ol></div>
+    </div></div>`;
+
+  it('removes edit links and references so Readability keeps the headings', () => {
+    const doc = documentFrom(WIKI);
+    // Three edit links and the reference list (its <ol> goes with it).
+    expect(removeNotForReading(doc)).toBe(4);
+    const article = new Readability(doc).parse();
+    expect(article?.content).toContain('<h2');
+    expect(article?.textContent).not.toContain('bewerken');
+    expect(article?.textContent).not.toContain('Leeuwarder Courant');
+  });
+});
+
+describe('removeNotForReading on news sites', () => {
+  const PARAGRAPHS = Array.from(
+    { length: 6 },
+    (_, i) => `<p>Alinea ${i}: de gemeente sluit de weg voor doorgaand verkeer vanaf maandag, zodat er meer ruimte komt voor fietsers en voetgangers.</p>`,
+  ).join('');
+
+  it('removes consent placeholders, dialogs and newsletter sign-ups (RTV Utrecht)', () => {
+    const doc = documentFrom(`
+      <div class="article-wrapper"><div class="text">${PARAGRAPHS}</div>
+        <div class="consent-required"><p>Deze informatie ontbreekt vanwege je cookievoorkeuren</p></div>
+        <div class="dialog-newsletter-subscriptions"><div class="modern-dialog"><p>Meld je aan voor onze nieuwsbrieven!</p></div></div>
+      </div>`);
+    expect(removeNotForReading(doc)).toBe(2);
+    expect(doc.body.textContent).not.toContain('cookievoorkeuren');
+    expect(doc.body.textContent).not.toContain('nieuwsbrieven');
+    expect(doc.body.textContent).toContain('Alinea 5');
+  });
+
+  it('keeps a box named like a dialog when it holds most of the article (nu.nl)', () => {
+    const doc = documentFrom(`<div class="modal-layer"><div class="modal-layer__page-behind"><article>${PARAGRAPHS}</article></div></div>
+      <div class="modal-layer__panel"><p>Log in om verder te lezen.</p></div>`);
+    removeNotForReading(doc);
+    expect(doc.body.textContent).toContain('Alinea 0');
+    expect(doc.body.textContent).not.toContain('Log in om verder te lezen');
+  });
+
+  it('removes the sections DPG marks as not article text and keeps paragraphs', () => {
+    const section = (type: string, text: string) => `<div data-content-type="${type}"><p>${text}</p></div>`;
+    const doc = documentFrom(`<article id="article-content">
+      ${section('INTRO', 'Het kabinet doet te weinig, schrijft de oud-topman.')}
+      ${section('AUTHOR', 'Parlementair verslaggever en columnist')}
+      ${section('TIMESTAMP', '11 december 2026, 15:30 Laatste update: 16:52')}
+      ${section('PARAGRAPH', 'Wennink schreef een jaar geleden een rapport.')}
+      ${section('PODCAST_EPISODE', 'Waarom rechtse partijen onrustig worden')}
+      ${section('VIDEO', 'Haags Minuutje | VVD wil dat het kabinet op de schop gaat')}
+      ${section('MARKETING', 'Abonneer en krijg toegang tot al onze artikelen')}
+      ${section('SUBHEADER', 'Niet genoeg')}
+    </article>`);
+    expect(removeNotForReading(doc)).toBe(5);
+    const text = doc.body.textContent ?? '';
+    for (const kept of ['Het kabinet', 'Wennink schreef', 'Niet genoeg']) expect(text).toContain(kept);
+    for (const gone of ['verslaggever', 'Laatste update', 'rechtse partijen', 'Haags Minuutje', 'Abonneer']) expect(text).not.toContain(gone);
   });
 });

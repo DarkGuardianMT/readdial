@@ -44,3 +44,75 @@ export function removeCommentSections(root: ParentNode): number {
   }
   return removed;
 }
+
+/**
+ * Sections that DPG Media sites (AD, Volkskrant, Trouw, Parool, HLN, nu.nl)
+ * mark as not being article text. They sit inside the article, so Readability
+ * keeps them: lists of videos and podcasts, the author box, the date line, the
+ * subscription form on paid articles, polls. Text sections (PARAGRAPH, INTRO,
+ * SUBHEADER, QUOTE and any type not listed) stay.
+ */
+const DPG_NOT_ARTICLE = [
+  'AUTHOR', 'TIMESTAMP', 'LABEL', 'PREMIUM_INDICATOR', 'COMMENT_COUNT', 'COMMENTS', 'SHARE',
+  'ADVERTISEMENT', 'MARKETING', 'GROUP', 'CROSS_PROMOTION', 'X_PACK', 'POLL', 'FREE_HTML',
+  'VIDEO', 'VIDEO_NEWS', 'PODCAST_EPISODE', 'PODCAST_PLAYLIST',
+].map((type) => `[data-content-type="${type}"]`);
+
+/**
+ * Parts of a page that are never text to read but that change what Readability
+ * keeps: Wikipedia's "bewerken" links next to every heading (with them,
+ * Readability drops all section headings), lists of references and footnotes,
+ * audio and video players (their playlists read as paragraphs), the DPG
+ * sections above, and boxes that sites add with scripts: "this content needs
+ * cookies" placeholders, dialogs and newsletter sign-ups (RTV Utrecht) and
+ * subscription offers (Piano, used by AD). Removed from the copy of the page only.
+ */
+const NOT_FOR_READING = [
+  '.mw-editsection',
+  'ol.references',
+  '.reflist',
+  '.mw-references-wrap',
+  '[role="doc-endnotes"]',
+  '.footnotes',
+  '[aria-label*="speler" i]',
+  '[aria-label*="player" i]',
+  '[class*="consent" i]',
+  'dialog',
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[class*="dialog" i]',
+  '[class*="modal" i]',
+  '[class*="newsletter" i]',
+  '[class*="nieuwsbrief" i]',
+  '.piano-element',
+  '[data-piano-template-root]',
+  '[data-user-access-category="paywall"]',
+  ...DPG_NOT_ARTICLE,
+].join(', ');
+
+/** Characters of paragraph text inside `root`: scripts and menus do not count. */
+function paragraphText(root: ParentNode): number {
+  let length = 0;
+  for (const paragraph of Array.from(root.querySelectorAll('p'))) {
+    length += (paragraph.textContent ?? '').replace(/\s+/g, '').length;
+  }
+  return length;
+}
+
+/**
+ * Removes the parts above from `root` (a copy of the page); returns how many.
+ * Some selectors match on a word in a class name, so an element that holds
+ * most of the page's paragraph text is kept: nu.nl puts the whole page in a
+ * "modal-layer__page-behind".
+ */
+export function removeNotForReading(root: ParentNode): number {
+  const total = paragraphText(root);
+  let removed = 0;
+  for (const element of Array.from(root.querySelectorAll(NOT_FOR_READING))) {
+    if (!element.isConnected || element.tagName === 'BODY' || element.tagName === 'HTML') continue;
+    if (total > 0 && paragraphText(element) > total / 2) continue;
+    element.remove();
+    removed++;
+  }
+  return removed;
+}
