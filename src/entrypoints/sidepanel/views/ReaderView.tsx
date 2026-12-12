@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { browser } from 'wxt/browser';
+import { languageName, otherLanguage, type GuessedLanguage } from '@/lib/extract/language';
 import { isActionClickedMessage } from '@/lib/extract/messages';
 import { countParagraphs, splitPastedText } from '@/lib/extract/paragraphs';
 import { readActivePage } from '@/lib/extract/read-page';
@@ -55,14 +56,23 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   const cloudSites = useCloudSites();
   const cloud = settings.provider === 'openrouter';
   const source = article ? cloudSource(article) : null;
+  // A page that is clearly in another language is shown as it is, until the reader asks for it anyway.
+  const textLanguage = useMemo(
+    () => (article ? otherLanguage(articleText(article), settings.targetLanguage) : null),
+    [article, settings.targetLanguage],
+  );
+  const [anyway, setAnyway] = useState<Article | null>(null);
+  const wrongLanguage = textLanguage !== null && anyway !== article ? textLanguage : null;
   const cloudAllowed =
     !cloud ||
     source?.kind === 'paste' ||
     (source?.kind === 'site' && (cloudSites?.includes(source.site) ?? false));
   const askCloud =
-    setupComplete && cloud && source?.kind === 'site' && cloudSites !== null && !cloudAllowed ? source.site : null;
-  const cloudBlocked = setupComplete && cloud && source?.kind === 'unknown';
-  const simplification = useSimplification(article, settings, apiKey, setupComplete && cloudAllowed);
+    setupComplete && !wrongLanguage && cloud && source?.kind === 'site' && cloudSites !== null && !cloudAllowed
+      ? source.site
+      : null;
+  const cloudBlocked = setupComplete && !wrongLanguage && cloud && source?.kind === 'unknown';
+  const simplification = useSimplification(article, settings, apiKey, setupComplete && cloudAllowed && !wrongLanguage);
   const originals = useOriginals(article);
   const phraseHelp = usePhraseHelp(simplification.provider, settings, article);
   const pageCards = usePageCards(
@@ -72,7 +82,9 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
     phraseHelp,
     !setupComplete
       ? 'Finish setting up ReadDial in its side panel first.'
-      : askCloud
+      : wrongLanguage
+        ? `This page looks like ${languageName(wrongLanguage)}; ReadDial simplifies Dutch.`
+        : askCloud
         ? `Allow ${askCloud} in the ReadDial side panel to have its paragraphs simplified.`
         : cloudBlocked
           ? 'ReadDial does not send this text to the cloud: it could not tell which website it comes from.'
@@ -218,10 +230,21 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           pageCards={pageCards}
           askCloud={askCloud}
           cloudBlocked={cloudBlocked}
+          textLanguage={textLanguage}
+          wrongLanguage={wrongLanguage}
+          onSimplifyAnyway={() => setAnyway(state.article)}
         />
       )}
     </section>
   );
+}
+
+/** The article's paragraphs as one text, to tell its language. */
+function articleText(article: Article): string {
+  return article.blocks
+    .filter((block) => block.kind === 'paragraph')
+    .map((block) => block.text)
+    .join('\n');
 }
 
 /** Said next to the paste box, so nobody pastes private text without knowing where it goes. */
@@ -264,6 +287,9 @@ function ArticleView({
   pageCards,
   askCloud,
   cloudBlocked,
+  textLanguage,
+  wrongLanguage,
+  onSimplifyAnyway,
 }: {
   article: Article;
   settings: Settings;
@@ -275,16 +301,22 @@ function ArticleView({
   askCloud: string | null;
   /** Cloud mode, but the page has no web address to ask about: nothing is sent. */
   cloudBlocked: boolean;
+  /** The language the text clearly is in, when it is not the one being learned. */
+  textLanguage: GuessedLanguage | null;
+  /** The same, while simplifying is held back for it. */
+  wrongLanguage: GuessedLanguage | null;
+  onSimplifyAnyway: () => void;
 }) {
   const paragraphs = countParagraphs(article.blocks);
   const limit = settings.limits.maxParagraphsPerPage;
   const host = article.url ? safeHost(article.url) : null;
   const target = TARGET_LANGUAGES.find((lang) => lang.code === settings.targetLanguage);
   const pageLang = article.lang.toLowerCase();
-  const otherLanguage = pageLang !== '' && !pageLang.startsWith(settings.targetLanguage);
+  // The page's own label, when the words themselves do not tell.
+  const labelledOther = textLanguage === null && pageLang !== '' && !pageLang.startsWith(settings.targetLanguage);
   const { states, indices, provider } = simplification;
   // The language of the page text, so screen readers pronounce it right.
-  const originalLang = article.lang || settings.targetLanguage;
+  const originalLang = textLanguage ?? (article.lang || settings.targetLanguage);
   const bodyRef = useRef<HTMLDivElement>(null);
   useOnScreen(bodyRef, article, simplification.prioritize);
 
@@ -297,10 +329,21 @@ function ArticleView({
             .filter(Boolean)
             .join(' · ')}
         </p>
-        {otherLanguage && (
+        {labelledOther && (
           <p className="hint">
             This page says its language is “{article.lang}”, not {target?.label ?? settings.targetLanguage}.
           </p>
+        )}
+        {wrongLanguage && (
+          <div className="notice" role="status">
+            <p>
+              This text looks like {languageName(wrongLanguage)}, not {target?.label ?? settings.targetLanguage}. ReadDial
+              makes {target?.label ?? settings.targetLanguage} text easier to read, so it shows this one as it is.
+            </p>
+            <button type="button" className="button secondary" onClick={onSimplifyAnyway}>
+              Simplify anyway
+            </button>
+          </div>
         )}
         {provider && paragraphs > limit && (
           <p className="hint">Long page: only the first {limit} paragraphs are simplified.</p>
