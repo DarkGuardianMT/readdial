@@ -20,20 +20,23 @@ export function useSettings(): SettingsState {
 
   useEffect(() => {
     let active = true;
+    // A change that arrives while the first load is on its way is newer than
+    // what that load may return: it is kept here and wins.
+    const early: Partial<Omit<Extract<SettingsState, { status: 'ready' }>, 'status'>> = {};
+    const apply = (change: typeof early) =>
+      setState((prev) => {
+        if (prev.status === 'ready') return { ...prev, ...change };
+        Object.assign(early, change);
+        return prev;
+      });
+
+    const stopSettings = watchSettings((settings) => apply({ settings }));
+    const stopApiKey = watchApiKey((apiKey) => apply({ apiKey }));
+    const stopLocalModels = watchLocalModels((localModels) => apply({ localModels }));
 
     void Promise.all([loadSettings(), loadApiKey(), loadLocalModels()]).then(([settings, apiKey, localModels]) => {
-      if (active) setState({ status: 'ready', settings, apiKey, localModels });
+      if (active) setState({ status: 'ready', settings, apiKey, localModels, ...early });
     });
-
-    const stopSettings = watchSettings((settings) =>
-      setState((prev) => (prev.status === 'ready' ? { ...prev, settings } : prev)),
-    );
-    const stopApiKey = watchApiKey((apiKey) =>
-      setState((prev) => (prev.status === 'ready' ? { ...prev, apiKey } : prev)),
-    );
-    const stopLocalModels = watchLocalModels((localModels) =>
-      setState((prev) => (prev.status === 'ready' ? { ...prev, localModels } : prev)),
-    );
 
     return () => {
       active = false;

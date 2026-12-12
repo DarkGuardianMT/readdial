@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { DEFAULT_SETTINGS } from '@/lib/settings/schema';
-import { loadApiKey, loadSettings, saveApiKey, saveSettings } from '@/lib/settings/storage';
+import { rebaseDraft, settingsPatch } from '@/lib/settings/draft';
+import { closeSlowNotice, loadApiKey, loadLocalModels, loadSettings, loadSlowNoticeClosed, markLocalModel, saveApiKey, updateSettings } from '@/lib/settings/storage';
 
 describe('settings storage', () => {
   beforeEach(() => {
@@ -14,7 +15,7 @@ describe('settings storage', () => {
   });
 
   it('saves settings to storage.local and trims the model id', async () => {
-    await saveSettings({ ...DEFAULT_SETTINGS, level: 'B2', model: '  vendor/model  ' });
+    await updateSettings({ level: 'B2', model: '  vendor/model  ' });
     const loaded = await loadSettings();
     expect(loaded.level).toBe('B2');
     expect(loaded.model).toBe('vendor/model');
@@ -32,7 +33,7 @@ describe('settings storage', () => {
 
   it('keeps the API key out of the settings object', async () => {
     await saveApiKey('sk-test');
-    await saveSettings(DEFAULT_SETTINGS);
+    await updateSettings({ level: 'A2' });
     const local = await fakeBrowser.storage.local.get('settings');
     expect(JSON.stringify(local)).not.toContain('sk-test');
   });
@@ -42,5 +43,50 @@ describe('settings storage', () => {
     await saveApiKey('   ');
     const local = await fakeBrowser.storage.local.get(null);
     expect(local).not.toHaveProperty('apiKey:openrouter');
+  });
+});
+
+describe('changes made at nearly the same time', () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+
+  it('keeps both settings changes, also of single limits', async () => {
+    await Promise.all([
+      updateSettings({ level: 'A2' }),
+      updateSettings({ helpLanguage: 'en' }),
+      updateSettings({ limits: { maxParagraphsPerPage: 10 } }),
+      updateSettings((current) => ({ limits: { monthlyBudgetUsd: current.limits.monthlyBudgetUsd + 1 } })),
+    ]);
+    const loaded = await loadSettings();
+    expect(loaded).toMatchObject({ level: 'A2', helpLanguage: 'en' });
+    expect(loaded.limits).toMatchObject({
+      maxParagraphsPerPage: 10,
+      monthlyBudgetUsd: DEFAULT_SETTINGS.limits.monthlyBudgetUsd + 1,
+      maxCharsPerRequest: DEFAULT_SETTINGS.limits.maxCharsPerRequest,
+    });
+  });
+
+  it('keeps both downloaded-model marks and both closed notices', async () => {
+    await Promise.all([markLocalModel('Qwen3.5-4B-q4f16_1-MLC', true), markLocalModel('Qwen3.5-2B-q4f16_1-MLC', true)]);
+    expect((await loadLocalModels()).sort()).toEqual(['Qwen3.5-2B-q4f16_1-MLC', 'Qwen3.5-4B-q4f16_1-MLC']);
+    await Promise.all([closeSlowNotice('Qwen3.5-4B-q4f16_1-MLC'), closeSlowNotice('Qwen3.5-2B-q4f16_1-MLC')]);
+    expect(await loadSlowNoticeClosed()).toHaveLength(2);
+  });
+});
+
+describe('the Settings draft', () => {
+  const stored = { ...DEFAULT_SETTINGS, level: 'B1' as const };
+
+  it('saves only what the reader changed', () => {
+    const draft = { ...stored, level: 'B2' as const, limits: { ...stored.limits, maxParagraphsPerPage: 5 } };
+    expect(settingsPatch(stored, draft)).toEqual({ level: 'B2', limits: { maxParagraphsPerPage: 5 } });
+    expect(settingsPatch(stored, stored)).toEqual({});
+  });
+
+  it('takes changes from another window and keeps the reader\'s own', () => {
+    const draft = { ...stored, level: 'B2' as const };
+    const elsewhere = { ...stored, level: 'A2' as const, helpLanguage: 'en' as const, limits: { ...stored.limits, monthlyBudgetUsd: 9 } };
+    expect(rebaseDraft(draft, stored, elsewhere)).toEqual({ ...elsewhere, level: 'B2' });
   });
 });

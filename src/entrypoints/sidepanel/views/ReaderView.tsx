@@ -8,7 +8,7 @@ import { hasSiteAccess, removeSiteAccess, requestSiteAccess, siteMatchPattern } 
 import type { LocalModelId } from '@/lib/local/models';
 import type { Article, ReadPageError } from '@/lib/extract/types';
 import { LEVELS, TARGET_LANGUAGES, type HelpLanguage, type Level, type Settings } from '@/lib/settings/schema';
-import { saveSettings } from '@/lib/settings/storage';
+import { updateSettings } from '@/lib/settings/storage';
 import { allowCloudSite, cloudSource } from '@/lib/settings/cloud-sites';
 import { changedNumbers } from '@/lib/simplify/numbers';
 import type { ParagraphState } from '@/lib/simplify/queue';
@@ -161,7 +161,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       {setupComplete && <SmallerModelOffer settings={settings} />}
       {setupComplete && settings.provider === 'webllm' && <ElsewhereNotice model={settings.localModel} />}
 
-      <LevelPicker level={settings.level} onChange={(level) => void saveSettings({ ...settings, level })} />
+      <LevelPicker level={settings.level} onChange={(level) => void updateSettings({ level })} />
 
       <div className="reader-actions">
         <button

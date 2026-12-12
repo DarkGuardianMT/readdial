@@ -6,6 +6,7 @@
 
 import { storage } from 'wxt/utils/storage';
 import type { Article } from '../extract/types';
+import { atomically } from './atomic';
 
 /** Where an article's text comes from, as far as sending it to the cloud goes. */
 export type CloudSource =
@@ -44,13 +45,18 @@ export async function loadCloudSites(): Promise<string[]> {
   return withoutOldEntries(await cloudSitesItem.getValue());
 }
 
-export async function allowCloudSite(site: string): Promise<void> {
-  const sites = await cloudSitesItem.getValue();
-  if (!sites.includes(site)) await cloudSitesItem.setValue([...sites, site].sort());
+// Atomic: two windows allowing two sites at once must end with both.
+export function allowCloudSite(site: string): Promise<void> {
+  return atomically('cloudSites', async () => {
+    const sites = await cloudSitesItem.getValue();
+    if (!sites.includes(site)) await cloudSitesItem.setValue([...sites, site].sort());
+  });
 }
 
-export async function forgetCloudSite(site: string): Promise<void> {
-  await cloudSitesItem.setValue((await cloudSitesItem.getValue()).filter((entry) => entry !== site));
+export function forgetCloudSite(site: string): Promise<void> {
+  return atomically('cloudSites', async () => {
+    await cloudSitesItem.setValue((await cloudSitesItem.getValue()).filter((entry) => entry !== site));
+  });
 }
 
 export function watchCloudSites(callback: (sites: string[]) => void): () => void {

@@ -1,7 +1,7 @@
 import { describeGpu } from '@/lib/local/device';
 import { getLocalModel, type LocalModelId } from '@/lib/local/models';
 import type { Settings } from '@/lib/settings/schema';
-import { saveSettings } from '@/lib/settings/storage';
+import { updateSettings } from '@/lib/settings/storage';
 import { useLocalSupport, useSetupAdvice } from '../hooks/useLocalModel';
 import { ConnectOpenRouter } from './ConnectOpenRouter';
 import { LocalModelDownload } from './LocalModelDownload';
@@ -26,7 +26,7 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
   const cloudFirst = support?.ok === false || advice?.choice === 'cloud';
 
   async function chooseCloud() {
-    await saveSettings({ ...settings, provider: 'openrouter' });
+    await updateSettings({ provider: 'openrouter' });
     onOpenSettings();
   }
 
@@ -49,7 +49,7 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
               <LocalModelDownload
                 model={settings.localModel}
                 downloaded={localModels.includes(settings.localModel)}
-                onStart={() => void saveSettings({ ...settings, provider: 'webllm' })}
+                onStart={() => void updateSettings({ provider: 'webllm' })}
               />
             )}
             {device && (
@@ -78,7 +78,7 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
                   <button
                     type="button"
                     className="link-button"
-                    onClick={() => void saveSettings({ ...settings, localModel: advice.model })}
+                    onClick={() => void updateSettings({ localModel: advice.model })}
                   >
                     Use {getLocalModel(advice.model).label} instead of {getLocalModel(settings.localModel).label}
                   </button>

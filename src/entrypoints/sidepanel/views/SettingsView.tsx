@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   HELP_LANGUAGES,
   LEVELS,
@@ -12,7 +12,8 @@ import {
   type Settings,
 } from '@/lib/settings/schema';
 import { LOCAL_MODELS, formatGigabytes, type LocalModelId } from '@/lib/local/models';
-import { saveApiKey, saveSettings } from '@/lib/settings/storage';
+import { saveApiKey, updateSettings } from '@/lib/settings/storage';
+import { rebaseDraft, settingsPatch } from '@/lib/settings/draft';
 import { formatUsd } from '@/lib/budget/format';
 import { LocalModelDownload } from '../components/LocalModelDownload';
 import { ConnectOpenRouter } from '../components/ConnectOpenRouter';
@@ -99,9 +100,20 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
   const device = useSetupAdvice();
   const support = useLocalSupport();
 
-  // If storage changes elsewhere (another window), show the new values.
-  useEffect(() => setDraft(settings), [settings]);
-  useEffect(() => setKeyDraft(apiKey), [apiKey]);
+  // If storage changes elsewhere (another window), show the new values, but
+  // keep what the reader is changing here.
+  const baseRef = useRef(settings);
+  useEffect(() => {
+    const base = baseRef.current;
+    baseRef.current = settings;
+    setDraft((current) => rebaseDraft(current, base, settings));
+  }, [settings]);
+  const baseKeyRef = useRef(apiKey);
+  useEffect(() => {
+    const base = baseKeyRef.current;
+    baseKeyRef.current = apiKey;
+    setKeyDraft((current) => (current.trim() === base ? apiKey : current));
+  }, [apiKey]);
 
   const errors = validateSettings(draft);
   const dirty = JSON.stringify(draft) !== JSON.stringify(settings) || keyDraft.trim() !== apiKey;
@@ -120,7 +132,11 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
     event.preventDefault();
     if (hasErrors(errors)) return;
     try {
-      await Promise.all([saveSettings(draft), saveApiKey(keyDraft)]);
+      // Only what was changed here: a change saved in another window meanwhile stays.
+      await Promise.all([
+        updateSettings(settingsPatch(settings, draft)),
+        keyDraft.trim() !== apiKey ? saveApiKey(keyDraft) : Promise.resolve(),
+      ]);
       setStatus({ kind: 'saved' });
     } catch (error) {
       setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) });

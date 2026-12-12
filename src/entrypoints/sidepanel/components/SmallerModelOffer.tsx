@@ -1,7 +1,7 @@
 import { smallerModelAfter } from '@/lib/local/device';
 import { getLocalModel, formatGigabytes } from '@/lib/local/models';
 import type { Settings } from '@/lib/settings/schema';
-import { saveSettings } from '@/lib/settings/storage';
+import { updateSettings } from '@/lib/settings/storage';
 import { useEngineStatus } from '../hooks/useLocalModel';
 
 /**
@@ -24,7 +24,7 @@ export function SmallerModelOffer({ settings }: { settings: Settings }) {
         is a {formatGigabytes(smaller.downloadBytes)} download. Its word help is weaker.
       </p>
       <div className="notice-actions">
-        <button type="button" className="button" onClick={() => void saveSettings({ ...settings, localModel: offer.model })}>
+        <button type="button" className="button" onClick={() => void updateSettings({ localModel: offer.model })}>
           Use {smaller.label}
         </button>
       </div>

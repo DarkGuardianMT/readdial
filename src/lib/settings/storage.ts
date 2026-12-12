@@ -4,7 +4,8 @@
 
 import { storage } from 'wxt/utils/storage';
 import type { LocalModelId } from '../local/models';
-import { withDefaults, type Settings } from './schema';
+import { atomically } from './atomic';
+import { withDefaults, type Limits, type Settings } from './schema';
 
 const settingsItem = storage.defineItem<Partial<Settings> | null>('local:settings', {
   version: 1,
@@ -26,8 +27,23 @@ export async function loadSettings(): Promise<Settings> {
   return withDefaults(await settingsItem.getValue());
 }
 
-export async function saveSettings(settings: Settings): Promise<void> {
-  await settingsItem.setValue({ ...settings, model: settings.model.trim() });
+/** Some settings, to change; limits can be changed one by one. */
+export type SettingsPatch = Partial<Omit<Settings, 'limits'>> & { limits?: Partial<Limits> };
+
+/**
+ * Changes only the given settings, on top of what is stored now: a change made
+ * in another window in the meantime is kept. Pass a function to work out the
+ * change from the stored settings.
+ */
+export function updateSettings(patch: SettingsPatch | ((current: Settings) => SettingsPatch)): Promise<Settings> {
+  return atomically('settings', async () => {
+    const current = withDefaults(await settingsItem.getValue());
+    const change = typeof patch === 'function' ? patch(current) : patch;
+    const next: Settings = { ...current, ...change, limits: { ...current.limits, ...change.limits } };
+    next.model = next.model.trim();
+    await settingsItem.setValue(next);
+    return next;
+  });
 }
 
 export function watchSettings(callback: (settings: Settings) => void): () => void {
@@ -56,8 +72,10 @@ export async function loadLocalModels(): Promise<LocalModelId[]> {
 }
 
 export async function markLocalModel(model: LocalModelId, downloaded: boolean): Promise<void> {
-  const others = (await localModelsItem.getValue()).filter((id) => id !== model);
-  await localModelsItem.setValue(downloaded ? [...others, model] : others);
+  await atomically('downloadedModels', async () => {
+    const others = (await localModelsItem.getValue()).filter((id) => id !== model);
+    await localModelsItem.setValue(downloaded ? [...others, model] : others);
+  });
 }
 
 export function watchLocalModels(callback: (models: LocalModelId[]) => void): () => void {
@@ -74,6 +92,8 @@ export async function loadSlowNoticeClosed(): Promise<LocalModelId[]> {
 }
 
 export async function closeSlowNotice(model: LocalModelId): Promise<void> {
-  const closed = await slowNoticeItem.getValue();
-  if (!closed.includes(model)) await slowNoticeItem.setValue([...closed, model]);
+  await atomically('slowNoticeClosed', async () => {
+    const closed = await slowNoticeItem.getValue();
+    if (!closed.includes(model)) await slowNoticeItem.setValue([...closed, model]);
+  });
 }

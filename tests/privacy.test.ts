@@ -63,6 +63,12 @@ describe('cloud sites', () => {
     expect(await loadCloudSites()).toEqual(['bbc.com']);
   });
 
+  it('keeps both sites when two windows allow one at the same time', async () => {
+    fakeBrowser.reset();
+    await Promise.all([allowCloudSite('nos.nl'), allowCloudSite('bbc.com'), allowCloudSite('nu.nl')]);
+    expect(await loadCloudSites()).toEqual(['bbc.com', 'nos.nl', 'nu.nl']);
+  });
+
   it('drops the old entry that allowed all pasted text', async () => {
     fakeBrowser.reset();
     await fakeBrowser.storage.local.set({ cloudSites: ['nos.nl', 'pasted text'] });

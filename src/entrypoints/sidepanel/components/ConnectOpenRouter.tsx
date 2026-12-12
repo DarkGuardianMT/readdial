@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { describeConnectError, SUGGESTED_KEY_LIMIT_USD } from '@/lib/providers/openrouter-auth';
 import { connectOpenRouter } from '@/lib/providers/openrouter-connect';
 import { withCloudDefaults, type Settings } from '@/lib/settings/schema';
-import { saveApiKey, saveSettings } from '@/lib/settings/storage';
+import { saveApiKey, updateSettings } from '@/lib/settings/storage';
 
 interface ConnectOpenRouterProps {
   /** The saved settings: connecting saves the provider and a model at once. */
@@ -21,7 +21,11 @@ export function ConnectOpenRouter({ settings, hasKey, primary = true }: ConnectO
     try {
       const key = await connectOpenRouter();
       await saveApiKey(key);
-      await saveSettings(withCloudDefaults(settings));
+      // Signing in can take minutes: start from what is stored then, not from when it began.
+      await updateSettings((current) => {
+        const { provider, model } = withCloudDefaults(current);
+        return { provider, model };
+      });
       setState({ kind: 'done' });
     } catch (error) {
       setState({ kind: 'error', message: describeConnectError(error) });

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { getLocalModel, type LocalModelId } from '@/lib/local/models';
 import { speedAdvice } from '@/lib/local/speed';
 import type { Settings } from '@/lib/settings/schema';
-import { closeSlowNotice, loadSlowNoticeClosed, saveSettings } from '@/lib/settings/storage';
+import { closeSlowNotice, loadSlowNoticeClosed, updateSettings } from '@/lib/settings/storage';
 import { useSpeedSamples } from '../hooks/useLocalModel';
 
 const SMALLER: LocalModelId = 'Qwen3.5-2B-q4f16_1-MLC';
@@ -38,7 +38,7 @@ export function SlowNotice({ settings, onOpenSettings }: { settings: Settings; o
       </p>
       <div className="notice-actions">
         {advice.suggestion === 'smaller' && (
-          <button type="button" className="button secondary" onClick={() => void saveSettings({ ...settings, localModel: SMALLER })}>
+          <button type="button" className="button secondary" onClick={() => void updateSettings({ localModel: SMALLER })}>
             Use {getLocalModel(SMALLER).label}
           </button>
         )}
