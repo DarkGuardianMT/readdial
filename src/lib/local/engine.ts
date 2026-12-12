@@ -4,7 +4,7 @@
 // request that is running is stopped for them and started again afterwards.
 // The worker is injected, so this is unit-tested without WebGPU.
 
-import { ProviderError, type ChatMessage, type ChatOptions, type ChatPriority, type ChatResult } from '../providers/types';
+import { ProviderError, type ChatMessage, type ChatOptions, type ChatPriority, type ChatResult, type Speed } from '../providers/types';
 import type { LocalModelId } from './models';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
@@ -32,6 +32,8 @@ export interface LocalEngineOptions {
   onLoaded?: (model: LocalModelId) => void;
   /** The browser no longer has the model (for example after clearing its data). */
   onMissing?: (model: LocalModelId) => void;
+  /** An answer finished, with how fast it came. */
+  onAnswer?: (model: LocalModelId, speed: Speed, outputTokens: number) => void;
 }
 
 // A small model can get stuck repeating itself. An answer this long is never a
@@ -376,6 +378,7 @@ export class LocalEngine {
           session.requests.get(data.id)?.onAlive?.();
           break;
         case 'done':
+          if (data.speed && data.usage) this.options.onAnswer?.(model, data.speed, data.usage.outputTokens);
           session.requests.get(data.id)?.resolve({
             text: data.text,
             model,

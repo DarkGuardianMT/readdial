@@ -4,12 +4,17 @@
 import { markLocalModel } from '../settings/storage';
 import { LocalEngine, type WorkerLike } from './engine';
 import { getLocalModel, isLocalModelId, type LocalModelId } from './models';
+import { SpeedLog } from './speed';
+
+/** How fast the local model answered in this panel. */
+export const localSpeed = new SpeedLog();
 
 export const localEngine = new LocalEngine({
   createWorker: () =>
     new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'readdial-local-model' }) as WorkerLike,
   onLoaded: (model) => void markLocalModel(model, true),
   onMissing: (model) => void markLocalModel(model, false),
+  onAnswer: (model, speed, outputTokens) => localSpeed.add({ model, outputTokens, ...speed }),
 });
 
 // Every side panel (one per window) has its own engine. A model removed in

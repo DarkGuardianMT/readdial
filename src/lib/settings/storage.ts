@@ -63,3 +63,17 @@ export async function markLocalModel(model: LocalModelId, downloaded: boolean): 
 export function watchLocalModels(callback: (models: LocalModelId[]) => void): () => void {
   return localModelsItem.watch((value) => callback(value));
 }
+
+// Local models for which the reader closed the "reading is slow" notice.
+const slowNoticeItem = storage.defineItem<LocalModelId[]>('local:slowNoticeClosed', {
+  fallback: [],
+});
+
+export async function loadSlowNoticeClosed(): Promise<LocalModelId[]> {
+  return slowNoticeItem.getValue();
+}
+
+export async function closeSlowNotice(model: LocalModelId): Promise<void> {
+  const closed = await slowNoticeItem.getValue();
+  if (!closed.includes(model)) await slowNoticeItem.setValue([...closed, model]);
+}

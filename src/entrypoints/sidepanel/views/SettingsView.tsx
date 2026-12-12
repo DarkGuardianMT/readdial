@@ -18,7 +18,8 @@ import { LocalModelDownload } from '../components/LocalModelDownload';
 import { ConnectOpenRouter } from '../components/ConnectOpenRouter';
 import { PrivacySection } from '../components/PrivacySection';
 import { TestConnection } from '../components/TestConnection';
-import { useLocalSupport } from '../hooks/useLocalModel';
+import { useLocalSupport, useSetupAdvice } from '../hooks/useLocalModel';
+import { describeGpu } from '@/lib/local/device';
 import { useSpend } from '../hooks/useSpend';
 
 interface SettingsViewProps {
@@ -95,6 +96,7 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
   const [showKey, setShowKey] = useState(false);
   const [status, setStatus] = useState<SaveStatus>({ kind: 'idle' });
   const id = useId();
+  const device = useSetupAdvice();
   const support = useLocalSupport();
 
   // If storage changes elsewhere (another window), show the new values.
@@ -224,6 +226,9 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
                   />
                   <span>
                     {model.label}
+                    {device?.advice.choice === 'local' && device.advice.model === model.id && (
+                      <span className="suggested"> · suggested for this computer</span>
+                    )}
                     <span className="hint">
                       {' '}
                       {formatGigabytes(model.downloadBytes)} download, about {formatGigabytes(model.vramMb * 1e6)} of
@@ -233,6 +238,11 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
                 </label>
               ))}
             </div>
+            {device && device.signals.canRunLocal && (
+              <p className="hint">
+                This computer: {describeGpu(device.signals)}. {device.advice.reasons.join(' ')}
+              </p>
+            )}
             {support?.ok && (
               <LocalModelDownload model={draft.localModel} downloaded={localModels.includes(draft.localModel)} />
             )}
