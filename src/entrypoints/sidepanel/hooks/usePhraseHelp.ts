@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Article } from '@/lib/extract/types';
 import { analyzePhrases, type LocatedPhrase } from '@/lib/phrases/analyze';
+import { mergePhrases } from '@/lib/phrases/locate';
 import { LATEST_PHRASE_PROMPT_VERSION } from '@/lib/phrases/prompts';
 import type { ChatProvider } from '@/lib/providers/types';
 import { activeModelKey, type Settings } from '@/lib/settings/schema';
@@ -20,6 +21,8 @@ export interface PhraseHelp {
   /**
    * Looks up the phrases of one paragraph. With a click position, the model is
    * also told which word the reader clicked, so that word gets an explanation.
+   * A local model first explains only the clicked word (a short answer, ahead
+   * of other work) and looks up the rest of the paragraph afterwards.
    */
   analyze: (text: string, focus?: number) => void;
   /** Whole sentences in the help language, where that is used. */
@@ -35,6 +38,8 @@ export interface PhraseHelp {
  */
 export function usePhraseHelp(provider: ChatProvider | null, settings: Settings, article: Article | null): PhraseHelp {
   const cacheRef = useRef(new Map<string, PhraseState>());
+  /** Paragraphs whose whole lookup is done or on its way. */
+  const wholeRef = useRef(new Set<string>());
   const [, setVersion] = useState(0);
   const providerRef = useRef(provider);
   providerRef.current = provider;
@@ -43,12 +48,28 @@ export function usePhraseHelp(provider: ChatProvider | null, settings: Settings,
   const sentences = useSentenceHelp(settings);
 
   const { level, targetLanguage, helpLanguage } = settings;
+  // A local model writes a few words a second, so a whole list takes long.
+  const wordFirst = settings.provider === 'webllm';
   const model = activeModelKey(settings);
   const keyFor = (text: string) => `${model}|${helpLanguage}|${level}|${LATEST_PHRASE_PROMPT_VERSION}|${text}`;
 
   const set = (key: string, state: PhraseState) => {
     cacheRef.current.set(key, state);
     setVersion((version) => version + 1);
+  };
+
+  /** Looks up the rest of a paragraph after a clicked word, once the model has nothing else to do. */
+  const lookUpRest = (current: ChatProvider, text: string, key: string, signal: AbortSignal) => {
+    if (wholeRef.current.has(key)) return;
+    wholeRef.current.add(key);
+    const known = cacheRef.current.get(key)?.phrases ?? [];
+    analyzePhrases(current, text, { level, language: targetLanguage, helpLanguage, signal, priority: 'background' }, known)
+      .then((result) => {
+        const now = cacheRef.current.get(key);
+        if (now) set(key, { ...now, phrases: mergePhrases(now.phrases, result.phrases) });
+      })
+      // Not shown: the clicked word is explained already. A later click tries again.
+      .catch(() => wholeRef.current.delete(key));
   };
 
   const available = provider !== null;
@@ -69,9 +90,21 @@ export function usePhraseHelp(provider: ChatProvider | null, settings: Settings,
       if (!current || before?.status === 'loading') return;
       const already = before?.phrases ?? [];
       const { signal } = controllerRef.current;
+      const clickedOnly = wordFirst && focus !== undefined;
       set(key, { status: 'loading', phrases: already });
-      analyzePhrases(current, text, { level, language: targetLanguage, helpLanguage, focus, signal }, already)
-        .then((result) => set(key, { status: 'done', phrases: [...already, ...result.phrases] }))
+      analyzePhrases(
+        current,
+        text,
+        { level, language: targetLanguage, helpLanguage, focus, signal, scope: clickedOnly ? 'clicked' : 'paragraph', priority: 'user' },
+        already,
+      )
+        .then((result) => {
+          // The rest of the paragraph may have arrived meanwhile.
+          const now = cacheRef.current.get(key)?.phrases ?? already;
+          set(key, { status: 'done', phrases: mergePhrases(now, result.phrases) });
+          if (clickedOnly) lookUpRest(current, text, key, signal);
+          else wholeRef.current.add(key);
+        })
         .catch((error: unknown) => {
           // Cancelled because the article, model or permission changed: forget
           // the attempt, so a later click asks again.

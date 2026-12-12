@@ -27,7 +27,17 @@ export interface ChatOptions {
   onText?: (text: string) => void;
   /** Lets the caller cancel the request (for example when the panel closes). */
   signal?: AbortSignal;
+  /**
+   * How urgent the request is. A model that answers one request at a time (the
+   * local model) runs "user" requests first, and pauses a "background" request
+   * that is running for them; it is started again afterwards. Cloud providers
+   * answer requests side by side and ignore this. Default: "user".
+   */
+  priority?: ChatPriority;
 }
+
+/** "user": the reader is waiting for it (a click). "background": work done ahead of time. */
+export type ChatPriority = 'user' | 'background';
 
 export interface Usage {
   inputTokens: number;

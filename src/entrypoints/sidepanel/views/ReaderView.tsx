@@ -351,6 +351,7 @@ function ArticleView({
                   phraseHelp={phraseHelp}
                   onToggleOriginal={() => originals.toggle(index)}
                   onRetry={() => simplification.retry(index)}
+                  onStartNow={() => simplification.startNow(index)}
                 />
               ) : (
                 <ReadableText
@@ -556,6 +557,7 @@ function SimplifiedParagraph({
   phraseHelp,
   onToggleOriginal,
   onRetry,
+  onStartNow,
 }: {
   original: string;
   state: ParagraphState;
@@ -566,6 +568,8 @@ function SimplifiedParagraph({
   phraseHelp: PhraseHelp;
   onToggleOriginal: () => void;
   onRetry: () => void;
+  /** The reader asked for this paragraph: simplify it before the others. */
+  onStartNow: () => void;
 }) {
   const originalId = useId();
   switch (state.status) {
@@ -619,18 +623,31 @@ function SimplifiedParagraph({
     }
     case 'waiting':
     case 'working':
-      // The original is readable at once; the simplified paragraph replaces it when it is ready.
+      // The original is readable at once; the simplified paragraph replaces it
+      // when it is ready. A click on a waiting paragraph (also on a word, which
+      // opens phrase help first) simplifies it before the others.
       return (
-        <div className="pending-paragraph" aria-busy="true">
+        <div
+          className="pending-paragraph"
+          aria-busy="true"
+          onClick={state.status === 'waiting' ? onStartNow : undefined}
+        >
           <ReadableText
             text={original}
             lang={originalLang}
             helpLanguage={helpLanguage}
             phraseHelp={phraseHelp}
             actions={
-              <span className={`pending-label${state.status === 'working' ? ' working' : ''}`}>
-                {state.status === 'working' ? 'Original · simplifying…' : 'Original · waiting to be simplified'}
-              </span>
+              state.status === 'working' ? (
+                <span className="pending-label working">Original · simplifying…</span>
+              ) : (
+                <span className="pending-label">
+                  Original · waiting{' '}
+                  <button type="button" className="link-button" onClick={onStartNow}>
+                    Simplify now
+                  </button>
+                </span>
+              )
             }
           />
         </div>

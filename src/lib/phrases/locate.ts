@@ -106,6 +106,18 @@ export function locatePhrases<P extends PhraseLike>(text: string, phrases: P[], 
   return located;
 }
 
+/** `current` followed by the phrases of `extra` that share no word with any phrase before them. */
+export function mergePhrases<P extends PhraseLike>(current: Located<P>[], extra: Located<P>[]): Located<P>[] {
+  const taken = new Set(current.flatMap((phrase) => phrase.tokens));
+  const merged = [...current];
+  for (const phrase of extra) {
+    if (phrase.tokens.some((index) => taken.has(index))) continue;
+    phrase.tokens.forEach((index) => taken.add(index));
+    merged.push(phrase);
+  }
+  return merged;
+}
+
 /** The phrase that covers this character offset, if any. */
 export function phraseAt<P extends PhraseLike>(phrases: Located<P>[], offset: number): Located<P> | undefined {
   return phrases.find((phrase) => phrase.spans.some((span) => offset >= span.start && offset < span.end));

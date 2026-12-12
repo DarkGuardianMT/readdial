@@ -176,6 +176,87 @@ function lastChatId(worker: FakeWorker): number {
   return chat.id;
 }
 
+describe('LocalEngine priorities', () => {
+  const lastChat = (worker: FakeWorker) => {
+    const chat = worker.chats().at(-1);
+    if (!chat || chat.type !== 'chat') throw new Error('no chat');
+    return chat;
+  };
+
+  it('pauses a background answer for a click and runs it again afterwards', async () => {
+    const { engine, worker } = setup();
+    const background = engine.chat(QWEN, ask('paragraph 1'), { priority: 'background' });
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await tick();
+    expect(lastChat(worker()).messages[0]?.content).toBe('paragraph 1');
+
+    const click = engine.chat(QWEN, ask('word'), { priority: 'user' });
+    await tick();
+    expect(worker().sent.at(-1)).toEqual({ type: 'interrupt' });
+    // The stopped answer ends with half a text, which nobody gets to see.
+    worker().reply({ type: 'done', id: 1, text: 'half', finishReason: 'abort' });
+    await tick();
+    expect(lastChat(worker()).messages[0]?.content).toBe('word');
+    worker().reply({ type: 'done', id: 2, text: 'W', finishReason: 'stop' });
+    expect((await click).text).toBe('W');
+
+    await tick();
+    expect(lastChat(worker()).messages[0]?.content).toBe('paragraph 1');
+    worker().reply({ type: 'done', id: 3, text: 'P1', finishReason: 'stop' });
+    expect((await background).text).toBe('P1');
+  });
+
+  it('lets clicks pass waiting background work, and a paused request goes first after them', async () => {
+    const { engine, worker } = setup();
+    const order: string[] = [];
+    const send = (content: string, priority: 'user' | 'background') =>
+      engine.chat(QWEN, ask(content), { priority }).then((result) => order.push(result.text));
+    const all = [send('p1', 'background'), send('p2', 'background')];
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await tick();
+    all.push(send('w1', 'user'), send('w2', 'user'));
+    await tick();
+    worker().reply({ type: 'done', id: 1, text: 'cut', finishReason: 'abort' });
+    for (let i = 0; i < 4; i++) {
+      await tick();
+      const chat = lastChat(worker());
+      worker().reply({ type: 'done', id: chat.id, text: String(chat.messages[0]?.content), finishReason: 'stop' });
+    }
+    await Promise.all(all);
+    expect(order).toEqual(['w1', 'w2', 'p1', 'p2']);
+  });
+
+  it('does not pause a click for another click', async () => {
+    const { engine, worker } = setup();
+    const first = engine.chat(QWEN, ask('a'));
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await tick();
+    const second = engine.chat(QWEN, ask('b'));
+    await tick();
+    expect(worker().sent.at(-1)?.type).toBe('chat');
+    worker().reply({ type: 'done', id: 1, text: 'A', finishReason: 'stop' });
+    expect((await first).text).toBe('A');
+    await tick();
+    worker().reply({ type: 'done', id: 2, text: 'B', finishReason: 'stop' });
+    expect((await second).text).toBe('B');
+  });
+
+  it('lets a click go first when it comes while the model is still loading', async () => {
+    const { engine, worker } = setup();
+    const background = engine.chat(QWEN, ask('p1'), { priority: 'background' });
+    const click = engine.chat(QWEN, ask('w'));
+    worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await tick();
+    expect(worker().chats()).toHaveLength(1);
+    expect(lastChat(worker()).messages[0]?.content).toBe('w');
+    worker().reply({ type: 'done', id: 1, text: 'W', finishReason: 'stop' });
+    expect((await click).text).toBe('W');
+    await tick();
+    worker().reply({ type: 'done', id: 2, text: 'P1', finishReason: 'stop' });
+    expect((await background).text).toBe('P1');
+  });
+});
+
 describe('LocalEngine when the worker gets stuck', () => {
   afterEach(() => {
     vi.useRealTimers();

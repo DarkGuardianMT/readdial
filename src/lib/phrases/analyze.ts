@@ -2,10 +2,16 @@
 // may not know, checks the JSON it sends back and finds the phrases in the text.
 // Pure module: the side panel and the eval script call the same function.
 
-import { ProviderError, type ChatMessage, type ChatProvider, type Usage } from '../providers/types';
+import { ProviderError, type ChatMessage, type ChatPriority, type ChatProvider, type Usage } from '../providers/types';
 import type { HelpLanguage, Level, TargetLanguage } from '../settings/schema';
 import { locatePhrases, sentenceAt, wordAt, type Located } from './locate';
-import { CLICKED_WORD_MARKER, LATEST_PHRASE_PROMPT_VERSION, PHRASE_PROMPTS, type PhrasePromptVersion } from './prompts';
+import {
+  CLICKED_PHRASE_PROMPT_V1,
+  CLICKED_WORD_MARKER,
+  LATEST_PHRASE_PROMPT_VERSION,
+  PHRASE_PROMPTS,
+  type PhrasePromptVersion,
+} from './prompts';
 
 export interface Phrase {
   /** The words as they appear in the text; several for a split verb. */
@@ -26,8 +32,16 @@ export interface PhraseOptions {
   helpLanguage: HelpLanguage;
   /** Character offset of the word the reader clicked, if any. */
   focus?: number;
+  /**
+   * "paragraph" (default): every phrase a reader may not know.
+   * "clicked": only the phrase with the clicked word (needs `focus`): a much
+   * shorter answer, for a slow local model.
+   */
+  scope?: 'paragraph' | 'clicked';
   promptVersion?: PhrasePromptVersion;
   signal?: AbortSignal;
+  /** See ChatOptions: "background" for a lookup the reader did not ask for. */
+  priority?: ChatPriority;
 }
 
 export interface PhraseResult {
@@ -42,6 +56,8 @@ export interface PhraseResult {
 
 // A list of 12 phrases is about 1 000 tokens; models that think first need more.
 const MAX_OUTPUT_TOKENS = 4096;
+// One phrase is under 100 tokens.
+const MAX_CLICKED_OUTPUT_TOKENS = 512;
 const TEMPERATURE = 0.2;
 
 const PHRASE_SCHEMA = {
@@ -67,9 +83,10 @@ const PHRASE_SCHEMA = {
 
 export function buildPhraseMessages(
   text: string,
-  options: Pick<PhraseOptions, 'level' | 'language' | 'helpLanguage' | 'focus' | 'promptVersion'>,
+  options: Pick<PhraseOptions, 'level' | 'language' | 'helpLanguage' | 'focus' | 'scope' | 'promptVersion'>,
 ): ChatMessage[] {
-  const prompt = PHRASE_PROMPTS[options.promptVersion ?? LATEST_PHRASE_PROMPT_VERSION];
+  const clicked = options.scope === 'clicked' && options.focus !== undefined;
+  const prompt = clicked ? CLICKED_PHRASE_PROMPT_V1 : PHRASE_PROMPTS[options.promptVersion ?? LATEST_PHRASE_PROMPT_VERSION];
   let user = text;
   const word = options.focus !== undefined ? wordAt(text, options.focus) : undefined;
   if (word && options.focus !== undefined) {
@@ -126,17 +143,20 @@ export async function analyzePhrases(
   already: LocatedPhrase[] = [],
 ): Promise<PhraseResult> {
   const promptVersion = options.promptVersion ?? LATEST_PHRASE_PROMPT_VERSION;
+  const clicked = options.scope === 'clicked' && options.focus !== undefined;
   const result = await provider.chat(buildPhraseMessages(text, { ...options, promptVersion }), {
-    maxTokens: MAX_OUTPUT_TOKENS,
+    maxTokens: clicked ? MAX_CLICKED_OUTPUT_TOKENS : MAX_OUTPUT_TOKENS,
     temperature: TEMPERATURE,
     responseFormat: 'json',
     jsonSchema: PHRASE_SCHEMA,
     signal: options.signal,
+    priority: options.priority,
   });
   if (result.finishReason === 'length') {
     throw new ProviderError('bad-response', 'The answer was cut off before the end. Try again or pick another model.');
   }
-  const phrases = parsePhraseAnswer(result.text);
+  const parsed = parsePhraseAnswer(result.text);
+  const phrases = clicked ? parsed.slice(0, 1) : parsed;
   const located = locatePhrases(text, phrases, already);
   return {
     phrases: located,

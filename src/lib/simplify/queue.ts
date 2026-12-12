@@ -4,7 +4,7 @@
 
 import { BudgetError } from '../budget/guard';
 import { describeProviderError } from '../providers/errors';
-import { ProviderError } from '../providers/types';
+import { ProviderError, type ChatPriority } from '../providers/types';
 
 /** Two requests at a time: fast enough, and gentle on rate limits. */
 export const SIMPLIFY_CONCURRENCY = 2;
@@ -78,7 +78,11 @@ export interface SimplifyQueueOptions {
   /** The indices to simplify, in reading order. */
   indices: readonly number[];
   concurrency?: number;
-  run: (text: string, signal: AbortSignal, onText: (text: string) => void) => Promise<string>;
+  /**
+   * Simplifies one paragraph. `priority` is "user" for a paragraph the reader
+   * asked for, so a local model pauses other work for it.
+   */
+  run: (text: string, signal: AbortSignal, onText: (text: string) => void, priority: ChatPriority) => Promise<string>;
   onChange: (index: number, state: ParagraphState) => void;
   describeError?: (error: unknown) => QueueError | null;
 }
@@ -94,8 +98,13 @@ export interface SimplifyQueue {
    * simplified, finished or failed are left alone.
    */
   prioritize(indices: readonly number[]): void;
-  /** Simplifies this paragraph next, if it is still waiting (the reader asked for it). */
+  /** Simplifies this paragraph next, if it is still waiting. */
   moveToFront(index: number): void;
+  /**
+   * The reader asked for this paragraph: if it is still waiting, it starts at
+   * once, beyond the usual number at a time, as a "user" request.
+   */
+  startNow(index: number): void;
   /** Stops everything; results that still arrive are ignored. */
   cancel(): void;
 }
@@ -129,30 +138,33 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
 
   function pump() {
     while (!controller.signal.aborted && running < concurrency && pending.length > 0) {
-      const index = pending.shift() as number;
-      running++;
-      report(index, { status: 'working' });
-      options
-        .run(options.texts[index] as string, controller.signal, (text) => report(index, { status: 'working', text }))
-        .then(
-          (text) => {
-            busy.delete(index);
-            report(index, { status: 'done', text });
-          },
-          (error: unknown) => {
-            if (controller.signal.aborted) return;
-            const described = describeError(error);
-            if (!described) return;
-            fail(index, described.message);
-            // The rest would fail the same way: stop instead of spending more requests.
-            if (described.stopAll) for (const next of pending.splice(0)) fail(next, described.message);
-          },
-        )
-        .finally(() => {
-          running--;
-          pump();
-        });
+      start(pending.shift() as number, 'background');
     }
+  }
+
+  function start(index: number, priority: ChatPriority) {
+    running++;
+    report(index, { status: 'working' });
+    options
+      .run(options.texts[index] as string, controller.signal, (text) => report(index, { status: 'working', text }), priority)
+      .then(
+        (text) => {
+          busy.delete(index);
+          report(index, { status: 'done', text });
+        },
+        (error: unknown) => {
+          if (controller.signal.aborted) return;
+          const described = describeError(error);
+          if (!described) return;
+          fail(index, described.message);
+          // The rest would fail the same way: stop instead of spending more requests.
+          if (described.stopAll) for (const next of pending.splice(0)) fail(next, described.message);
+        },
+      )
+      .finally(() => {
+        running--;
+        pump();
+      });
   }
 
   for (const index of options.indices) enqueue(index);
@@ -178,6 +190,12 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
         pending.splice(position, 1);
         pending.unshift(index);
       }
+    },
+    startNow(index) {
+      const position = pending.indexOf(index);
+      if (controller.signal.aborted || position < 0) return;
+      pending.splice(position, 1);
+      start(index, 'user');
     },
     cancel() {
       controller.abort();

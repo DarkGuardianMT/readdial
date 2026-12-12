@@ -32,6 +32,8 @@ export interface Simplification {
   prioritize: (indices: number[]) => void;
   /** The paragraph the reader asked about on the page (a card), or null: it goes first of all. */
   focus: (index: number | null) => void;
+  /** The reader asked for this paragraph in the panel: it starts at once if it is still waiting. */
+  startNow: (index: number) => void;
 }
 
 /**
@@ -123,10 +125,10 @@ export function useSimplification(article: Article | null, settings: Settings, a
       concurrency,
       // No streaming: the original stays readable until the whole simplified
       // paragraph replaces it, so the text does not change while it is read.
-      run: async (text, signal) => {
+      run: async (text, signal, _onText, priority) => {
         const current = providerRef.current;
         if (!current) throw new DOMException('No provider', 'AbortError');
-        const result = await simplifyParagraph(current, text, { level, language: targetLanguage, signal });
+        const result = await simplifyParagraph(current, text, { level, language: targetLanguage, signal, priority });
         return result.text;
       },
       onChange: (index, state) => {
@@ -154,8 +156,9 @@ export function useSimplification(article: Article | null, settings: Settings, a
     },
     focus: (index) => {
       focusRef.current = { article, index };
-      if (index !== null) queueRef.current?.moveToFront(index);
+      if (index !== null) queueRef.current?.startNow(index);
     },
+    startNow: (index) => queueRef.current?.startNow(index),
   };
 }
 

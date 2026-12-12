@@ -1,9 +1,10 @@
 // The panel's side of the local model: starts the worker, loads one model at a
 // time, and passes requests to it one by one (a graphics card gains nothing
-// from two at once). The worker is injected, so this is unit-tested without
-// WebGPU.
+// from two at once). Requests the reader is waiting for go first: a background
+// request that is running is stopped for them and started again afterwards.
+// The worker is injected, so this is unit-tested without WebGPU.
 
-import { ProviderError, type ChatMessage, type ChatOptions, type ChatResult } from '../providers/types';
+import { ProviderError, type ChatMessage, type ChatOptions, type ChatPriority, type ChatResult } from '../providers/types';
 import type { LocalModelId } from './models';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
@@ -57,10 +58,26 @@ interface Session {
   rejectReady: (error: ProviderError) => void;
   downloading: boolean;
   requests: Map<number, Request>;
-  /** Requests run one after the other. */
-  turn: Promise<void>;
+  /** The request that has the worker, or null when it is free. */
+  running: Running | null;
+  /** Requests in line: "user" ones first, each group in order of arrival. */
+  waiting: Waiter[];
   /** Set when the worker was stuck and ended: requests still in line go on with a new one. */
   restarted: boolean;
+}
+
+interface Running {
+  priority: ChatPriority;
+  /** Stops the answer so that a "user" request can go first. */
+  preempt: () => void;
+  /** Asked to make way before its answer started (the model was still loading). */
+  preempted: boolean;
+}
+
+interface Waiter {
+  priority: ChatPriority;
+  start: () => void;
+  fail: (error: ProviderError) => void;
 }
 
 interface Request {
@@ -122,30 +139,98 @@ export class LocalEngine {
       throw new ProviderError('unavailable', 'Another model is being downloaded. Try again when it is done.');
     }
     const session = this.session?.model === model ? this.session : this.start(model, false);
-    const before = session.turn;
-    let finished: () => void = () => {};
-    const mine = new Promise<void>((resolve) => (finished = resolve));
-    // The next request waits for this one and for everything before it, also
-    // when this one gives up early.
-    session.turn = before.then(() => mine);
-    let workerFree: Promise<void> | null = null;
+    const priority = options.priority ?? 'user';
+    // True while this request has the worker: then it is not tried again on a new one.
+    let onWorker = false;
     try {
-      // A cancelled request in line ends now, not when the model gets to it.
-      await untilAborted(Promise.all([session.ready, before]), options.signal);
-      if (this.session !== session) throw stopped();
-      const job = this.run(session, messages, options);
-      workerFree = job.workerFree;
-      return await job.result;
+      // A request that was paused for a "user" request goes back to the front of its group.
+      for (let paused = false; ; paused = true) {
+        // In line from the moment of the call, so requests keep their order.
+        // A cancelled request in line ends now, not when the model gets to it.
+        const slot = await this.acquire(session, priority, paused, options.signal);
+        try {
+          await untilAborted(session.ready, options.signal);
+        } catch (error) {
+          this.release(session);
+          throw error;
+        }
+        if (this.session !== session) throw stopped();
+        if (slot.preempted) {
+          this.release(session);
+          continue;
+        }
+        const preempted = { value: false };
+        const job = this.run(session, messages, options, preempted);
+        onWorker = true;
+        // The next request starts once the worker is free, also when this one gave up early.
+        void job.workerFree.then(() => this.release(session));
+        const result = await job.result;
+        if (!preempted.value) return result;
+        onWorker = false;
+        await job.workerFree;
+      }
     } catch (error) {
       // Waited in line behind an answer that got stuck: go on with the new worker.
-      if (session.restarted && workerFree === null && !options.signal?.aborted) {
+      if (session.restarted && !onWorker && !options.signal?.aborted) {
         return this.chat(model, messages, options);
       }
       throw error;
-    } finally {
-      if (workerFree) void workerFree.then(finished);
-      else finished();
     }
+  }
+
+  /** Waits until this request may use the worker. A "user" request pauses a "background" one. */
+  private acquire(
+    session: Session,
+    priority: ChatPriority,
+    paused: boolean,
+    signal: AbortSignal | undefined,
+  ): Promise<Running> {
+    if (signal?.aborted) return Promise.reject(aborted());
+    if (!session.running && session.waiting.length === 0) return Promise.resolve(this.hold(session, priority));
+    return new Promise<Running>((resolve, reject) => {
+      const onAbort = () => {
+        session.waiting = session.waiting.filter((other) => other !== waiter);
+        reject(aborted());
+      };
+      const waiter: Waiter = {
+        priority,
+        start: () => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve(this.hold(session, priority));
+        },
+        fail: (error) => {
+          signal?.removeEventListener('abort', onAbort);
+          reject(error);
+        },
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      // "user" requests line up after the other "user" ones; a paused
+      // "background" request goes before the other "background" ones.
+      const firstBackground = session.waiting.findIndex((other) => other.priority === 'background');
+      const at = priority === 'user' || paused ? (firstBackground < 0 ? session.waiting.length : firstBackground) : session.waiting.length;
+      session.waiting.splice(at, 0, waiter);
+      if (priority === 'user' && session.running?.priority === 'background') session.running.preempt();
+    });
+  }
+
+  /** Gives the worker to a request; until its answer starts, making way only sets a flag. */
+  private hold(session: Session, priority: ChatPriority): Running {
+    const running: Running = {
+      priority,
+      preempted: false,
+      preempt: () => {
+        running.preempted = true;
+      },
+    };
+    session.running = running;
+    return running;
+  }
+
+  /** The worker is free: the next request in line gets it. */
+  private release(session: Session): void {
+    if (this.session !== session) return;
+    session.running = null;
+    session.waiting.shift()?.start();
   }
 
   /**
@@ -157,6 +242,8 @@ export class LocalEngine {
     session: Session,
     messages: ChatMessage[],
     options: ChatOptions,
+    /** Set when the answer was stopped for a "user" request; it is then only half a text. */
+    preempted: { value: boolean },
   ): { result: Promise<ChatResult>; workerFree: Promise<void> } {
     const id = this.nextId++;
     let free: () => void = () => {};
@@ -190,15 +277,23 @@ export class LocalEngine {
           reject(error);
         },
         onText: (text) => {
-          if (options.signal?.aborted) return;
+          if (options.signal?.aborted || preempted.value) return;
           wait(ANSWER_SILENCE_MS);
           options.onText?.(text);
         },
         onAlive: () => {
-          if (!options.signal?.aborted) wait(ANSWER_SILENCE_MS);
+          if (!options.signal?.aborted && !preempted.value) wait(ANSWER_SILENCE_MS);
         },
       });
       options.signal?.addEventListener('abort', onAbort, { once: true });
+      if (session.running) {
+        session.running.preempt = () => {
+          if (preempted.value || options.signal?.aborted || !session.requests.has(id)) return;
+          preempted.value = true;
+          session.worker.postMessage({ type: 'interrupt' });
+          wait(INTERRUPT_SILENCE_MS);
+        };
+      }
       wait(ANSWER_SILENCE_MS);
       session.worker.postMessage({
         type: 'chat',
@@ -237,7 +332,8 @@ export class LocalEngine {
       rejectReady,
       downloading: allowDownload,
       requests: new Map(),
-      turn: Promise.resolve(),
+      running: null,
+      waiting: [],
       restarted: false,
     };
     this.session = session;
@@ -314,6 +410,7 @@ export class LocalEngine {
     session.worker.terminate();
     session.rejectReady(reason);
     for (const request of session.requests.values()) request.reject(reason);
+    for (const waiter of session.waiting.splice(0)) waiter.fail(reason);
   }
 
   private setStatus(status: EngineStatus): void {

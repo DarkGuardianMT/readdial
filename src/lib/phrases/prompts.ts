@@ -37,6 +37,33 @@ export function PHRASE_PROMPT_V1({ level, language, helpLanguage }: PhrasePrompt
   ].join('\n');
 }
 
+/**
+ * For one clicked word only: a short answer, so a slow local model shows it
+ * within seconds. The rest of the paragraph is looked up afterwards with
+ * PHRASE_PROMPT_V1. Not measured on the eval set yet.
+ */
+export function CLICKED_PHRASE_PROMPT_V1({ level, language, helpLanguage }: PhrasePromptInput): string {
+  const target = TARGET_LANGUAGES.find((lang) => lang.code === language)?.label ?? language;
+  const help = HELP_LANGUAGES.find((lang) => lang.code === helpLanguage)?.label ?? helpLanguage;
+  return [
+    `You help someone who is learning ${target} read a text. Their level is CEFR ${level}. Their own language is ${help}.`,
+    `The message ends with a line starting with "${CLICKED_WORD_MARKER}": the reader clicked that word. That line is not part of the text.`,
+    'Give the one phrase in the text that contains the clicked word, and say what it means in this text.',
+    '',
+    'Rules:',
+    '1. If the word belongs to a separable verb, the phrase is the whole verb: split ("hangt ... af"), joined ("toeneemt") or with "te" ("in te nemen").',
+    '2. If the word belongs to a fixed expression or idiom, or to a verb with a fixed preposition that changes the meaning ("afhangen van"), the phrase is the whole expression. Otherwise the phrase is the word alone.',
+    '3. "parts": the exact words from the text, with the same spelling, in the order they appear. Give each piece of a split verb separately: ["hangt", "af"]. Never add words that are not in the text.',
+    `4. "lemma": the dictionary form in ${target}, for example "afhangen van".`,
+    `5. "meaning": a short translation in ${help} (a few words) that fits this sentence.`,
+    `6. "explanation": one short sentence in ${help} about what it means here.`,
+    '7. Exactly one phrase.',
+    '',
+    'Answer with JSON only, nothing else:',
+    '{"phrases":[{"parts":["..."],"lemma":"...","meaning":"...","explanation":"..."}]}',
+  ].join('\n');
+}
+
 export const PHRASE_PROMPTS = {
   v1: PHRASE_PROMPT_V1,
 } as const;

@@ -1,7 +1,7 @@
 // Simplifies one paragraph with any ChatProvider.
 // Pure module: the side panel and the eval script call the same function.
 
-import { ProviderError, type ChatMessage, type ChatProvider, type Usage } from '../providers/types';
+import { ProviderError, type ChatMessage, type ChatProvider, type Usage, type ChatPriority } from '../providers/types';
 import type { Level, TargetLanguage } from '../settings/schema';
 import { LATEST_PROMPT_VERSION, SIMPLIFY_PROMPTS, type PromptVersion } from './prompts';
 
@@ -12,6 +12,8 @@ export interface SimplifyOptions {
   /** Called with the text so far, when the provider can stream. */
   onText?: (text: string) => void;
   signal?: AbortSignal;
+  /** "background" for paragraphs simplified ahead of time; see ChatOptions. */
+  priority?: ChatPriority;
 }
 
 export interface SimplifyResult {
@@ -74,6 +76,7 @@ export async function simplifyParagraph(
     temperature: TEMPERATURE,
     onText: options.onText,
     signal: options.signal,
+    priority: options.priority,
   });
   // A cut-off answer looks like a normal one but leaves out the rest of the
   // paragraph, so it must never be shown as the simplified text.

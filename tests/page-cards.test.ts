@@ -149,6 +149,37 @@ describe('moveToFront', () => {
   });
 });
 
+describe('startNow', () => {
+  it('starts a paragraph the reader asked for at once, as a "user" request', async () => {
+    const calls: string[] = [];
+    const resolvers: ((text: string) => void)[] = [];
+    const queue = startSimplifyQueue({
+      texts: ['a', 'b', 'c', 'd'],
+      indices: [0, 1, 2, 3],
+      concurrency: 1,
+      run: (text, _signal, _onText, priority) =>
+        new Promise((resolve) => {
+          calls.push(`${text}:${priority}`);
+          resolvers.push(resolve);
+        }),
+      onChange: () => {},
+    });
+    queue.startNow(3);
+    expect(calls).toEqual(['a:background', 'd:user']);
+    // Already started: a second click changes nothing.
+    queue.startNow(3);
+    queue.startNow(0);
+    expect(calls).toHaveLength(2);
+    resolvers[1]?.('D');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Still one at a time in the background: "b" waits for "a".
+    expect(calls).toEqual(['a:background', 'd:user']);
+    resolvers[0]?.('A');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toEqual(['a:background', 'd:user', 'b:background']);
+  });
+});
+
 describe('textElements', () => {
   it('finds paragraphs written as divs but not the divs around them', async () => {
     const { parseHTML } = await import('linkedom');

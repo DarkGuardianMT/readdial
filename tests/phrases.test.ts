@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzePhrases, buildPhraseMessages, parsePhraseAnswer, type Phrase } from '@/lib/phrases/analyze';
-import { findParts, locatePhrases, phraseAt, phraseLabel, segmentText, sentenceAt, tokenize, wordAt } from '@/lib/phrases/locate';
+import { findParts, locatePhrases, mergePhrases, phraseAt, phraseLabel, segmentText, sentenceAt, tokenize, wordAt } from '@/lib/phrases/locate';
 import { PHRASE_PROMPT_V1, isPhrasePromptVersion } from '@/lib/phrases/prompts';
 import { ProviderError, type ChatProvider } from '@/lib/providers/types';
 
@@ -177,8 +177,30 @@ describe('analyzePhrases', () => {
     expect(provider.options[0]).toMatchObject({ responseFormat: 'json', temperature: 0.2 });
   });
 
+  it('asks a short question about the clicked word only', async () => {
+    const provider = fake('{"phrases":[{"parts":["hangt","af"],"lemma":"afhangen","meaning":"bağlı olmak"},{"parts":["inkomen"],"meaning":"gelir"}]}');
+    const result = await analyzePhrases(provider, text, { ...opts, focus: text.indexOf('af '), scope: 'clicked', priority: 'user' });
+    expect(result.phrases.map((p) => p.lemma)).toEqual(['afhangen']);
+    expect(provider.options[0]).toMatchObject({ maxTokens: 512, priority: 'user' });
+    const messages = buildPhraseMessages(text, { ...opts, focus: text.indexOf('af '), scope: 'clicked' });
+    expect(messages[0]?.content).toContain('Exactly one phrase');
+    expect(messages[1]?.content).toContain('Clicked word: "af"');
+    // Without a clicked word there is nothing to ask about: the whole paragraph is looked up.
+    const whole = buildPhraseMessages(text, { ...opts, scope: 'clicked' });
+    expect(whole[0]?.content).toContain('At most 12 phrases');
+  });
+
   it('rejects a cut-off answer', async () => {
     await expect(analyzePhrases(fake('{"phrases":[', 'length'), text, opts)).rejects.toThrow(/cut off/);
+  });
+});
+
+describe('mergePhrases', () => {
+  it('adds only phrases that share no word with those already there', () => {
+    const text = 'Verder hangt de korting af van uw inkomen.';
+    const current = locatePhrases(text, [phrase(['hangt', 'af'])]);
+    const extra = locatePhrases(text, [phrase(['hangt']), phrase(['inkomen']), phrase(['korting']), phrase(['inkomen'])]);
+    expect(mergePhrases(current, extra).map((p) => p.lemma)).toEqual(['hangt af', 'inkomen', 'korting']);
   });
 });
 
