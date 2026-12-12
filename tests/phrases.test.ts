@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzePhrases, buildPhraseMessages, parsePhraseAnswer, type Phrase } from '@/lib/phrases/analyze';
-import { findParts, locatePhrases, mergePhrases, phraseAt, phraseLabel, segmentText, sentenceAt, tokenize, wordAt } from '@/lib/phrases/locate';
+import { findParts, locatePhrases, mergePhrases, phraseAt, phraseLabel, segmentText, sentenceAt, sentenceSpanAt, tokenize, wordAt } from '@/lib/phrases/locate';
 import { PHRASE_PROMPT_V1, isPhrasePromptVersion } from '@/lib/phrases/prompts';
 import { ProviderError, type ChatProvider } from '@/lib/providers/types';
 
@@ -103,6 +103,17 @@ describe('segmentText', () => {
     expect(segments.map((s) => s.text).join('')).toBe(text);
     expect(segments.filter((s) => s.phrase === 0).map((s) => s.text)).toEqual(['hangt', 'af van']);
   });
+
+  it('marks the clicked sentence, cutting plain text at its edges', () => {
+    const text = 'Dat is duur. Verder hangt de korting af. Dat klopt.';
+    const located = locatePhrases(text, [phrase(['hangt', 'af'])]);
+    const sentence = sentenceSpanAt(text, text.indexOf('korting'));
+    expect(sentence && text.slice(sentence.start, sentence.end)).toBe('Verder hangt de korting af.');
+    const segments = segmentText(text, located, sentence);
+    expect(segments.map((s) => s.text).join('')).toBe(text);
+    expect(segments.filter((s) => s.inSentence).map((s) => s.text).join('')).toBe('Verder hangt de korting af.');
+    expect(segments.find((s) => s.phrase === 0)?.inSentence).toBe(true);
+  });
 });
 
 describe('parsePhraseAnswer', () => {
@@ -192,6 +203,31 @@ describe('analyzePhrases', () => {
 
   it('rejects a cut-off answer', async () => {
     await expect(analyzePhrases(fake('{"phrases":[', 'length'), text, opts)).rejects.toThrow(/cut off/);
+  });
+});
+
+describe('locatePhrases at the clicked word', () => {
+  const text = 'Ze hebben iets op straat gegooid. Hij heeft servetjes uit een auto gegooid.';
+  const second = text.lastIndexOf('gegooid');
+
+  it('places a word that occurs twice where the reader clicked', () => {
+    const [plain] = locatePhrases(text, [phrase(['gegooid'])]);
+    expect(plain?.spans[0]?.start).toBe(text.indexOf('gegooid'));
+    const [clicked] = locatePhrases(text, [phrase(['gegooid'])], [], second);
+    expect(clicked?.spans[0]?.start).toBe(second);
+  });
+
+  it('gives the clicked place to one phrase only and places the others as usual', () => {
+    const located = locatePhrases(text, [phrase(['heeft', 'gegooid']), phrase(['gegooid'])], [], second);
+    expect(located.map((p) => p.spans.map((span) => span.start))).toEqual([
+      [text.indexOf('heeft'), second],
+      [text.indexOf('gegooid')],
+    ]);
+  });
+
+  it('falls back to the first place when the phrase is not at the click', () => {
+    const [other] = locatePhrases(text, [phrase(['straat'])], [], second);
+    expect(other?.spans[0]?.start).toBe(text.indexOf('straat'));
   });
 });
 

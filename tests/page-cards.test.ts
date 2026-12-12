@@ -88,6 +88,7 @@ describe('cardHelp', () => {
       active: 0,
       looking: false,
       details: { words: 'hangt af', lemma: 'afhangen van', meaning: '-e bağlı olmak', explanation: 'Gelirine bağlı.' },
+      sentenceRange: { start: 0, end: text.length },
     });
   });
 

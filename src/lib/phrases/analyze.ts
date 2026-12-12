@@ -162,7 +162,7 @@ export async function analyzePhrases(
   }
   const parsed = parsePhraseAnswer(result.text);
   const phrases = clicked ? parsed.slice(0, 1) : parsed;
-  const located = locatePhrases(text, phrases, already);
+  const located = locatePhrases(text, phrases, already, options.focus);
   return {
     phrases: located,
     dropped: phrases.length - located.length,

@@ -522,6 +522,16 @@ a {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
+/* The sentence the open card is about (and whose translation it shows). */
+.active-sentence {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-radius: 2px;
+}
+
+.phrase-part.highlight.active-sentence {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
 .phrase-part:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -567,6 +577,22 @@ a {
 
 .phrase-explanation {
   font-size: 14px;
+}
+
+/* A small heading, so it does not read like part of the explanation above. */
+.phrase-card .sentence-label {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sentence-text {
+  padding-left: 8px;
+  border-left: 3px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  font-size: 15px;
 }
 
 .phrase-close {

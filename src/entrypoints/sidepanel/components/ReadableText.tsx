@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react';
 import type { LocatedPhrase } from '@/lib/phrases/analyze';
-import { phraseLabel, segmentText, sentenceAt, wordAt } from '@/lib/phrases/locate';
+import { phraseLabel, segmentText, sentenceAt,
+  sentenceSpanAt, wordAt } from '@/lib/phrases/locate';
 import type { HelpLanguage } from '@/lib/settings/schema';
 import type { TranslationState } from '@/lib/translate/chrome-translator';
 import type { PhraseHelp } from '../hooks/usePhraseHelp';
@@ -106,6 +107,8 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
   const { sentences } = phraseHelp;
   const sentenceOffset = shown?.spans[0]?.start ?? clicked;
   const sentence = sentences && sentenceOffset !== null ? sentenceAt(text, sentenceOffset) : '';
+  // The sentence the card is about is shaded, so the translation's sentence is clear.
+  const sentenceSpan = sentenceOffset !== null && sentenceOffset !== undefined ? sentenceSpanAt(text, sentenceOffset) : null;
   const translation = sentence ? sentences?.get(sentence) : undefined;
   useEffect(() => {
     if (sentence) sentences?.translate(sentence);
@@ -138,14 +141,20 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
         lang={lang}
         onClick={handleClick}
       >
-        {segmentText(text, phrases).map((segment, i) =>
+        {segmentText(text, phrases, sentenceSpan).map((segment, i) =>
           segment.phrase === undefined ? (
-            segment.text
+            segment.inSentence ? (
+              <span key={i} className="active-sentence">
+                {segment.text}
+              </span>
+            ) : (
+              segment.text
+            )
           ) : (
             <button
               key={i}
               type="button"
-              className={`phrase-part${hovered === segment.phrase || active === segment.phrase ? ' highlight' : ''}`}
+              className={`phrase-part${hovered === segment.phrase || active === segment.phrase ? ' highlight' : ''}${segment.inSentence ? ' active-sentence' : ''}`}
               aria-expanded={active === segment.phrase}
               onClick={(event) => {
                 event.stopPropagation();
@@ -239,9 +248,11 @@ function PhraseDetails({
 function SentenceTranslation({ state, helpLanguage }: { state: TranslationState; helpLanguage: HelpLanguage }) {
   return (
     <div className="sentence-translation">
-      <p className="hint">The whole sentence, translated by Chrome</p>
+      <p className="sentence-label">The whole sentence, translated by Chrome</p>
       {state.status === 'done' ? (
-        <p lang={helpLanguage}>{state.text}</p>
+        <p className="sentence-text" lang={helpLanguage}>
+          {state.text}
+        </p>
       ) : (
         <p className="hint">{describeProgress(state)}</p>
       )}

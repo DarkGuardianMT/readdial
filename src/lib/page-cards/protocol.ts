@@ -18,6 +18,8 @@ export interface CardHelp {
   message?: string;
   /** The clicked sentence in the help language (Chrome's translation, next to a local model). */
   sentence?: { text: string } | { progress: string };
+  /** Where the clicked sentence is in the text, to shade it. */
+  sentenceRange?: { start: number; end: number };
 }
 
 /** What the card shows for one paragraph. */

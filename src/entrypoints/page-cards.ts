@@ -120,14 +120,19 @@ export default defineUnlistedScript(() => {
       .words { font-weight: 600; }
       .lemma { color: #59636e; font-weight: 400; }
       .meaning { font-size: 15px; }
-      .explanation, .sentence-label { font-size: 13px; color: #59636e; }
+      .explanation { font-size: 14px; }
+      .sentence-label { margin-top: 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #59636e; }
+      .translation { font-size: 15px; padding-left: 8px; border-left: 3px solid rgba(9, 105, 218, 0.35); }
+      .sentence { background: rgba(9, 105, 218, 0.08); border-radius: 2px; }
       .hint { font-size: 12px; color: #59636e; margin: 6px 0 0; }
       /* Follows the page, not the computer: a dark card on a light news site looks wrong. */
       .card.dark { color: #e6edf3; background: #1f2328; border-color: #3d444d; border-left-color: #4493f8; }
       .card.dark .label, .card.dark .muted, .card.dark .close { color: #9198a1; }
       .card.dark .retry { color: #4493f8; }
       .card.dark .help { border-top-color: #3d444d; }
-      .card.dark .lemma, .card.dark .explanation, .card.dark .sentence-label, .card.dark .hint { color: #9198a1; }
+      .card.dark .lemma, .card.dark .sentence-label, .card.dark .hint { color: #9198a1; }
+      .card.dark .sentence { background: rgba(68, 147, 248, 0.14); }
+      .card.dark .translation { border-left-color: rgba(68, 147, 248, 0.45); }
       .card.dark .phrase.active { background: rgba(68, 147, 248, 0.25); }
     </style>
     <div class="card" role="dialog" aria-label="ReadDial">
@@ -224,18 +229,35 @@ export default defineUnlistedScript(() => {
     }
     const phraseOf = (start: number) =>
       help.phrases.findIndex((spans) => spans.some((span) => start >= span.start && start < span.end));
+    // The clicked sentence goes into one shaded span, so its translation's sentence is clear.
+    const range = help.sentenceRange;
+    const sentence = document.createElement('span');
+    sentence.className = 'sentence';
+    const into = (start: number, end: number) => (range && start >= range.start && end <= range.end ? sentence : element);
+    const addText = (start: number, end: number) => {
+      if (end <= start) return;
+      // Text around the sentence's edges is split so the shading starts and ends exactly there.
+      const cuts = range ? [start, Math.min(Math.max(range.start, start), end), Math.min(Math.max(range.end, start), end), end] : [start, end];
+      for (let i = 0; i < cuts.length - 1; i++) {
+        const from = cuts[i] as number;
+        const to = cuts[i + 1] as number;
+        if (to > from) into(from, to).append(text.slice(from, to));
+      }
+    };
     let last = 0;
     for (const token of tokenize(text)) {
-      if (token.start > last) element.append(text.slice(last, token.start));
+      addText(last, token.start);
       const word = document.createElement('span');
       word.textContent = token.word;
       word.dataset.start = String(token.start);
       const phrase = phraseOf(token.start);
       if (phrase >= 0) word.className = phrase === help.active ? 'phrase active' : 'phrase';
-      element.append(word);
+      into(token.start, token.end).append(word);
+      // The paragraph is not on the page yet, so isConnected cannot tell: check the parent.
+      if (range && token.start >= range.start && sentence.parentNode !== element) element.append(sentence);
       last = token.end;
     }
-    if (last < text.length) element.append(text.slice(last));
+    addText(last, text.length);
     element.addEventListener('click', (event) => {
       if (String(window.getSelection() ?? '').trim() !== '') return;
       const start = (event.target as Element | null)?.closest?.('[data-start]')?.getAttribute('data-start');
@@ -275,7 +297,7 @@ export default defineUnlistedScript(() => {
     if (help.sentence) {
       if ('text' in help.sentence) {
         box.append(add('The whole sentence, translated by Chrome', 'sentence-label'));
-        box.append(add(help.sentence.text, 'meaning', help.helpLanguage));
+        box.append(add(help.sentence.text, 'translation', help.helpLanguage));
       } else {
         box.append(add(help.sentence.progress, 'sentence-label'));
       }

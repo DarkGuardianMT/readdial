@@ -3,7 +3,7 @@ import { browser, type Browser } from 'wxt/browser';
 import { classifyScriptError } from '@/lib/extract/read-page';
 import type { Article } from '@/lib/extract/types';
 import { PAGE_CARDS_PORT, isPageToPanel, type CardContent, type CardHelp, type PanelToPage } from '@/lib/page-cards/protocol';
-import { phraseLabel, sentenceAt, wordAt } from '@/lib/phrases/locate';
+import { phraseLabel, sentenceSpanAt, sentenceAt, wordAt } from '@/lib/phrases/locate';
 import type { Settings } from '@/lib/settings/schema';
 import { changedNumbers } from '@/lib/simplify/numbers';
 import type { TranslationState } from '@/lib/translate/chrome-translator';
@@ -280,6 +280,8 @@ export function cardHelp(
 
   const active = phraseIndexAt(phrases, click.offset);
   const phrase = phrases[active];
+  const range = sentenceSpanAt(text, phrase?.spans[0]?.start ?? click.offset);
+  if (range) help.sentenceRange = range;
   if (phrase) {
     help.active = active;
     help.details = {
