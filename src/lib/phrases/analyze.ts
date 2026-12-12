@@ -8,6 +8,7 @@ import { locatePhrases, sentenceAt, wordAt, type Located } from './locate';
 import {
   CLICKED_PHRASE_PROMPT_V1,
   CLICKED_WORD_MARKER,
+  SENTENCE_TRANSLATION_MARKER,
   LATEST_PHRASE_PROMPT_VERSION,
   PHRASE_PROMPTS,
   type PhrasePromptVersion,
@@ -38,6 +39,8 @@ export interface PhraseOptions {
    * shorter answer, for a slow local model.
    */
   scope?: 'paragraph' | 'clicked';
+  /** With scope "clicked": a machine translation of the clicked sentence, as a hint. */
+  sentenceTranslation?: string;
   promptVersion?: PhrasePromptVersion;
   signal?: AbortSignal;
   /** See ChatOptions: "background" for a lookup the reader did not ask for. */
@@ -83,7 +86,7 @@ const PHRASE_SCHEMA = {
 
 export function buildPhraseMessages(
   text: string,
-  options: Pick<PhraseOptions, 'level' | 'language' | 'helpLanguage' | 'focus' | 'scope' | 'promptVersion'>,
+  options: Pick<PhraseOptions, 'level' | 'language' | 'helpLanguage' | 'focus' | 'scope' | 'sentenceTranslation' | 'promptVersion'>,
 ): ChatMessage[] {
   const clicked = options.scope === 'clicked' && options.focus !== undefined;
   const prompt = clicked ? CLICKED_PHRASE_PROMPT_V1 : PHRASE_PROMPTS[options.promptVersion ?? LATEST_PHRASE_PROMPT_VERSION];
@@ -92,8 +95,10 @@ export function buildPhraseMessages(
   if (word && options.focus !== undefined) {
     user += `\n\n${CLICKED_WORD_MARKER} "${word.word}" in "${sentenceAt(text, options.focus)}"`;
   }
+  const withTranslation = clicked && word !== undefined && Boolean(options.sentenceTranslation);
+  if (withTranslation) user += `\n${SENTENCE_TRANSLATION_MARKER} "${options.sentenceTranslation}"`;
   return [
-    { role: 'system', content: prompt(options) },
+    { role: 'system', content: prompt({ ...options, withTranslation }) },
     { role: 'user', content: user },
   ];
 }

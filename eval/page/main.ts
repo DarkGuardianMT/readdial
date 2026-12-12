@@ -9,7 +9,9 @@ import { LATEST_PHRASE_PROMPT_VERSION } from '../../src/lib/phrases/prompts';
 import { createWebLLMProvider } from '../../src/lib/providers/webllm';
 import { loadLocalModels } from '../../src/lib/settings/storage';
 import { LATEST_PROMPT_VERSION } from '../../src/lib/simplify/prompts';
-import { chromeTranslatorApi, openTranslator } from '../../src/lib/translate/chrome-translator';
+import { CLICKED_WAYS, type TranslateText } from '../../src/lib/phrases/clicked';
+import { chromeTranslatorApi, openTranslator, type Translator } from '../../src/lib/translate/chrome-translator';
+import { CLICKED_RUN_FORMAT, clicksFor, runClickedEval, type ClickedRunFile } from '../clicked-run';
 // Only the dev data: the test split stays out of reach here.
 import paragraphsRaw from '../data/dev.jsonl?raw';
 import sentencesRaw from '../data/phrases-dev.jsonl?raw';
@@ -34,6 +36,8 @@ function element<T extends HTMLElement>(id: string): T {
 const runButton = element<HTMLButtonElement>('run');
 const stopButton = element<HTMLButtonElement>('stop');
 const saveButton = element<HTMLButtonElement>('save');
+const runClickedButton = element<HTMLButtonElement>('run-clicked');
+const saveClickedButton = element<HTMLButtonElement>('save-clicked');
 const status = element('status');
 const bar = element<HTMLProgressElement>('progress');
 
@@ -41,6 +45,7 @@ let gpu = 'unknown';
 const runs: LocalRunFile['runs'] = [];
 let translation: TranslationRun | undefined;
 let controller: AbortController | null = null;
+const clickedRuns: ClickedRunFile['runs'] = [];
 
 function show(text: string, progress?: number): void {
   status.textContent = text;
@@ -150,6 +155,7 @@ async function run(): Promise<void> {
   const opening = element<HTMLInputElement>('translate').checked ? startTranslator(signal) : undefined;
   opening?.catch(() => {}); // Reported by translateAll.
   runButton.disabled = true;
+  runClickedButton.disabled = true;
   stopButton.disabled = false;
   await showModels();
   try {
@@ -182,8 +188,91 @@ async function run(): Promise<void> {
     controller = null;
     stopButton.disabled = true;
     runButton.disabled = false;
+    runClickedButton.disabled = false;
     await showModels();
   }
+}
+
+/**
+ * Opens a translator for every language pair the four ways use. Chrome only
+ * opens one right after a click, so this runs first, before any await.
+ */
+function openTranslators(signal: AbortSignal): TranslateText {
+  const api = chromeTranslatorApi();
+  const open = new Map<string, Promise<Translator>>();
+  const translatorFor = (from: string, to: string) => {
+    if (!api) return Promise.reject(new Error('This browser has no built-in Translator.'));
+    const key = `${from}>${to}`;
+    let opening = open.get(key);
+    if (!opening) {
+      opening = api.create({ sourceLanguage: from, targetLanguage: to, signal });
+      open.set(key, opening);
+    }
+    return opening;
+  };
+  for (const [from, to] of [['nl', HELP_LANGUAGE], ['en', HELP_LANGUAGE]] as const) translatorFor(from, to).catch(() => {});
+  return async (text, from, to) => (await (await translatorFor(from, to)).translate(text)).trim();
+}
+
+async function runClicked(): Promise<void> {
+  const chosen = [...document.querySelectorAll<HTMLInputElement>('#models input:checked')].map((input) => input.value);
+  const { signal } = (controller = new AbortController());
+  const translate = openTranslators(signal);
+  runButton.disabled = true;
+  runClickedButton.disabled = true;
+  stopButton.disabled = false;
+  await showModels();
+  try {
+    for (const { id, label } of ALL_LOCAL_MODELS.filter((model) => chosen.includes(model.id))) {
+      signal.throwIfAborted();
+      const startedAt = new Date().toISOString();
+      try {
+        await load(id);
+        const answers = await runClickedEval(createWebLLMProvider({ model: id, engine: localEngine }), translate, data.sentences, {
+          level: LEVEL,
+          helpLanguage: HELP_LANGUAGE,
+          signal,
+          onProgress: (done, total) => show(`${label}: ${done} of ${total} clicks`, done / total),
+        });
+        clickedRuns.push({ model: id, label, startedAt, answers });
+        log(`${label}: comparison done, ${answers.filter((answer) => answer.error).length} failed.`);
+        saveClickedButton.disabled = false;
+      } catch (error) {
+        signal.throwIfAborted();
+        log(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    show(clickedRuns.length > 0 ? 'Done. Click "Save comparison".' : 'No results.');
+  } catch {
+    show('Stopped.');
+  } finally {
+    localEngine.stop();
+    controller = null;
+    stopButton.disabled = true;
+    runButton.disabled = false;
+    runClickedButton.disabled = false;
+    await showModels();
+  }
+}
+
+function download(json: unknown, name: string): void {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
+function saveClicked(): void {
+  const file: ClickedRunFile = {
+    format: CLICKED_RUN_FORMAT,
+    gpu,
+    userAgent: navigator.userAgent,
+    level: LEVEL,
+    helpLanguage: HELP_LANGUAGE,
+    runs: clickedRuns,
+  };
+  download(file, 'readdial-clicked-eval.json');
 }
 
 function save(): void {
@@ -198,16 +287,15 @@ function save(): void {
     runs,
     ...(translation ? { translation } : {}),
   };
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
-  link.download = 'readdial-local-eval.json';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  download(file, 'readdial-local-eval.json');
 }
 
 async function start(): Promise<void> {
   element('data').textContent =
     `${data.paragraphs.length} paragraphs to simplify to ${LEVEL} and ${data.sentences.length} sentences for phrase help, per model. Nothing is sent anywhere.`;
+  const clicks = data.sentences.reduce((sum, item) => sum + clicksFor(item).length, 0);
+  element('clicked-data').textContent =
+    `Clicks the first word of each of the ${clicks} expected phrases and explains it in ${CLICKED_WAYS.length} ways (${clicks * CLICKED_WAYS.length} answers per model), with Chrome's built-in Translator. Nothing is sent anywhere.`;
   await showModels();
   const support = await checkLocalSupport();
   if (!support.ok) {
@@ -218,8 +306,11 @@ async function start(): Promise<void> {
   gpu = [adapter?.info.vendor, adapter?.info.architecture].filter(Boolean).join(' ') || 'unknown';
   element('gpu').textContent = gpu;
   runButton.disabled = false;
+  runClickedButton.disabled = false;
 }
 
+runClickedButton.addEventListener('click', () => void runClicked());
+saveClickedButton.addEventListener('click', saveClicked);
 runButton.addEventListener('click', () => void run());
 stopButton.addEventListener('click', () => {
   controller?.abort();

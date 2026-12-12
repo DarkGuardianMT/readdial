@@ -9,7 +9,12 @@ export interface PhrasePromptInput {
   level: Level;
   language: TargetLanguage;
   helpLanguage: HelpLanguage;
+  /** The message also has a machine translation of the clicked sentence (clicked-word prompt only). */
+  withTranslation?: boolean;
 }
+
+/** Marks the line with a machine translation of the clicked sentence. */
+export const SENTENCE_TRANSLATION_MARKER = 'Translation of that sentence:';
 
 /** Marks the line the side panel adds when the reader clicked a word. */
 export const CLICKED_WORD_MARKER = 'Clicked word:';
@@ -42,7 +47,7 @@ export function PHRASE_PROMPT_V1({ level, language, helpLanguage }: PhrasePrompt
  * within seconds. The rest of the paragraph is looked up afterwards with
  * PHRASE_PROMPT_V1. Not measured on the eval set yet.
  */
-export function CLICKED_PHRASE_PROMPT_V1({ level, language, helpLanguage }: PhrasePromptInput): string {
+export function CLICKED_PHRASE_PROMPT_V1({ level, language, helpLanguage, withTranslation }: PhrasePromptInput): string {
   const target = TARGET_LANGUAGES.find((lang) => lang.code === language)?.label ?? language;
   const help = HELP_LANGUAGES.find((lang) => lang.code === helpLanguage)?.label ?? helpLanguage;
   return [
@@ -58,9 +63,28 @@ export function CLICKED_PHRASE_PROMPT_V1({ level, language, helpLanguage }: Phra
     `5. "meaning": a short translation in ${help} (a few words) that fits this sentence.`,
     `6. "explanation": one short sentence in ${help} about what it means here.`,
     '7. Exactly one phrase.',
+    ...(withTranslation
+      ? [
+          `8. The line starting with "${SENTENCE_TRANSLATION_MARKER}" is a machine translation of that sentence into ${help}. Use it to find the ${help} words for the phrase, but check them against the text: the translation can be wrong.`,
+        ]
+      : []),
     '',
     'Answer with JSON only, nothing else:',
     '{"phrases":[{"parts":["..."],"lemma":"...","meaning":"...","explanation":"..."}]}',
+  ].join('\n');
+}
+
+/**
+ * Second step of the combined way: the model chooses a meaning from the
+ * candidates instead of writing one, which a small model does more reliably.
+ */
+export function PICK_MEANING_PROMPT_V1({ helpLanguage }: Pick<PhrasePromptInput, 'helpLanguage'>): string {
+  const help = HELP_LANGUAGES.find((lang) => lang.code === helpLanguage)?.label ?? helpLanguage;
+  return [
+    `You check a translation into ${help}. You get a sentence, its machine translation, one phrase from the sentence with its English meaning, and a candidate ${help} meaning.`,
+    `Give the ${help} words that mean the phrase in this sentence. Prefer words from the machine translation when they fit; otherwise the candidate when it fits; otherwise write a short ${help} meaning yourself.`,
+    'Answer with JSON only, nothing else:',
+    '{"meaning":"..."}',
   ].join('\n');
 }
 

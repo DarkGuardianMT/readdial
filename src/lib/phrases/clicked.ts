@@ -1,0 +1,154 @@
+// Four ways to explain one clicked word with a small local model, which finds
+// the phrase well in Dutch but writes Turkish badly, and Chrome's Translator,
+// which translates whole sentences well but single words badly:
+//
+// - "model":    the model writes the meaning in the help language (today).
+// - "english":  the model writes in English; Chrome translates that.
+// - "hint":     the model also gets Chrome's translation of the sentence.
+// - "combined": the model writes in English; Chrome translates the meaning and
+//               the sentence. When the translated meaning is also in the
+//               translated sentence, it is used; otherwise the model picks
+//               the meaning from the candidates in a second, short request.
+//
+// The eval page compares them; the best one is then used in the panel.
+// Pure module: the provider and the translator are passed in.
+
+import type { ChatPriority, ChatProvider, Usage } from '../providers/types';
+import type { HelpLanguage, Level, TargetLanguage } from '../settings/schema';
+import { analyzePhrases, type LocatedPhrase } from './analyze';
+import { sentenceAt } from './locate';
+import { PICK_MEANING_PROMPT_V1 } from './prompts';
+
+export const CLICKED_WAYS = ['model', 'english', 'hint', 'combined'] as const;
+export type ClickedWay = (typeof CLICKED_WAYS)[number];
+
+/** Chrome's Translator, or a stand-in in tests. Languages are codes such as "nl", "en", "tr". */
+export type TranslateText = (text: string, from: string, to: string) => Promise<string>;
+
+export interface ClickedOptions {
+  level: Level;
+  language: TargetLanguage;
+  helpLanguage: HelpLanguage;
+  signal?: AbortSignal;
+  priority?: ChatPriority;
+}
+
+export interface ClickedResult {
+  /** The phrase with the clicked word, with meaning and explanation in the help language. */
+  phrase: LocatedPhrase | null;
+  /** What each step gave, to see later where a wrong answer came from. */
+  steps: {
+    /** The model's own answer before any translation. */
+    model?: { meaning: string; explanation: string };
+    sentenceTranslation?: string;
+    /** "combined": the English meaning, translated. */
+    candidate?: string;
+    /** "combined": the candidate was found in the translated sentence. */
+    agreed?: boolean;
+    /** "combined": the model's choice when they did not agree. */
+    picked?: string;
+  };
+  /** Model requests, for the time a click takes. */
+  requests: number;
+  usage?: Usage;
+}
+
+export async function explainClicked(
+  provider: ChatProvider,
+  translate: TranslateText,
+  text: string,
+  focus: number,
+  way: ClickedWay,
+  options: ClickedOptions,
+): Promise<ClickedResult> {
+  const { level, language, helpLanguage, signal, priority } = options;
+  const base = { level, language, helpLanguage, focus, scope: 'clicked' as const, signal, priority };
+  const sentence = sentenceAt(text, focus);
+  // English help needs no translation at all.
+  if (way === 'model' || helpLanguage === 'en') {
+    const result = await analyzePhrases(provider, text, base);
+    return { phrase: result.phrases[0] ?? null, steps: {}, requests: 1, usage: result.usage };
+  }
+
+  if (way === 'hint') {
+    const sentenceTranslation = await translate(sentence, language, helpLanguage);
+    const result = await analyzePhrases(provider, text, { ...base, sentenceTranslation });
+    return { phrase: result.phrases[0] ?? null, steps: { sentenceTranslation }, requests: 1, usage: result.usage };
+  }
+
+  const english = await analyzePhrases(provider, text, { ...base, helpLanguage: 'en' });
+  const found = english.phrases[0];
+  if (!found) return { phrase: null, steps: {}, requests: 1, usage: english.usage };
+  const model = { meaning: found.meaning, explanation: found.explanation };
+  const [meaning, explanation] = await Promise.all([
+    translate(found.meaning, 'en', helpLanguage),
+    found.explanation ? translate(found.explanation, 'en', helpLanguage) : Promise.resolve(''),
+  ]);
+  if (way === 'english') {
+    return { phrase: { ...found, meaning, explanation }, steps: { model }, requests: 1, usage: english.usage };
+  }
+
+  const sentenceTranslation = await translate(sentence, language, helpLanguage);
+  const agreed = sharesWord(meaning, sentenceTranslation);
+  const steps: ClickedResult['steps'] = { model, sentenceTranslation, candidate: meaning, agreed };
+  if (agreed) return { phrase: { ...found, meaning, explanation }, steps, requests: 1, usage: english.usage };
+
+  const picked = await pickMeaning(provider, { sentence, sentenceTranslation, phrase: found, candidate: meaning }, options);
+  return {
+    phrase: { ...found, meaning: picked || meaning, explanation },
+    steps: { ...steps, picked },
+    requests: 2,
+    usage: english.usage,
+  };
+}
+
+/** Asks the model to choose a meaning; empty when the answer is unusable. */
+async function pickMeaning(
+  provider: ChatProvider,
+  input: { sentence: string; sentenceTranslation: string; phrase: LocatedPhrase; candidate: string },
+  { helpLanguage, signal, priority }: ClickedOptions,
+): Promise<string> {
+  const user = [
+    `Sentence: "${input.sentence}"`,
+    `Machine translation: "${input.sentenceTranslation}"`,
+    `Phrase: "${input.phrase.parts.join(' … ')}" (${input.phrase.lemma}), in English: "${input.phrase.meaning}"`,
+    `Candidate: "${input.candidate}"`,
+  ].join('\n');
+  const result = await provider.chat(
+    [
+      { role: 'system', content: PICK_MEANING_PROMPT_V1({ helpLanguage }) },
+      { role: 'user', content: user },
+    ],
+    {
+      maxTokens: 128,
+      temperature: 0.2,
+      responseFormat: 'json',
+      jsonSchema: { type: 'object', properties: { meaning: { type: 'string' } }, required: ['meaning'] },
+      signal,
+      priority,
+    },
+  );
+  try {
+    const json: unknown = JSON.parse(result.text.slice(result.text.indexOf('{'), result.text.lastIndexOf('}') + 1));
+    const meaning = typeof json === 'object' && json !== null ? (json as { meaning?: unknown }).meaning : undefined;
+    return typeof meaning === 'string' ? meaning.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+const words = (text: string) => text.toLocaleLowerCase('tr').match(/\p{L}+/gu) ?? [];
+
+/**
+ * True when a word of `meaning` and a word of `sentence` start the same way:
+ * Turkish adds endings ("peçete", "peçeteler", "peçeteyi"), so whole words
+ * rarely match. Short words must match exactly; longer ones on 5 letters.
+ */
+export function sharesWord(meaning: string, sentence: string): boolean {
+  const inSentence = words(sentence);
+  return words(meaning).some((word) => {
+    if (word.length < 4) return false;
+    const stem = word.slice(0, Math.min(5, word.length));
+    return inSentence.some((other) => (word.length < 5 ? other === word : other.startsWith(stem)));
+  });
+}

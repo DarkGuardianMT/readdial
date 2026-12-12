@@ -4,6 +4,8 @@
 import { readFileSync } from 'node:fs';
 
 import { runChecks } from './checks';
+import { renderClickedReport } from './clicked-report';
+import { isClickedRunFile } from './clicked-run';
 import { localDate, modelFileName, writeReport } from './common';
 import { loadPhraseItems, loadSplit } from './data';
 import { matchAnswers, parseLocalRunFile, type LocalModelRun, type LocalRunFile } from './local-run';
@@ -33,7 +35,20 @@ function facts(file: LocalRunFile, run: LocalModelRun, answers: LocalModelRun['s
 }
 
 export function writeLocalReports(path: string, outDir: string): string[] {
-  const file = parseLocalRunFile(readFileSync(path, 'utf8'));
+  const raw = readFileSync(path, 'utf8');
+  const clicked: unknown = (() => {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  })();
+  if (isClickedRunFile(clicked)) {
+    const date = localDate(new Date(clicked.runs[0]?.startedAt ?? Date.now()));
+    const base = `${date}-clicked-word-${clicked.level}-${clicked.helpLanguage}`;
+    return [writeReport(outDir, base, renderClickedReport(clicked, loadPhraseItems()), clicked)];
+  }
+  const file = parseLocalRunFile(raw);
   const { level, helpLanguage, promptVersion, phrasePromptVersion } = file;
   const written: string[] = [];
   for (const run of file.runs) {
