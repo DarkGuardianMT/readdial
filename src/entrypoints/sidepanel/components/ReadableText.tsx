@@ -4,6 +4,7 @@ import { phraseLabel, segmentText, sentenceAt, sentenceSpanAt, stepWord, wordAt 
 import type { HelpLanguage } from '@/lib/settings/schema';
 import type { TranslationState } from '@/lib/translate/chrome-translator';
 import type { PhraseHelp } from '../hooks/usePhraseHelp';
+import { GoogleTranslateLink } from './GoogleTranslateLink';
 
 interface ReadableTextProps {
   text: string;
@@ -134,7 +135,9 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
   const shown = active === null ? undefined : phrases[hovered ?? active] ?? phrases[active];
   const { sentences } = phraseHelp;
   const sentenceOffset = shown?.spans[0]?.start ?? clicked;
-  const sentence = sentences && sentenceOffset !== null ? sentenceAt(text, sentenceOffset) : '';
+  // The sentence the card is about (also when Chrome cannot translate it).
+  const cardSentence = sentenceOffset !== null && sentenceOffset !== undefined ? sentenceAt(text, sentenceOffset) : '';
+  const sentence = sentences ? cardSentence : '';
   // The sentence the card is about is shaded, so the translation's sentence is clear.
   const sentenceSpan = sentenceOffset !== null && sentenceOffset !== undefined ? sentenceSpanAt(text, sentenceOffset) : null;
   const translation = sentence ? sentences?.get(sentence) : undefined;
@@ -250,9 +253,16 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
             notFound && <p className="hint">No explanation was found for “{notFound}”.</p>
           )}
           {translation && <SentenceTranslation state={translation} helpLanguage={helpLanguage} />}
-          <button type="button" className="link-button phrase-close" onClick={close}>
-            Close
-          </button>
+          <div className="phrase-card-actions">
+            {cardSentence && (
+              <GoogleTranslateLink text={cardSentence} from={lang} to={helpLanguage}>
+                Open the sentence in Google Translate
+              </GoogleTranslateLink>
+            )}
+            <button type="button" className="link-button phrase-close" onClick={close}>
+              Close
+            </button>
+          </div>
         </div>
       )}
     </div>

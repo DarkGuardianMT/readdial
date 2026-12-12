@@ -730,3 +730,20 @@ a {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Google Translate: a quiet link, smaller than the reader's own buttons */
+
+.translate-link {
+  color: var(--muted, inherit);
+  font-size: 13px;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.translate-link:hover {
+  color: var(--accent);
+}
+
+.phrase-card-actions {
+  margin-top: 8px;
+}

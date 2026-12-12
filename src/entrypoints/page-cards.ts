@@ -9,6 +9,7 @@
 import { browser, type Browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 import { textElements } from '@/lib/page-cards/elements';
+import { GOOGLE_TRANSLATE_TITLE, googleTranslateUrl } from '@/lib/translate/google-link';
 import { matchBlocks } from '@/lib/page-cards/match';
 import { PAGE_CARDS_PORT, isPanelToPage, type CardContent, type CardHelp, type PageToPanel } from '@/lib/page-cards/protocol';
 import { tokenize } from '@/lib/phrases/locate';
@@ -127,6 +128,11 @@ export default defineUnlistedScript(() => {
       .translation { font-size: 15px; padding-left: 8px; border-left: 3px solid rgba(9, 105, 218, 0.35); }
       .sentence { background: rgba(9, 105, 218, 0.08); border-radius: 2px; }
       .hint { font-size: 12px; color: #59636e; margin: 6px 0 0; }
+      .help .links { margin: 8px 0 0; }
+      .translate-link { font-size: 13px; color: #59636e; text-decoration: underline dotted; text-underline-offset: 3px; }
+      .translate-link:hover { color: #0969da; }
+      .card.dark .translate-link { color: #9198a1; }
+      .card.dark .translate-link:hover { color: #4493f8; }
       /* Follows the page, not the computer: a dark card on a light news site looks wrong. */
       .card.dark { color: #e6edf3; background: #1f2328; border-color: #3d444d; border-left-color: #4493f8; }
       .card.dark .label, .card.dark .muted, .card.dark .close { color: #9198a1; }
@@ -208,7 +214,7 @@ export default defineUnlistedScript(() => {
         }
         const text = renderText(content.text, content.lang, content.help);
         body.append(text);
-        if (content.help) renderHelp(content.help);
+        if (content.help) renderHelp(content.help, content.text, content.lang);
         if (textHadFocus && content.help) text.focus();
         break;
       }
@@ -315,7 +321,7 @@ export default defineUnlistedScript(() => {
   }
 
   /** The meaning of the clicked phrase, and the sentence's translation. */
-  function renderHelp(help: CardHelp) {
+  function renderHelp(help: CardHelp, text: string, lang: string) {
     const add = (text: string, className: string, lang?: string) => {
       const element = document.createElement('p');
       element.className = className;
@@ -346,6 +352,24 @@ export default defineUnlistedScript(() => {
         box.append(add(help.sentence.text, 'translation', help.helpLanguage));
       } else {
         box.append(add(help.sentence.progress, 'sentence-label'));
+      }
+    }
+    // The clicked sentence in Google Translate, opened only when the reader clicks the link.
+    if (help.sentenceRange) {
+      const sentence = text.slice(help.sentenceRange.start, help.sentenceRange.end).trim();
+      if (sentence) {
+        const link = document.createElement('a');
+        link.className = 'translate-link';
+        link.href = googleTranslateUrl(sentence, lang, help.helpLanguage);
+        link.target = '_blank';
+        link.rel = 'noreferrer';
+        link.title = GOOGLE_TRANSLATE_TITLE;
+        link.textContent = 'Open the sentence in Google Translate ↗';
+        link.setAttribute('aria-label', 'Open the sentence in Google Translate (new tab; the text goes to Google)');
+        const row = document.createElement('p');
+        row.className = 'links';
+        row.append(link);
+        box.append(row);
       }
     }
     if (box.childElementCount > 0) body.append(box);

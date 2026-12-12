@@ -12,6 +12,7 @@ import { updateSettings } from '@/lib/settings/storage';
 import { allowCloudSite, cloudSource } from '@/lib/settings/cloud-sites';
 import { changedNumbers } from '@/lib/simplify/numbers';
 import type { ParagraphState } from '@/lib/simplify/queue';
+import { GoogleTranslateLink } from '../components/GoogleTranslateLink';
 import { ReadableText } from '../components/ReadableText';
 import { SetupChoice } from '../components/SetupChoice';
 import { SlowNotice } from '../components/SlowNotice';
@@ -646,15 +647,21 @@ function SimplifiedParagraph({
             helpLanguage={helpLanguage}
             phraseHelp={phraseHelp}
             actions={
-              <button
-                type="button"
-                className="link-button original-toggle"
-                aria-expanded={originalShown}
-                aria-controls={originalId}
-                onClick={onToggleOriginal}
-              >
-                {originalShown ? 'Hide original' : 'Original'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="link-button original-toggle"
+                  aria-expanded={originalShown}
+                  aria-controls={originalId}
+                  onClick={onToggleOriginal}
+                >
+                  {originalShown ? 'Hide original' : 'Original'}
+                </button>
+                {/* The original, not the simplified text: a translation of the real source. */}
+                <GoogleTranslateLink text={original} from={originalLang} to={helpLanguage}>
+                  Translate the original
+                </GoogleTranslateLink>
+              </>
             }
           />
           <div id={originalId} className="original-block" hidden={!originalShown}>
