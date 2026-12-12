@@ -4,6 +4,7 @@
 // Pure module: the side panel and the eval script use exactly this code.
 
 import { HELP_LANGUAGES, TARGET_LANGUAGES, type HelpLanguage, type Level, type TargetLanguage } from '../settings/schema';
+import { PAGE_TEXT_RULE } from '../untrusted';
 
 export interface PhrasePromptInput {
   level: Level;
@@ -68,6 +69,7 @@ export function CLICKED_PHRASE_PROMPT_V1({ level, language, helpLanguage, withTr
     `5. "meaning": a short translation in ${help} (a few words) that fits this sentence.`,
     `6. "explanation": one short sentence in ${help} about what it means here.`,
     '7. Exactly one phrase.',
+    `10. ${PAGE_TEXT_RULE}`,
     ...(withTranslation
       ? [
           `8. The line starting with "${SENTENCE_TRANSLATION_MARKER}" is a machine translation of that sentence into ${help}. Use it to find the ${help} words for the phrase, but check them against the text: the translation can be wrong.`,
@@ -117,13 +119,22 @@ export function SPLIT_VERB_CHECK_PROMPT_V1({ language, helpLanguage }: Pick<Phra
   ].join('\n');
 }
 
+/**
+ * Version 2: version 1, with the text between page-text markers and a rule
+ * that it is data, not instructions (prompt injection; review of 2026-12-11).
+ */
+export function PHRASE_PROMPT_V2(input: PhrasePromptInput): string {
+  return PHRASE_PROMPT_V1(input).replace('\n\nAnswer with JSON only', `\n10. ${PAGE_TEXT_RULE}\n\nAnswer with JSON only`);
+}
+
 export const PHRASE_PROMPTS = {
   v1: PHRASE_PROMPT_V1,
+  v2: PHRASE_PROMPT_V2,
 } as const;
 
 export type PhrasePromptVersion = keyof typeof PHRASE_PROMPTS;
 export const PHRASE_PROMPT_VERSIONS = Object.keys(PHRASE_PROMPTS) as PhrasePromptVersion[];
-export const LATEST_PHRASE_PROMPT_VERSION: PhrasePromptVersion = 'v1';
+export const LATEST_PHRASE_PROMPT_VERSION: PhrasePromptVersion = 'v2';
 
 export function isPhrasePromptVersion(value: string): value is PhrasePromptVersion {
   return Object.hasOwn(PHRASE_PROMPTS, value);

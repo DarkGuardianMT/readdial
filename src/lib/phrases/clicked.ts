@@ -17,7 +17,7 @@
 
 import type { ChatPriority, ChatProvider, Usage } from '../providers/types';
 import type { HelpLanguage, Level, TargetLanguage } from '../settings/schema';
-import { analyzePhrases, type LocatedPhrase, type PhraseOptions } from './analyze';
+import { analyzePhrases, MAX_MEANING_CHARS, type LocatedPhrase, type PhraseOptions } from './analyze';
 import { sentenceAt } from './locate';
 import { PICK_MEANING_PROMPT_V1 } from './prompts';
 
@@ -202,7 +202,8 @@ async function pickMeaning(
   try {
     const json: unknown = JSON.parse(result.text.slice(result.text.indexOf('{'), result.text.lastIndexOf('}') + 1));
     const meaning = typeof json === 'object' && json !== null ? (json as { meaning?: unknown }).meaning : undefined;
-    return typeof meaning === 'string' ? meaning.trim() : '';
+    // A meaning is a few words; anything longer is not one (the caller keeps its candidate).
+    return typeof meaning === 'string' && meaning.trim().length <= MAX_MEANING_CHARS ? meaning.trim() : '';
   } catch {
     return '';
   }

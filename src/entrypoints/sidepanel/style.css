@@ -440,6 +440,23 @@ a {
   margin-bottom: 14px;
 }
 
+/* Text a model wrote has a line beside it; the page's own text does not. */
+.simplified > .readable:first-of-type {
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.original-block::before {
+  content: 'Original, from the page';
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 .readable {
   margin-bottom: 12px;
 }

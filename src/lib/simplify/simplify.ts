@@ -3,7 +3,9 @@
 
 import { ProviderError, type ChatMessage, type ChatProvider, type Usage, type ChatPriority } from '../providers/types';
 import type { Level, TargetLanguage } from '../settings/schema';
-import { LATEST_PROMPT_VERSION, SIMPLIFY_PROMPTS, type PromptVersion } from './prompts';
+import { guessLanguage } from '../extract/language';
+import { asPageText, stripPageTextMarkers } from '../untrusted';
+import { LATEST_PROMPT_VERSION, marksPageText, SIMPLIFY_PROMPTS, type PromptVersion } from './prompts';
 
 export interface SimplifyOptions {
   level: Level;
@@ -34,10 +36,11 @@ export function buildSimplifyMessages(
   text: string,
   options: Pick<SimplifyOptions, 'level' | 'language' | 'promptVersion'>,
 ): ChatMessage[] {
-  const prompt = SIMPLIFY_PROMPTS[options.promptVersion ?? LATEST_PROMPT_VERSION];
+  const version = options.promptVersion ?? LATEST_PROMPT_VERSION;
+  const prompt = SIMPLIFY_PROMPTS[version];
   return [
     { role: 'system', content: prompt(options.level, options.language) },
-    { role: 'user', content: text },
+    { role: 'user', content: marksPageText(version) ? asPageText(text) : text },
   ];
 }
 
@@ -46,7 +49,7 @@ export function buildSimplifyMessages(
  * code fences and quotation marks around the whole answer.
  */
 export function cleanModelOutput(raw: string): string {
-  let text = raw.trim();
+  let text = stripPageTextMarkers(raw).trim();
   const fence = /^```[a-z]*\n([\s\S]*?)\n```$/i.exec(text);
   if (fence?.[1] !== undefined) text = fence[1].trim();
   const quotes: [string, string][] = [
@@ -87,5 +90,34 @@ export async function simplifyParagraph(
   if (simplified === '') {
     throw new ProviderError('bad-response', 'The model sent an empty answer.');
   }
+  const problem = answerProblem(text, simplified);
+  if (problem) throw new ProviderError('bad-response', problem);
   return { text: simplified, model: result.model, promptVersion, usage: result.usage };
+}
+
+/** Far longer than this is not a simplified paragraph. */
+const MAX_LENGTH_FACTOR = 2;
+const LENGTH_ALLOWANCE = 200;
+const WEB_ADDRESS = /\bhttps?:\/\/\S+|\bwww\.\S+/gi;
+
+/**
+ * Why a simplified paragraph must not be shown, or null. The page text may
+ * have talked the model into writing something else (prompt injection), or
+ * the model went wrong on its own: either way the reader sees the original
+ * and a Retry button instead. Pure, unit-tested.
+ */
+export function answerProblem(original: string, simplified: string): string | null {
+  const from = guessLanguage(original);
+  const to = guessLanguage(simplified);
+  if (from && to && from.language !== to.language) {
+    return 'The model answered in another language than the paragraph, so its answer is not shown.';
+  }
+  if (simplified.length > original.length * MAX_LENGTH_FACTOR + LENGTH_ALLOWANCE) {
+    return 'The answer was much longer than the paragraph, so it is not shown.';
+  }
+  const known = new Set((original.match(WEB_ADDRESS) ?? []).map((address) => address.toLowerCase()));
+  if ((simplified.match(WEB_ADDRESS) ?? []).some((address) => !known.has(address.toLowerCase()))) {
+    return 'The answer has a web address that is not in the paragraph, so it is not shown.';
+  }
+  return null;
 }

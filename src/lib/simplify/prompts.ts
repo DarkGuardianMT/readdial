@@ -4,6 +4,7 @@
 // Pure module: no browser APIs, so the eval script uses exactly this code.
 
 import { TARGET_LANGUAGES, type Level, type TargetLanguage } from '../settings/schema';
+import { PAGE_TEXT_RULE } from '../untrusted';
 
 /** What each CEFR level means for the rewritten text. */
 export const LEVEL_DESCRIPTORS_V1: Record<Level, string> = {
@@ -52,13 +53,32 @@ Rules:
 7. Reply with the rewritten paragraph only: no title, no introduction, no notes, no quotation marks, no Markdown.`;
 }
 
+/**
+ * Version 2: version 1, with the paragraph sent between page-text markers and
+ * a rule that it is data, not instructions (prompt injection; review of
+ * 2026-12-11). The user message is built by buildSimplifyMessages.
+ */
+export function SIMPLIFY_PROMPT_V2(level: Level, language: TargetLanguage): string {
+  return `${SIMPLIFY_PROMPT_V1(level, language).replace(
+    'Rewrite the paragraph you receive',
+    'Rewrite the paragraph you receive between the page-text markers',
+  )}
+8. ${PAGE_TEXT_RULE}`;
+}
+
 export const SIMPLIFY_PROMPTS = {
   v1: SIMPLIFY_PROMPT_V1,
+  v2: SIMPLIFY_PROMPT_V2,
 } as const;
+
+/** Versions whose paragraph goes between page-text markers. */
+export function marksPageText(version: PromptVersion): boolean {
+  return version !== 'v1';
+}
 
 export type PromptVersion = keyof typeof SIMPLIFY_PROMPTS;
 export const PROMPT_VERSIONS = Object.keys(SIMPLIFY_PROMPTS) as PromptVersion[];
-export const LATEST_PROMPT_VERSION: PromptVersion = 'v1';
+export const LATEST_PROMPT_VERSION: PromptVersion = 'v2';
 
 export function isPromptVersion(value: string): value is PromptVersion {
   return Object.hasOwn(SIMPLIFY_PROMPTS, value);

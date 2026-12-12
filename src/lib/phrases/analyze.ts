@@ -6,6 +6,7 @@ import { ProviderError, type ChatMessage, type ChatPriority, type ChatProvider, 
 import type { HelpLanguage, Level, TargetLanguage } from '../settings/schema';
 import { locatePhrases, sentenceAt, tokenize, wordAt, type Located } from './locate';
 import { completePhrase, findSplitParticle, splitVerbParticle, withTokens } from './split-verbs';
+import { asPageText } from '../untrusted';
 import {
   CLICKED_PHRASE_PROMPT_V1,
   CLICKED_WORD_MARKER,
@@ -100,8 +101,10 @@ export function buildPhraseMessages(
   options: Pick<PhraseOptions, 'level' | 'language' | 'helpLanguage' | 'focus' | 'scope' | 'sentenceTranslation' | 'promptVersion'>,
 ): ChatMessage[] {
   const clicked = options.scope === 'clicked' && options.focus !== undefined;
-  const prompt = clicked ? CLICKED_PHRASE_PROMPT_V1 : PHRASE_PROMPTS[options.promptVersion ?? LATEST_PHRASE_PROMPT_VERSION];
-  let user = text;
+  const version = options.promptVersion ?? LATEST_PHRASE_PROMPT_VERSION;
+  const prompt = clicked ? CLICKED_PHRASE_PROMPT_V1 : PHRASE_PROMPTS[version];
+  // The page text goes between markers (v1 of the paragraph prompt predates them).
+  let user = clicked || version !== 'v1' ? asPageText(text) : text;
   const word = options.focus !== undefined ? wordAt(text, options.focus) : undefined;
   if (word && options.focus !== undefined) {
     user += `\n\n${CLICKED_WORD_MARKER} "${word.word}" in "${sentenceAt(text, options.focus)}"`;
@@ -143,6 +146,8 @@ export function parsePhraseAnswer(raw: string): Phrase[] {
       : [];
     const { lemma, meaning, explanation } = entry;
     if (parts.length === 0 || typeof meaning !== 'string' || meaning.trim() === '') continue;
+    // A meaning is a few words and an explanation one sentence: far longer is not phrase help.
+    if (!fitsPhraseHelp(meaning, explanation)) continue;
     phrases.push({
       parts,
       lemma: typeof lemma === 'string' ? lemma.trim() : parts.join(' '),
@@ -274,7 +279,7 @@ export function parseSplitVerbAnswer(
   if (!json.separable) return { separable: false };
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
   const meaning = text(json.meaning);
-  if (meaning === '') return null;
+  if (meaning === '' || !fitsPhraseHelp(meaning, json.explanation)) return null;
   return { separable: true, lemma: text(json.lemma), meaning, explanation: text(json.explanation) };
 }
 
@@ -286,6 +291,18 @@ function addUsage(a: Usage | undefined, b: Usage | undefined): Usage | undefined
     outputTokens: a.outputTokens + b.outputTokens,
     ...(cost !== undefined ? { costUsd: cost } : {}),
   };
+}
+
+/** Longest meaning and explanation that are still phrase help. */
+export const MAX_MEANING_CHARS = 120;
+export const MAX_EXPLANATION_CHARS = 400;
+
+function fitsPhraseHelp(meaning: unknown, explanation: unknown): boolean {
+  return (
+    typeof meaning === 'string' &&
+    meaning.trim().length <= MAX_MEANING_CHARS &&
+    (typeof explanation !== 'string' || explanation.trim().length <= MAX_EXPLANATION_CHARS)
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
