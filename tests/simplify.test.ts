@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ProviderError, type ChatMessage, type ChatOptions, type ChatProvider } from '@/lib/providers/types';
 import { LEVELS } from '@/lib/settings/schema';
-import { SIMPLIFY_PROMPT_V1, isPromptVersion } from '@/lib/simplify/prompts';
+import { LATEST_PROMPT_VERSION, LOCAL_PROMPT_VERSION, promptVersionFor, SIMPLIFY_PROMPT_V1, SIMPLIFY_PROMPT_V2, SIMPLIFY_PROMPT_V3, SIMPLIFY_PROMPT_V4, isPromptVersion } from '@/lib/simplify/prompts';
 import { buildSimplifyMessages, cleanModelOutput, simplifyParagraph, answerProblem } from '@/lib/simplify/simplify';
 
 function fakeProvider(reply: string, finishReason?: string) {
@@ -64,6 +64,36 @@ describe('cleanModelOutput', () => {
   });
 });
 
+describe('SIMPLIFY_PROMPT_V3', () => {
+  it('teaches safe rewrites instead of only "keep these words", and keeps the rest of v2', () => {
+    const v2 = SIMPLIFY_PROMPT_V2('A2', 'nl');
+    const v3 = SIMPLIFY_PROMPT_V3('A2', 'nl');
+    expect(v2).toContain('4. Keep every negation');
+    expect(v3).not.toContain('4. Keep every negation');
+    expect(v3).toContain('4. You may split sentences');
+    expect(v3).toContain('Werkt u minder dan 20 uur per week? Dan krijgt u geen toeslag.');
+    expect(v3.replace(/\n4\. You may[\s\S]*?\n5\./, '')).toBe(v2.replace(/\n4\. Keep[\s\S]*?\n5\./, ''));
+  });
+});
+
+describe('SIMPLIFY_PROMPT_V4', () => {
+  it('uses examples no news paragraph is about, and says they show the form only', () => {
+    const v4 = SIMPLIFY_PROMPT_V4('B1', 'nl');
+    expect(v4).toContain('Heeft de kat');
+    expect(v4).not.toContain('Werkt u');
+    expect(v4).toContain('never take words, numbers or topics from the examples');
+    expect(v4).toContain('8. ');
+  });
+});
+
+describe('promptVersionFor', () => {
+  it('gives local models their own version', () => {
+    expect(promptVersionFor('webllm')).toBe(LOCAL_PROMPT_VERSION);
+    expect(promptVersionFor('openrouter')).toBe(LATEST_PROMPT_VERSION);
+    expect(LOCAL_PROMPT_VERSION).toBe('v2');
+  });
+});
+
 describe('simplifyParagraph', () => {
   it('returns the cleaned answer with model, usage and prompt version', async () => {
     const { provider, calls } = fakeProvider('  "U mag vanaf 19 jaar rijden."  ');
@@ -71,7 +101,7 @@ describe('simplifyParagraph', () => {
     expect(result).toEqual({
       text: 'U mag vanaf 19 jaar rijden.',
       model: 'fake-model',
-      promptVersion: 'v2',
+      promptVersion: LATEST_PROMPT_VERSION,
       usage: { inputTokens: 10, outputTokens: 5 },
     });
     expect(calls[0]?.options?.temperature).toBe(0.2);

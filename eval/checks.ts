@@ -3,6 +3,8 @@
 // reviewer (see CHECKLIST.md), not final scores: only a person decides
 // whether the meaning changed.
 
+import { lostMeaning, type MeaningLoss } from './meaning-loss';
+
 export type Score = 0 | 1 | 2;
 
 // ---------------------------------------------------------------------------
@@ -145,6 +147,8 @@ export interface MeaningCheck {
   conditions: { original: number; output: number };
   /** True when either count changed: a human should look closely. */
   changed: boolean;
+  /** The refined check (meaning-loss.ts): meaning words the output lost; fewer false alarms. */
+  lost: MeaningLoss[];
 }
 
 export function checkNegationsAndConditions(original: string, output: string): MeaningCheck {
@@ -161,6 +165,7 @@ export function checkNegationsAndConditions(original: string, output: string): M
     negations,
     conditions,
     changed: negations.original !== negations.output || conditions.original !== conditions.output,
+    lost: lostMeaning(original, output),
   };
 }
 

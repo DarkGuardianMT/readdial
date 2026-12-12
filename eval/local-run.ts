@@ -8,7 +8,7 @@ import { ProviderError, type ChatProvider, type Speed, type Usage } from '../src
 import { analyzePhrases, type LocatedPhrase } from '../src/lib/phrases/analyze';
 import { LATEST_PHRASE_PROMPT_VERSION, type PhrasePromptVersion } from '../src/lib/phrases/prompts';
 import type { HelpLanguage, Level } from '../src/lib/settings/schema';
-import { LATEST_PROMPT_VERSION, type PromptVersion } from '../src/lib/simplify/prompts';
+import { LOCAL_PROMPT_VERSION, type PromptVersion } from '../src/lib/simplify/prompts';
 import { simplifyParagraph } from '../src/lib/simplify/simplify';
 import type { EvalItem, PhraseItem } from './items';
 import type { TranslationRun } from './translation';
@@ -116,7 +116,7 @@ export async function runLocalEval(
         const result = await simplifyParagraph(recording, item.text, {
           level,
           language: 'nl',
-          promptVersion: LATEST_PROMPT_VERSION,
+          promptVersion: LOCAL_PROMPT_VERSION,
           signal,
         });
         return { output: result.text };

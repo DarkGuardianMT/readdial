@@ -8,7 +8,7 @@ import { checkLocalSupport } from '../../src/lib/local/support';
 import { LATEST_PHRASE_PROMPT_VERSION } from '../../src/lib/phrases/prompts';
 import { createWebLLMProvider } from '../../src/lib/providers/webllm';
 import { loadLocalModels } from '../../src/lib/settings/storage';
-import { LATEST_PROMPT_VERSION } from '../../src/lib/simplify/prompts';
+import { LOCAL_PROMPT_VERSION } from '../../src/lib/simplify/prompts';
 import { CLICKED_WAYS, type TranslateText } from '../../src/lib/phrases/clicked';
 import { chromeTranslatorApi, openTranslator, type Translator } from '../../src/lib/translate/chrome-translator';
 import { CLICKED_RUN_FORMAT, clicksFor, runClickedEval, type ClickedRunFile } from '../clicked-run';
@@ -282,7 +282,7 @@ function save(): void {
     userAgent: navigator.userAgent,
     level: LEVEL,
     helpLanguage: HELP_LANGUAGE,
-    promptVersion: LATEST_PROMPT_VERSION,
+    promptVersion: LOCAL_PROMPT_VERSION,
     phrasePromptVersion: LATEST_PHRASE_PROMPT_VERSION,
     runs,
     ...(translation ? { translation } : {}),

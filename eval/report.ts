@@ -1,6 +1,7 @@
 // Turns the results of one eval run into a Markdown report.
 
 import { formatUsd } from '../src/lib/budget/format';
+import { describeLoss } from './meaning-loss';
 import type { Usage } from '../src/lib/providers/types';
 import type { ParagraphChecks } from './checks';
 import type { EvalItem, Split } from './items';
@@ -109,6 +110,8 @@ export function renderReport(run: RunInfo): string {
   lines.push('These are hints from `eval/checks.ts`. A person decides the final scores (see `eval/CHECKLIST.md`).', '');
   lines.push(`- **Numbers (question 3):** ${numbersKept} all kept, ${numbersDropped.length} with a number left out${ids(numbersDropped)}, ${numbersChanged.length} with a new or changed number${ids(numbersChanged)}.`);
   lines.push(`- **Negation or condition count changed (question 4):** ${meaningFlags.length}${ids(meaningFlags)}. Read these closely.`);
+  const lostFlags = answered.filter((r) => (r.checks?.meaning.lost ?? []).length > 0).map((r) => r.item.id);
+  lines.push(`- **Meaning words lost (refined check, fewer false alarms):** ${lostFlags.length}${ids(lostFlags)}.`);
   lines.push(`- **Not recognised as Dutch:** ${notDutch.length}${ids(notDutch)}.`);
   lines.push(`- **Format problems** (introduction, Markdown, several paragraphs): ${formatFlags.length}${ids(formatFlags)}.`);
   if (checks.length > 0) {
@@ -164,7 +167,7 @@ export function renderReport(run: RunInfo): string {
     lines.push(`- Numbers: ${numbersSummary(c)}. Original: ${c.numbers.original.join(', ') || 'none'}.`);
     const negWords = (counts: Record<string, number>) =>
       Object.entries(counts).map(([word, n]) => (n > 1 ? `${word} ×${n}` : word)).join(', ') || 'none';
-    lines.push(`- Negations: ${c.meaning.negations.original} → ${c.meaning.negations.output} (${negWords(c.meaning.negations.originalWords)} → ${negWords(c.meaning.negations.outputWords)}). Conditions: ${c.meaning.conditions.original} → ${c.meaning.conditions.output}.`);
+    lines.push(`- Negations: ${c.meaning.negations.original} → ${c.meaning.negations.output} (${negWords(c.meaning.negations.originalWords)} → ${negWords(c.meaning.negations.outputWords)}). Conditions: ${c.meaning.conditions.original} → ${c.meaning.conditions.output}.${c.meaning.lost.length > 0 ? ` Lost: ${describeLoss(c.meaning.lost)}.` : ''}`);
     const n = notes(c);
     if (n.length > 0) lines.push(`- Notes: ${n.join('; ')}.`);
     lines.push('');

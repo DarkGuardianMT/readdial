@@ -4,7 +4,7 @@ import { NOTHING_SENT, type SentText } from '@/lib/providers/counting-provider';
 import { createGuardedProvider } from '@/lib/providers/guarded-provider';
 import type { ChatProvider } from '@/lib/providers/types';
 import { activeModelKey, type Settings } from '@/lib/settings/schema';
-import { LATEST_PROMPT_VERSION } from '@/lib/simplify/prompts';
+import { promptVersionFor } from '@/lib/simplify/prompts';
 import {
   SIMPLIFY_CONCURRENCY,
   readingOrder,
@@ -87,7 +87,8 @@ export function useSimplification(article: Article | null, settings: Settings, a
     [article, maxParagraphs],
   );
   const { level, targetLanguage } = settings;
-  const runKey = enabled ? `${level}|${activeModelKey(settings)}|${LATEST_PROMPT_VERSION}` : null;
+  const promptVersion = promptVersionFor(settings.provider);
+  const runKey = enabled ? `${level}|${activeModelKey(settings)}|${promptVersion}` : null;
   // A local model writes one answer at a time, so a second request would only wait.
   const concurrency = settings.provider === 'webllm' ? 1 : SIMPLIFY_CONCURRENCY;
 
@@ -128,7 +129,13 @@ export function useSimplification(article: Article | null, settings: Settings, a
       run: async (text, signal, _onText, priority) => {
         const current = providerRef.current;
         if (!current) throw new DOMException('No provider', 'AbortError');
-        const result = await simplifyParagraph(current, text, { level, language: targetLanguage, signal, priority });
+        const result = await simplifyParagraph(current, text, {
+          level,
+          language: targetLanguage,
+          promptVersion,
+          signal,
+          priority,
+        });
         return result.text;
       },
       onChange: (index, state) => {
@@ -139,7 +146,7 @@ export function useSimplification(article: Article | null, settings: Settings, a
     });
     queueRef.current = queue;
     return () => queue.cancel();
-  }, [article, runKey, indices, level, targetLanguage, concurrency]);
+  }, [article, runKey, indices, level, targetLanguage, concurrency, promptVersion]);
 
   return {
     states,

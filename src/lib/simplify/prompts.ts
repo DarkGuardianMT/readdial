@@ -66,9 +66,67 @@ export function SIMPLIFY_PROMPT_V2(level: Level, language: TargetLanguage): stri
 8. ${PAGE_TEXT_RULE}`;
 }
 
+const KEEP_RULE_V1 =
+  '4. Keep every negation (for example "niet", "geen", "nooit", "niemand", "niets") and every condition (for example "als", "tenzij", "alleen als", "Heeft u …? Dan …"). A condition must stay a condition; never turn it into a general fact.';
+
+/**
+ * Rule 4 of version 3: instead of "keep these words", how to rewrite them
+ * safely. Simplifying (above all at A2: short sentences, almost no
+ * subordinate clauses) means splitting sentences and changing conjunctions;
+ * a rule that only says "keep" can push the model to drop the condition or
+ * to keep the long sentence. The examples are made up, not from the eval set.
+ */
+const KEEP_RULE_V3 = `4. You may split sentences, change the word order and replace conjunctions, but three kinds of meaning must stay in the text:
+   - "not": niet, geen, nooit, niemand, niets, and words like "onvoldoende" or "zonder";
+   - a condition: als, tenzij, alleen als, zolang, indien;
+   - uncertainty: misschien, waarschijnlijk, mogelijk, vermoedelijk, zou.
+   A condition stays a condition and uncertainty stays uncertainty; never turn them into a plain fact. To split a sentence with a condition, ask a question and answer with "Dan". For example:
+   - "Als u minder dan 20 uur per week werkt, krijgt u geen toeslag." → "Werkt u minder dan 20 uur per week? Dan krijgt u geen toeslag."
+   - "Huurders die hun huur niet op tijd betalen, krijgen een boete." → "Betaalt een huurder de huur niet op tijd? Dan krijgt hij een boete."
+   - "De brand is vermoedelijk door kortsluiting ontstaan." → "De brand komt waarschijnlijk door kortsluiting."
+   - "Tenzij het gaat sneeuwen, rijdt de bus." → "De bus rijdt. Alleen als het gaat sneeuwen, rijdt de bus niet."`;
+
+/**
+ * Version 3: version 2 with rule 4 rewritten from "keep these words" to "how
+ * to rewrite them safely" (2026-12-12; reports/2026-12-12-meaning-check-precision.md).
+ */
+export function SIMPLIFY_PROMPT_V3(level: Level, language: TargetLanguage): string {
+  const v2 = SIMPLIFY_PROMPT_V2(level, language);
+  if (!v2.includes(KEEP_RULE_V1)) throw new Error('Prompt v2 changed: rule 4 not found.');
+  return v2.replace(KEEP_RULE_V1, KEEP_RULE_V3);
+}
+
+/**
+ * Rule 4 of version 4. Measured on v3: a local model (Qwen3.5 4B) copied an
+ * example into a paragraph ("Werkt u minder dan 35 minuten?" in a text about
+ * train tickets). The examples are now about cats, plants and cake, which no
+ * news paragraph is about, so a copy stands out; the rule says they show the
+ * form only. A part that says which people or things are meant ("die …") must
+ * stay: v3 still dropped one, and its "niet" with it.
+ */
+const KEEP_RULE_V4 = `4. You may split sentences, change the word order and replace conjunctions, but three kinds of meaning must stay in the text:
+   - "not": niet, geen, nooit, niemand, niets, and words like "onvoldoende" or "zonder";
+   - a condition: als, tenzij, alleen als, zolang, indien;
+   - uncertainty: misschien, waarschijnlijk, mogelijk, vermoedelijk, zou.
+   A condition stays a condition and uncertainty stays uncertainty; never turn them into a plain fact. A part that says which people or things are meant ("die …", "dat …") must stay too; make it a sentence of its own if needed. To split a sentence with a condition, ask a question and answer with "Dan".
+   The examples below only show the form. Use the words, facts and topic of the paragraph itself; never take words, numbers or topics from the examples.
+   - "Als de kat 's ochtends honger heeft, krijgt hij geen brokjes maar vis." → "Heeft de kat 's ochtends honger? Dan krijgt hij vis en geen brokjes."
+   - "Planten die je in de winter niet binnen zet, gaan dood." → "Zet je een plant in de winter niet binnen? Dan gaat hij dood."
+   - "De taart is vermoedelijk door de hond opgegeten." → "De hond heeft de taart waarschijnlijk opgegeten."
+   - "Tenzij het regent, spelen de kinderen buiten." → "Regent het niet? Dan spelen de kinderen buiten."`;
+
+/** Version 4: version 3 with examples that cannot be mistaken for content (2026-12-12). */
+export function SIMPLIFY_PROMPT_V4(level: Level, language: TargetLanguage): string {
+  const v2 = SIMPLIFY_PROMPT_V2(level, language);
+  if (!v2.includes(KEEP_RULE_V1)) throw new Error('Prompt v2 changed: rule 4 not found.');
+  return v2.replace(KEEP_RULE_V1, KEEP_RULE_V4);
+}
+
 export const SIMPLIFY_PROMPTS = {
   v1: SIMPLIFY_PROMPT_V1,
   v2: SIMPLIFY_PROMPT_V2,
+  v3: SIMPLIFY_PROMPT_V3,
+  v4: SIMPLIFY_PROMPT_V4,
 } as const;
 
 /** Versions whose paragraph goes between page-text markers. */
@@ -78,7 +136,22 @@ export function marksPageText(version: PromptVersion): boolean {
 
 export type PromptVersion = keyof typeof SIMPLIFY_PROMPTS;
 export const PROMPT_VERSIONS = Object.keys(SIMPLIFY_PROMPTS) as PromptVersion[];
-export const LATEST_PROMPT_VERSION: PromptVersion = 'v2';
+/** The newest version: used with cloud models. */
+export const LATEST_PROMPT_VERSION: PromptVersion = 'v4';
+
+/**
+ * Local models stay on v2 (2026-12-12, reports/2026-12-12-prompt-v3-comparison.md).
+ * With v3/v4, Qwen3.5 4B used the "question + Dan" form too often and in the
+ * wrong places (two conditions joined by "en" became two separate ones, an
+ * invented fact, broken Dutch), so it was no better than v2 and ~1.3 s slower
+ * per paragraph. Cloud models use the form well.
+ */
+export const LOCAL_PROMPT_VERSION: PromptVersion = 'v2';
+
+/** The prompt version for a provider: local models have their own. */
+export function promptVersionFor(providerId: string): PromptVersion {
+  return providerId === 'webllm' ? LOCAL_PROMPT_VERSION : LATEST_PROMPT_VERSION;
+}
 
 export function isPromptVersion(value: string): value is PromptVersion {
   return Object.hasOwn(SIMPLIFY_PROMPTS, value);
