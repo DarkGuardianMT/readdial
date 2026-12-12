@@ -42,6 +42,7 @@ export function describeSimplifyError(error: unknown): QueueError | null {
       error.kind === 'forbidden' ||
       error.kind === 'bad-request' ||
       error.kind === 'device' ||
+      error.kind === 'elsewhere' ||
       error.kind === 'model-missing';
     return { message: describeProviderError(error), stopAll };
   }

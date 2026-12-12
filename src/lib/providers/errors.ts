@@ -14,6 +14,8 @@ const MESSAGES: Record<ProviderErrorKind, string> = {
   device:
     'The local model could not run on this graphics card. Close other heavy tabs or programs and try again, or pick a smaller or a cloud model in Settings.',
   storage: 'There is not enough free disk space for the local model.',
+  elsewhere:
+    'The local model is running in another ReadDial window. Two copies do not fit in graphics memory, so only one window can use it at a time.',
   'model-missing': 'The local model is not complete on this device. Download it again; parts that are still here are kept.',
 };
 

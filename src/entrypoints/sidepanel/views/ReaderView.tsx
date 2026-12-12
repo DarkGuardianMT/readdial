@@ -15,6 +15,7 @@ import { ReadableText } from '../components/ReadableText';
 import { SetupChoice } from '../components/SetupChoice';
 import { SlowNotice } from '../components/SlowNotice';
 import { SmallerModelOffer } from '../components/SmallerModelOffer';
+import { ElsewhereNotice } from '../components/ElsewhereNotice';
 import { useCloudSites } from '../hooks/useCloudSites';
 import { useEngineStatus } from '../hooks/useLocalModel';
 import { useOriginals, type Originals } from '../hooks/useOriginals';
@@ -146,6 +147,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
 
       {setupComplete && <SlowNotice settings={settings} onOpenSettings={onOpenSettings} />}
       {setupComplete && <SmallerModelOffer settings={settings} />}
+      {setupComplete && settings.provider === 'webllm' && <ElsewhereNotice model={settings.localModel} />}
 
       <LevelPicker level={settings.level} onChange={(level) => void saveSettings({ ...settings, level })} />
 

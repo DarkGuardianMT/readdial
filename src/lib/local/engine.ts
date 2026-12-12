@@ -34,6 +34,17 @@ export interface LocalEngineOptions {
   onMissing?: (model: LocalModelId) => void;
   /** An answer finished, with how fast it came. */
   onAnswer?: (model: LocalModelId, speed: Speed, outputTokens: number) => void;
+  /**
+   * Claims the graphics card for one model, across all windows: two copies of
+   * a model do not fit in graphics memory, and on Windows trying can freeze
+   * the computer instead of failing. Resolves to null when another window has
+   * it (with `wait`, waits until it is free). Without it, nothing is claimed.
+   */
+  claimGpu?: (wait: boolean) => Promise<GpuClaim | null>;
+}
+
+export interface GpuClaim {
+  release: () => void;
 }
 
 // A small model can get stuck repeating itself. An answer this long is never a
@@ -66,6 +77,8 @@ interface Session {
   waiting: Waiter[];
   /** Set when the worker was stuck and ended: requests still in line go on with a new one. */
   restarted: boolean;
+  /** Lets other windows use the graphics card again (see claimGpu). */
+  releaseGpu: () => void;
 }
 
 interface Running {
@@ -123,10 +136,13 @@ export class LocalEngine {
     return () => this.listeners.delete(listener);
   };
 
-  /** Downloads the model if needed and loads it. Parts already downloaded are kept. */
-  download(model: LocalModelId): Promise<void> {
+  /**
+   * Downloads the model if needed and loads it. Parts already downloaded are kept.
+   * With `takeOver`, waits for another window to free the graphics card instead of failing.
+   */
+  download(model: LocalModelId, { takeOver = false }: { takeOver?: boolean } = {}): Promise<void> {
     if (this.session?.model === model && this.session.downloading) return this.session.ready;
-    return this.start(model, true).ready;
+    return this.start(model, true, takeOver).ready;
   }
 
   /** Stops a download or frees the graphics memory. */
@@ -317,7 +333,7 @@ export class LocalEngine {
     this.setStatus({ kind: 'idle' });
   }
 
-  private start(model: LocalModelId, allowDownload: boolean): Session {
+  private start(model: LocalModelId, allowDownload: boolean, takeOver = false): Session {
     this.end(stopped());
     const worker = this.options.createWorker();
     let resolveReady: () => void = () => {};
@@ -337,6 +353,7 @@ export class LocalEngine {
       running: null,
       waiting: [],
       restarted: false,
+      releaseGpu: () => {},
     };
     this.session = session;
     this.setStatus({ kind: 'loading', model, progress: 0 });
@@ -397,7 +414,29 @@ export class LocalEngine {
     worker.onerror = (event) => {
       if (this.session === session) this.fail(model, new ProviderError('device', event.message || 'The local model stopped.'));
     };
-    worker.postMessage({ type: 'load', model, allowDownload });
+    const load = () => worker.postMessage({ type: 'load', model, allowDownload });
+    const claimGpu = this.options.claimGpu;
+    if (!claimGpu) {
+      load();
+      return session;
+    }
+    claimGpu(takeOver).then(
+      (claim) => {
+        if (this.session !== session) {
+          claim?.release();
+          return;
+        }
+        if (!claim) {
+          this.fail(model, new ProviderError('elsewhere', ''));
+          return;
+        }
+        session.releaseGpu = claim.release;
+        load();
+      },
+      () => {
+        if (this.session === session) this.fail(model, new ProviderError('device', 'The graphics card could not be claimed.'));
+      },
+    );
     return session;
   }
 
@@ -411,6 +450,7 @@ export class LocalEngine {
     if (!session) return;
     this.session = null;
     session.worker.terminate();
+    session.releaseGpu();
     session.rejectReady(reason);
     for (const request of session.requests.values()) request.reject(reason);
     for (const waiter of session.waiting.splice(0)) waiter.fail(reason);

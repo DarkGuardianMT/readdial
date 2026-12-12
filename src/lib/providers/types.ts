@@ -88,6 +88,7 @@ export type ProviderErrorKind =
   | 'aborted' // cancelled by the caller
   | 'bad-response' // the reply had an unexpected shape
   | 'device' // this computer cannot run the local model, or ran out of graphics memory
+  | 'elsewhere' // the local model runs in another ReadDial window (one at a time)
   | 'storage' // no disk space for the local model
   | 'model-missing'; // the local model has not been downloaded
 

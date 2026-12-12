@@ -4,6 +4,8 @@ import {
   INTERRUPT_SILENCE_MS,
   LOAD_SILENCE_MS,
   LocalEngine,
+  type GpuClaim,
+  type LocalEngineOptions,
   type WorkerLike,
 } from '@/lib/local/engine';
 import { describeLocalError } from '@/lib/local/errors';
@@ -15,7 +17,7 @@ import type { ChatMessage } from '@/lib/providers/types';
 import { createWebLLMProvider } from '@/lib/providers/webllm';
 
 const QWEN = LOCAL_MODELS[0].id;
-const GEMMA = LOCAL_MODELS[1].id;
+const QWEN_2B = LOCAL_MODELS[1].id;
 
 class FakeWorker implements WorkerLike {
   sent: WorkerRequest[] = [];
@@ -36,7 +38,7 @@ class FakeWorker implements WorkerLike {
   }
 }
 
-function setup() {
+function setup(claimGpu?: LocalEngineOptions['claimGpu']) {
   const workers: FakeWorker[] = [];
   const onLoaded = vi.fn();
   const onMissing = vi.fn();
@@ -48,6 +50,7 @@ function setup() {
     },
     onLoaded,
     onMissing,
+    claimGpu,
   });
   const worker = (index = 0) => {
     const found = workers[index];
@@ -140,7 +143,7 @@ describe('LocalEngine', () => {
   it('frees the old model before it loads another one', async () => {
     const { engine, worker } = setup();
     const old = engine.chat(QWEN, ask('a'));
-    void engine.download(GEMMA).catch(() => {});
+    void engine.download(QWEN_2B).catch(() => {});
     expect(worker(0).terminated).toBe(true);
     await expect(old).rejects.toMatchObject({ kind: 'unavailable' });
     worker(1).reply({ type: 'progress', phase: 'downloading', progress: 0.1 });
@@ -362,6 +365,78 @@ describe('LocalEngine when the worker gets stuck', () => {
     await vi.advanceTimersByTimeAsync(LOAD_SILENCE_MS + ANSWER_SILENCE_MS);
     expect(workers).toHaveLength(1);
     expect(engine.getStatus()).toEqual({ kind: 'ready', model: QWEN });
+  });
+});
+
+/** One graphics card shared by several windows, like the Web Lock in local-engine.ts. */
+function sharedGpu() {
+  let held = false;
+  const waiting: ((claim: GpuClaim) => void)[] = [];
+  const claim = (): GpuClaim => {
+    held = true;
+    let released = false;
+    return {
+      release: () => {
+        if (released) return;
+        released = true;
+        held = false;
+        const next = waiting.shift();
+        if (next) next(claim());
+      },
+    };
+  };
+  const claimGpu = (wait: boolean): Promise<GpuClaim | null> => {
+    if (!held) return Promise.resolve(claim());
+    if (!wait) return Promise.resolve(null);
+    return new Promise((resolve) => waiting.push(resolve));
+  };
+  return { claimGpu, isHeld: () => held };
+}
+
+describe('LocalEngine with one graphics card for all windows', () => {
+  it('loads in one window only; the other says where the model is', async () => {
+    const gpu = sharedGpu();
+    const first = setup(gpu.claimGpu);
+    const second = setup(gpu.claimGpu);
+    void first.engine.download(QWEN);
+    await tick();
+    expect(first.worker().sent).toEqual([{ type: 'load', model: QWEN, allowDownload: true }]);
+
+    await expect(second.engine.chat(QWEN, ask('a'))).rejects.toMatchObject({ kind: 'elsewhere' });
+    expect(second.worker().sent).toEqual([]);
+    expect(second.engine.getStatus()).toMatchObject({ kind: 'error', model: QWEN, error: { kind: 'elsewhere' } });
+  });
+
+  it('lets another window take over once this one stops', async () => {
+    const gpu = sharedGpu();
+    const first = setup(gpu.claimGpu);
+    const second = setup(gpu.claimGpu);
+    void first.engine.download(QWEN);
+    await tick();
+    const moved = second.engine.download(QWEN, { takeOver: true });
+    await tick();
+    expect(second.worker().sent).toEqual([]);
+
+    first.engine.stop();
+    await tick();
+    expect(second.worker().sent).toEqual([{ type: 'load', model: QWEN, allowDownload: true }]);
+    second.worker().reply({ type: 'loaded', gpu: 'nvidia' });
+    await moved;
+    expect(second.engine.getStatus()).toEqual({ kind: 'ready', model: QWEN });
+  });
+
+  it('gives the card back when the model fails, and when a claim comes too late', async () => {
+    const gpu = sharedGpu();
+    const { engine, worker } = setup(gpu.claimGpu);
+    void engine.download(QWEN).catch(() => {});
+    await tick();
+    worker().reply({ type: 'load-error', kind: 'device', message: 'Device was lost.' });
+    expect(gpu.isHeld()).toBe(false);
+
+    void engine.download(QWEN).catch(() => {});
+    engine.stop();
+    await tick();
+    expect(gpu.isHeld()).toBe(false);
   });
 });
 

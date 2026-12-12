@@ -3,6 +3,7 @@ import { cachedModelFiles, localEngine, onLocalModelRemoved, removeLocalModel } 
 import { formatGigabytes, getLocalModel, type LocalModelId } from '@/lib/local/models';
 import { describeProviderError } from '@/lib/providers/errors';
 import { useEngineStatus } from '../hooks/useLocalModel';
+import { ElsewhereNotice } from './ElsewhereNotice';
 
 interface LocalModelDownloadProps {
   model: LocalModelId;
@@ -60,14 +61,16 @@ export function LocalModelDownload({ model, downloaded, onStart }: LocalModelDow
             Remove
           </button>
         </p>
-        {mine?.kind === 'error' && <LocalError message={describeProviderError(mine.error)} />}
+        {mine?.kind === 'error' &&
+          (mine.error.kind === 'elsewhere' ? <ElsewhereNotice model={model} /> : <LocalError message={describeProviderError(mine.error)} />)}
       </div>
     );
   }
 
   return (
     <div className="local-download">
-      {mine?.kind === 'error' && <LocalError message={describeProviderError(mine.error)} />}
+      {mine?.kind === 'error' &&
+          (mine.error.kind === 'elsewhere' ? <ElsewhereNotice model={model} /> : <LocalError message={describeProviderError(mine.error)} />)}
       <div>
         <button
           type="button"

@@ -2,12 +2,38 @@
 // the browser's cache.
 
 import { markLocalModel } from '../settings/storage';
-import { LocalEngine, type WorkerLike } from './engine';
+import { LocalEngine, type GpuClaim, type WorkerLike } from './engine';
 import { getLocalModel, isLocalModelId, type LocalModelId } from './models';
 import { SpeedLog } from './speed';
 
 /** How fast the local model answered in this panel. */
 export const localSpeed = new SpeedLog();
+
+const GPU_LOCK = 'readdial-local-model-gpu';
+// The browser frees graphics memory a moment after the worker ends.
+const RELEASE_DELAY_MS = 1000;
+
+/**
+ * One model on the graphics card at a time, across all windows. Every side
+ * panel has its own engine; two copies of Qwen3.5 4B do not fit in 6 GB, and
+ * on Windows trying froze the computer instead of failing (2026-12-12).
+ */
+function claimGpu(wait: boolean): Promise<GpuClaim | null> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (!locks) return Promise.resolve({ release: () => {} });
+  return new Promise((resolve, reject) => {
+    locks
+      .request(GPU_LOCK, { ifAvailable: !wait }, (lock) => {
+        if (!lock) {
+          resolve(null);
+          return undefined;
+        }
+        // The lock is held until this promise settles.
+        return new Promise<void>((free) => resolve({ release: () => setTimeout(free, RELEASE_DELAY_MS) }));
+      })
+      .catch(reject);
+  });
+}
 
 export const localEngine = new LocalEngine({
   createWorker: () =>
@@ -15,15 +41,25 @@ export const localEngine = new LocalEngine({
   onLoaded: (model) => void markLocalModel(model, true),
   onMissing: (model) => void markLocalModel(model, false),
   onAnswer: (model, speed, outputTokens) => localSpeed.add({ model, outputTokens, ...speed }),
+  claimGpu,
 });
 
 // Every side panel (one per window) has its own engine. A model removed in
 // one window must not keep running, or keep downloading, in another.
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('readdial-local-model');
 channel?.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
-  const model = (data as { removing?: unknown } | null)?.removing;
-  if (isLocalModelId(model)) stopIfUsing(model);
+  const message = data as { removing?: unknown; takeOver?: unknown } | null;
+  if (isLocalModelId(message?.removing)) stopIfUsing(message.removing);
+  // Another window wants the graphics card: free it. Its paragraphs here show Retry.
+  const kind = localEngine.getStatus().kind;
+  if (message?.takeOver === true && kind !== 'idle' && kind !== 'error') localEngine.stop();
 });
+
+/** Moves the local model to this window: the window that has it lets go, then this one loads it. */
+export function moveModelHere(model: LocalModelId): Promise<void> {
+  channel?.postMessage({ takeOver: true });
+  return localEngine.download(model, { takeOver: true });
+}
 
 function stopIfUsing(model: LocalModelId): void {
   const status = localEngine.getStatus();
