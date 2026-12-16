@@ -134,7 +134,8 @@ The evaluation scripts and how to run them are described in
 - Local models sometimes change the meaning. Check the original when it matters:
   most wrong numbers are caught and such an answer is not shown, but a changed negation or
   condition is not noticed.
-- Readability does not find the text on every page; pasting always works.
+- Readability does not find the text on every page; you can click the text on the
+  page instead, and pasting always works.
 - Chrome on desktop only; the sentence translation needs Chrome 138 or newer.
 
 ## Roadmap

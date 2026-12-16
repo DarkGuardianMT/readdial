@@ -1,14 +1,16 @@
 // Experiment: help on the page itself. Injected into the current tab only when
 // the reader turns it on in the side panel; never registered as a content
 // script. It marks the paragraphs the panel read and, on a click, shows a card
-// under the paragraph with its simplified text. The model, consent and budget
-// all stay in the side panel; this script only shows what the panel sends.
+// under the paragraph with its simplified text. Other text on the page can be
+// clicked too; the panel then simplifies it under the same rules. The model,
+// consent and budget all stay in the side panel; this script only shows what
+// the panel sends.
 // The page's own text is never changed, and the card lives in a shadow root so
 // the site's styles cannot reach it.
 
 import { browser, type Browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
-import { textElements } from '@/lib/page-cards/elements';
+import { INTERACTIVE, pickableElement, pickedText, textElements } from '@/lib/page-cards/elements';
 import { googleTranslateTitle, googleTranslateUrl } from '@/lib/translate/google-link';
 import { matchBlocks } from '@/lib/page-cards/match';
 import { PAGE_CARDS_PORT, isPanelToPage, type CardContent, type CardHelp, type PageToPanel } from '@/lib/page-cards/protocol';
@@ -16,8 +18,8 @@ import { tokenize } from '@/lib/phrases/locate';
 
 const MARK = 'data-readdial-block';
 const OPEN = 'data-readdial-open';
-/** Clicks on these are the page's own: links and form controls keep working. */
-const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="button"], [contenteditable]';
+/** On the text under the mouse that the panel did not read but that can be clicked too. */
+const PICK = 'data-readdial-pick';
 
 interface Instance {
   stop(): void;
@@ -55,8 +57,8 @@ export default defineUnlistedScript(() => {
 
   const style = document.createElement('style');
   style.textContent = `
-    [${MARK}] { cursor: pointer; }
-    [${MARK}]:hover { outline: 2px dashed rgba(9, 105, 218, 0.45); outline-offset: 3px; border-radius: 2px; }
+    [${MARK}], [${PICK}] { cursor: pointer; }
+    [${MARK}]:hover, [${PICK}]:hover { outline: 2px dashed rgba(9, 105, 218, 0.45); outline-offset: 3px; border-radius: 2px; }
     [${OPEN}] { outline: 2px solid rgba(9, 105, 218, 0.7); outline-offset: 3px; border-radius: 2px; }
   `;
   let marked: Element[] = [];
@@ -74,7 +76,7 @@ export default defineUnlistedScript(() => {
       element.setAttribute(MARK, String(index));
       marked.push(element);
     });
-    if (marked.length > 0) document.head.append(style);
+    document.head.append(style);
     return marked.length;
   }
 
@@ -84,7 +86,26 @@ export default defineUnlistedScript(() => {
       element.removeAttribute(OPEN);
     }
     marked = [];
+    hover(null);
     style.remove();
+  }
+
+  /** The text under the mouse that can be picked. */
+  let hovered: Element | null = null;
+
+  function hover(element: Element | null) {
+    if (element === hovered) return;
+    hovered?.removeAttribute(PICK);
+    hovered = element;
+    hovered?.setAttribute(PICK, '');
+  }
+
+  /** The text at `target` the reader can pick, when it is not one of the panel's paragraphs. */
+  function pickAt(target: Element): Element | null {
+    const element = pickableElement(target);
+    // A hand over plain text means that the site does something itself on a click there.
+    if (element && element !== hovered && getComputedStyle(element).cursor === 'pointer') return null;
+    return element;
   }
 
   // --- The card ---------------------------------------------------------------
@@ -156,11 +177,15 @@ export default defineUnlistedScript(() => {
   /** The word the keyboard cursor is on in the card's text (its start offset). */
   let cursorStart: number | null = null;
   let openElement: Element | null = null;
+  /** The picked text whose index the panel has not sent yet. */
+  let pickedWaiting: string | null = null;
 
-  function openCard(element: Element, index: number) {
+  /** `what`: the index of one of the panel's paragraphs, or the text the reader picked. */
+  function openCard(element: Element, what: number | string) {
     openElement?.removeAttribute(OPEN);
     openElement = element;
-    openIndex = index;
+    openIndex = typeof what === 'number' ? what : null;
+    pickedWaiting = typeof what === 'string' ? what : null;
     element.setAttribute(OPEN, '');
     cursorStart = null;
     label.textContent = 'ReadDial';
@@ -168,14 +193,15 @@ export default defineUnlistedScript(() => {
     card.classList.toggle('dark', pageIsDark());
     if (!host.isConnected) document.documentElement.append(host);
     place();
-    send({ type: 'open', index });
+    send(typeof what === 'number' ? { type: 'open', index: what } : { type: 'pick', text: what });
   }
 
   function closeCard() {
-    if (openIndex === null) return;
-    openElement?.removeAttribute(OPEN);
+    if (openElement === null) return;
+    openElement.removeAttribute(OPEN);
     openElement = null;
     openIndex = null;
+    pickedWaiting = null;
     host.remove();
     send({ type: 'closed' });
   }
@@ -373,19 +399,29 @@ export default defineUnlistedScript(() => {
   // --- Page events ----------------------------------------------------------
 
   const onClick = (event: MouseEvent) => {
+    // Only the reader's own clicks: a page must not be able to make ReadDial send requests.
+    if (!event.isTrusted) return;
     if (event.button !== 0 || event.composedPath().includes(host)) return;
     const target = event.target instanceof Element ? event.target : null;
-    const block = target?.closest(`[${MARK}]`);
     // A click on a link or a button inside the paragraph does what the page wants.
-    if (!block || target?.closest(INTERACTIVE)) {
-      if (!target?.closest(INTERACTIVE)) closeCard();
+    if (target?.closest(INTERACTIVE)) return;
+    const block = target?.closest(`[${MARK}]`) ?? null;
+    const picked = block || !target ? null : pickAt(target);
+    const element = block ?? picked;
+    if (!element) {
+      closeCard();
       return;
     }
     // Selecting text to copy it is not a click on the paragraph.
     if (String(window.getSelection() ?? '').trim() !== '') return;
-    const index = Number(block.getAttribute(MARK));
-    if (index === openIndex) closeCard();
-    else openCard(block, index);
+    if (element === openElement) closeCard();
+    else openCard(element, block ? Number(block.getAttribute(MARK)) : pickedText(element));
+  };
+  /** Shows which other text can be clicked, only for the text under the mouse. */
+  const onOver = (event: MouseEvent) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || event.composedPath().includes(host) || target.closest(`[${MARK}]`)) hover(null);
+    else hover(pickAt(target));
   };
   const onKey = (event: KeyboardEvent) => {
     if (event.key === 'Escape') closeCard();
@@ -402,8 +438,15 @@ export default defineUnlistedScript(() => {
         }
         send({ type: 'ready', found: mark(message.blocks) });
         document.addEventListener('click', onClick, true);
+        document.addEventListener('mouseover', onOver, true);
         document.addEventListener('keydown', onKey, true);
         window.addEventListener('resize', onResize);
+        break;
+      case 'picked':
+        // The reader may have opened or closed another card in the meantime.
+        if (message.text !== pickedWaiting || !openElement) return;
+        pickedWaiting = null;
+        openIndex = message.index;
         break;
       case 'card':
         if (message.index !== openIndex) return;
@@ -423,6 +466,7 @@ export default defineUnlistedScript(() => {
     closeCard();
     unmark();
     document.removeEventListener('click', onClick, true);
+    document.removeEventListener('mouseover', onOver, true);
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('resize', onResize);
   }

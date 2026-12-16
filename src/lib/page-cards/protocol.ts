@@ -33,6 +33,8 @@ export type CardContent =
 export type PanelToPage =
   | { type: 'init'; url: string; blocks: { index: number; text: string }[] }
   | { type: 'card'; index: number; label: string; content: CardContent }
+  /** The index the panel gave to a text the reader picked; its card follows. */
+  | { type: 'picked'; text: string; index: number }
   | { type: 'off' };
 
 export type PageToPanel =
@@ -40,6 +42,8 @@ export type PageToPanel =
   /** The tab shows another page than the one that was read. */
   | { type: 'stale' }
   | { type: 'open'; index: number }
+  /** The reader clicked a text that is not one of the panel's paragraphs. */
+  | { type: 'pick'; text: string }
   | { type: 'retry'; index: number }
   /** The reader clicked the word that starts at `offset` in the card's text. */
   | { type: 'word'; index: number; offset: number }
@@ -57,6 +61,10 @@ export function isPageToPanel(value: unknown): value is PageToPanel {
     case 'open':
     case 'retry':
       return Number.isInteger((value as { index?: unknown }).index);
+    case 'pick': {
+      const text = (value as { text?: unknown }).text;
+      return typeof text === 'string' && text.trim() !== '';
+    }
     case 'word':
       return (
         Number.isInteger((value as { index?: unknown }).index) &&
@@ -77,6 +85,10 @@ export function isPanelToPage(value: unknown): value is PanelToPage {
       return typeof (value as { url?: unknown }).url === 'string' && Array.isArray((value as { blocks?: unknown }).blocks);
     case 'card':
       return Number.isInteger((value as { index?: unknown }).index);
+    case 'picked':
+      return (
+        Number.isInteger((value as { index?: unknown }).index) && typeof (value as { text?: unknown }).text === 'string'
+      );
     case 'off':
       return true;
     default:

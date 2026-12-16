@@ -73,4 +73,21 @@ describe('readActivePage', () => {
     expect(result.ok && result.article.url).toBe('https://www.bbc.com/news/1');
     vi.unstubAllGlobals();
   });
+
+  it('gives the page without text when no article was found, so text can be picked on it', async () => {
+    const { fakeBrowser } = await import('wxt/testing/fake-browser');
+    const { vi } = await import('vitest');
+    const { readActivePage } = await import('@/lib/extract/read-page');
+    vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([{ id: 7, url: 'https://a.nl/x', title: 'A' }] as never);
+    (fakeBrowser as unknown as { scripting: unknown }).scripting = {
+      executeScript: vi.fn(async () => [
+        { result: { ok: false, reason: 'no-article', title: 'A', lang: 'nl', url: 'https://a.nl/x' } },
+      ]),
+    };
+    expect(await readActivePage()).toMatchObject({
+      ok: false,
+      error: 'no-article',
+      page: { source: 'page', url: 'https://a.nl/x', tabId: 7, blocks: [] },
+    });
+  });
 });

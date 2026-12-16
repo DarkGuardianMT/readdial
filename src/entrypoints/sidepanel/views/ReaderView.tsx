@@ -35,7 +35,7 @@ interface ReaderViewProps {
 type ReaderState =
   | { status: 'idle' }
   | { status: 'reading' }
-  | { status: 'error'; error: ReadPageError; detail?: string }
+  | { status: 'error'; error: ReadPageError; detail?: string; page?: Article }
   | { status: 'ready'; article: Article };
 
 const ERROR_MESSAGES: Record<ReadPageError, string> = {
@@ -70,7 +70,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   const cloudAllowed = !cloud || permission === 'allowed';
   const askCloud = setupComplete && !wrongLanguage && typeof permission === 'object' ? (permission?.ask ?? null) : null;
   const cloudBlocked = setupComplete && !wrongLanguage && permission === 'never';
-  const simplification = useSimplification(article, settings, apiKey, setupComplete && cloudAllowed && !wrongLanguage);
+  const simplification = useSimplification(article, settings, apiKey, setupComplete && cloudAllowed && !wrongLanguage, article !== null && anyway === article);
   const originals = useOriginals(article);
   const phraseHelp = usePhraseHelp(simplification.provider, settings, article);
   const pageCards = usePageCards(
@@ -88,6 +88,12 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           ? 'ReadDial does not send this text to the cloud: it could not tell which website it comes from.'
           : null,
   );
+  // "Choose text on the page": turns the help on the page on as soon as the page is shown.
+  const [pickOn, setPickOn] = useState<Article | null>(null);
+  const startPageCards = pageCards.start;
+  useEffect(() => {
+    if (pickOn && pickOn === article) startPageCards();
+  }, [pickOn, article, startPageCards]);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const pasteId = useId();
@@ -124,7 +130,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         setState({ status: 'ready', article: result.article });
         setPasteOpen(false);
       } else {
-        setState({ status: 'error', error: result.error, detail: result.detail });
+        setState({ status: 'error', error: result.error, detail: result.detail, page: result.page });
         setPasteOpen(true);
       }
     } catch (error) {
@@ -136,6 +142,14 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       });
       setPasteOpen(true);
     }
+  }
+
+  /** No article was found: the reader clicks the text on the page instead. */
+  function handlePickOnPage(page: Article) {
+    latestRef.current += 1;
+    setState({ status: 'ready', article: page });
+    setPickOn(page);
+    setPasteOpen(false);
   }
 
   function handleUsePastedText() {
@@ -194,6 +208,11 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         <div className="notice error-notice" role="alert">
           <p>{ERROR_MESSAGES[state.error]}</p>
           {state.detail && <p className="hint">Details: {state.detail}</p>}
+          {state.page?.url && (
+            <button type="button" className="button secondary" onClick={() => handlePickOnPage(state.page as Article)}>
+              Choose text on the page
+            </button>
+          )}
         </div>
       )}
 
@@ -335,7 +354,7 @@ function ArticleView({
       <header className="article-header">
         <h2 className="article-title">{article.title}</h2>
         <p className="hint">
-          {[article.siteName ?? host, `${paragraphs} paragraph${paragraphs === 1 ? '' : 's'}`]
+          {[article.siteName ?? host, paragraphs > 0 && `${paragraphs} paragraph${paragraphs === 1 ? '' : 's'}`]
             .filter(Boolean)
             .join(' · ')}
         </p>
@@ -371,7 +390,7 @@ function ArticleView({
             </p>
           </div>
         )}
-        {provider && <SimplifyStatus simplification={simplification} settings={settings} />}
+        {provider && paragraphs > 0 && <SimplifyStatus simplification={simplification} settings={settings} />}
         {provider && indices.length > 0 && (
           <label className="show-originals">
             <input
@@ -475,9 +494,11 @@ function PageCardsControl({ pageCards }: { pageCards: PageCards }) {
   if (status.kind === 'on') {
     return (
       <p className="hint page-cards" role="status">
-        {status.found === 0
-          ? 'ReadDial found none of these paragraphs on the page itself.'
-          : `Click a paragraph on the page to see it simplified there (${status.found} of ${status.total} found).`}{' '}
+        {status.total === 0
+          ? 'Click a text on the page to see it simplified there.'
+          : status.found === 0
+            ? 'ReadDial found none of these paragraphs on the page itself, but you can click any other text there.'
+            : `Click a paragraph on the page to see it simplified there (${status.found} of ${status.total} found). Other text works too, such as the title.`}{' '}
         <button type="button" className="link-button" onClick={stop}>
           Turn off
         </button>
@@ -504,8 +525,8 @@ function CloudConsent({ site, settings, paragraphs }: { site: string; settings: 
   return (
     <div className="notice cloud-consent" role="region" aria-label="Send text to the cloud">
       <p>
-        Paragraphs from {label} will be sent to OpenRouter, which passes them to the model <strong>{settings.model}</strong>. This page:
-        up to {paragraphs} paragraph{paragraphs === 1 ? '' : 's'}, and the paragraphs you ask about.
+        Paragraphs from {label} will be sent to OpenRouter, which passes them to the model <strong>{settings.model}</strong>. This page:{' '}
+        {paragraphs > 0 ? `up to ${paragraphs} paragraph${paragraphs === 1 ? '' : 's'}, and the texts you click.` : 'only the texts you click.'}
       </p>
       <div className="consent-actions">
         <button type="button" className="button" onClick={() => void allowCloudSite(site)}>

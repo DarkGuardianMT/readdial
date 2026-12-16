@@ -20,7 +20,9 @@ export default defineUnlistedScript((): PageExtractResult => {
       removeNotForReading(untouched);
       article = new Readability(untouched).parse();
     }
-    if (!article?.content) return { ok: false, reason: 'no-article' };
+    if (!article?.content) {
+      return { ok: false, reason: 'no-article', title: document.title, lang: document.documentElement.lang || '', url: location.href };
+    }
 
     return {
       ok: true,

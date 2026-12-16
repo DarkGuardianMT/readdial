@@ -15,7 +15,8 @@ export type PageExtractResult =
        */
       url: string;
     }
-  | { ok: false; reason: 'no-article' }
+  /** Nothing to read was found; the reader can still click text on this page. */
+  | { ok: false; reason: 'no-article'; title: string; lang: string; url: string }
   | { ok: false; reason: 'error'; message: string };
 
 /** An article ready to show in the side panel. */
@@ -48,4 +49,10 @@ export type ReadPageError =
 
 export type ReadPageResult =
   | { ok: true; article: Article }
-  | { ok: false; error: ReadPageError; detail?: string };
+  | {
+      ok: false;
+      error: ReadPageError;
+      detail?: string;
+      /** For "no-article": the page without any text, so the reader can pick text on the page itself. */
+      page?: Article;
+    };

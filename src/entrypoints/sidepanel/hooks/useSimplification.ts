@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Article } from '@/lib/extract/types';
+import { pickIndex, pickRefusal } from '@/lib/page-cards/picks';
 import { NOTHING_SENT, type SentText } from '@/lib/providers/counting-provider';
 import { createGuardedProvider } from '@/lib/providers/guarded-provider';
 import { cloudSource } from '@/lib/settings/cloud-sites';
@@ -31,7 +32,11 @@ export interface Simplification {
   retryFailed: () => void;
   /** Tells which paragraphs are on screen: those are simplified next. */
   prioritize: (indices: number[]) => void;
-  /** The paragraph the reader asked about on the page (a card), or null: it goes first of all. */
+  /** The index of a text the reader picked on the page. Only `focus` has it simplified. */
+  pick: (text: string) => number;
+  /** For a picked text: why it is not simplified, or null. Undefined for the article's own blocks. */
+  pickRefusal: (index: number) => string | null | undefined;
+  /** The paragraph or picked text the reader asked about on the page (a card), or null: it goes first of all. */
   focus: (index: number | null) => void;
   /** The reader asked for this paragraph in the panel: it starts at once if it is still waiting. */
   startNow: (index: number) => void;
@@ -42,13 +47,22 @@ export interface Simplification {
  * shown. Results are kept per level and model, so switching back to a level
  * shows them again without new requests.
  */
-export function useSimplification(article: Article | null, settings: Settings, apiKey: string, enabled: boolean): Simplification {
+export function useSimplification(
+  article: Article | null,
+  settings: Settings,
+  apiKey: string,
+  enabled: boolean,
+  /** The reader chose "Simplify anyway": texts picked on the page are not checked for their language either. */
+  anyLanguage = false,
+): Simplification {
   const [states, setStates] = useState<States>({});
   const queueRef = useRef<SimplifyQueue | null>(null);
   // The paragraphs on screen, so a new queue (another level) starts there too.
   const onScreenRef = useRef<{ article: Article | null; indices: number[] }>({ article: null, indices: [] });
   const focusRef = useRef<{ article: Article | null; index: number | null }>({ article: null, index: null });
   const cacheRef = useRef(new WeakMap<Article, Map<string, States>>());
+  // Texts picked on the page, per article; their indices follow the article's blocks.
+  const picksRef = useRef(new WeakMap<Article, string[]>());
   const [sent, setSent] = useState<{ article: Article | null; total: SentText }>({ article, total: NOTHING_SENT });
   // A new article starts at zero.
   if (sent.article !== article) setSent({ article, total: NOTHING_SENT });
@@ -94,6 +108,27 @@ export function useSimplification(article: Article | null, settings: Settings, a
   const runKey = enabled ? `${level}|${activeModelKey(settings)}|${promptVersion}` : null;
   // A local model writes one answer at a time, so a second request would only wait.
   const concurrency = settings.provider === 'webllm' ? 1 : SIMPLIFY_CONCURRENCY;
+
+  const picksOf = (forArticle: Article): string[] => {
+    let picks = picksRef.current.get(forArticle);
+    if (!picks) {
+      picks = [];
+      picksRef.current.set(forArticle, picks);
+    }
+    return picks;
+  };
+  const refusalOf = (index: number): string | null | undefined => {
+    if (!article || index < article.blocks.length) return undefined;
+    const before = index - article.blocks.length;
+    const text = picksOf(article)[before];
+    return text === undefined ? undefined : pickRefusal(text, before, { targetLanguage, maxPerPage: maxParagraphs, anyLanguage });
+  };
+  /** Simplifies a picked text, unless that was done, is on its way, failed (Retry) or is not allowed. */
+  const simplifyPick = (index: number) => {
+    if (!article || runKey === null || refusalOf(index) !== null) return;
+    if (cacheRef.current.get(article)?.get(runKey)?.[index] !== undefined) return;
+    queueRef.current?.add(index, picksOf(article)[index - article.blocks.length] as string);
+  };
 
   useEffect(() => {
     queueRef.current = null;
@@ -148,6 +183,8 @@ export function useSimplification(article: Article | null, settings: Settings, a
       },
     });
     queueRef.current = queue;
+    // Another level or model while a picked text's card is open: that one again, the other picks when opened.
+    if (focusRef.current.article === article && focusRef.current.index !== null) simplifyPick(focusRef.current.index);
     return () => queue.cancel();
   }, [article, runKey, indices, level, targetLanguage, concurrency, promptVersion]);
 
@@ -166,8 +203,12 @@ export function useSimplification(article: Article | null, settings: Settings, a
     },
     focus: (index) => {
       focusRef.current = { article, index };
-      if (index !== null) queueRef.current?.startNow(index);
+      if (index === null) return;
+      if (refusalOf(index) === undefined) queueRef.current?.startNow(index);
+      else simplifyPick(index);
     },
+    pick: (text) => (article ? pickIndex(article.blocks, indices, picksOf(article), text) : -1),
+    pickRefusal: refusalOf,
     startNow: (index) => queueRef.current?.startNow(index),
   };
 }

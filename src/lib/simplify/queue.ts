@@ -106,6 +106,12 @@ export interface SimplifyQueue {
    * once, beyond the usual number at a time, as a "user" request.
    */
   startNow(index: number): void;
+  /**
+   * Simplifies a text that was not on the list: one the reader picked on the
+   * page. It starts at once, as a "user" request. Asking again for an index
+   * that is still busy changes nothing.
+   */
+  add(index: number, text: string): void;
   /** Stops everything; results that still arrive are ignored. */
   cancel(): void;
 }
@@ -114,6 +120,7 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
   const concurrency = Math.max(1, options.concurrency ?? SIMPLIFY_CONCURRENCY);
   const describeError = options.describeError ?? describeSimplifyError;
   const controller = new AbortController();
+  const texts = [...options.texts];
   const pending: number[] = [];
   const busy = new Set<number>(); // waiting or working
   const failed = new Set<number>();
@@ -124,7 +131,7 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
   };
 
   function enqueue(index: number) {
-    if (busy.has(index) || options.texts[index] === undefined) return;
+    if (busy.has(index) || texts[index] === undefined) return;
     failed.delete(index);
     busy.add(index);
     pending.push(index);
@@ -147,7 +154,7 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
     running++;
     report(index, { status: 'working' });
     options
-      .run(options.texts[index] as string, controller.signal, (text) => report(index, { status: 'working', text }), priority)
+      .run(texts[index] as string, controller.signal, (text) => report(index, { status: 'working', text }), priority)
       .then(
         (text) => {
           busy.delete(index);
@@ -196,6 +203,13 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
       const position = pending.indexOf(index);
       if (controller.signal.aborted || position < 0) return;
       pending.splice(position, 1);
+      start(index, 'user');
+    },
+    add(index, text) {
+      if (controller.signal.aborted || busy.has(index)) return;
+      texts[index] = text;
+      failed.delete(index);
+      busy.add(index);
       start(index, 'user');
     },
     cancel() {

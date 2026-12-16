@@ -5,7 +5,7 @@
 
 import { browser } from 'wxt/browser';
 import { cleanBlocks, countParagraphs, type Block } from './paragraphs';
-import type { PageExtractResult, ReadPageError, ReadPageResult } from './types';
+import type { Article, PageExtractResult, ReadPageError, ReadPageResult } from './types';
 
 const RESTRICTED_PREFIXES = [
   'chrome://',
@@ -85,25 +85,31 @@ export async function readActivePage(): Promise<ReadPageResult> {
 
   if (!result) return { ok: false, error: 'failed', detail: 'The page returned nothing.' };
   if (!result.ok) {
-    return result.reason === 'no-article'
-      ? { ok: false, error: 'no-article' }
-      : { ok: false, error: 'failed', detail: result.message };
+    if (result.reason === 'error') return { ok: false, error: 'failed', detail: result.message };
+    return { ok: false, error: 'no-article', page: toArticle({ ...result, siteName: null }, [], tab.id, tab.title) };
   }
 
   const blocks = cleanBlocks(htmlToBlocks(result.html));
-  if (countParagraphs(blocks) === 0) return { ok: false, error: 'no-article' };
+  if (countParagraphs(blocks) === 0) {
+    return { ok: false, error: 'no-article', page: toArticle(result, [], tab.id, tab.title) };
+  }
+  return { ok: true, article: toArticle(result, blocks, tab.id, tab.title) };
+}
 
+function toArticle(
+  page: { title: string; url: string; siteName: string | null; lang: string },
+  blocks: Block[],
+  tabId: number,
+  tabTitle: string | undefined,
+): Article {
   return {
-    ok: true,
-    article: {
-      source: 'page',
-      title: result.title.trim() || tab.title || 'Untitled page',
-      // The page's own address: it belongs to the text that was read.
-      url: typeof result.url === 'string' && result.url !== '' ? result.url : null,
-      siteName: result.siteName,
-      lang: result.lang,
-      blocks,
-      tabId: tab.id,
-    },
+    source: 'page',
+    title: page.title.trim() || tabTitle || 'Untitled page',
+    // The page's own address: it belongs to the text that was read.
+    url: typeof page.url === 'string' && page.url !== '' ? page.url : null,
+    siteName: page.siteName,
+    lang: page.lang,
+    blocks,
+    tabId,
   };
 }

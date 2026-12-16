@@ -188,3 +188,40 @@ describe('streaming', () => {
     ]);
   });
 });
+
+describe('add', () => {
+  it('starts a picked text at once and lets it be tried again', async () => {
+    const { run, calls } = controllableRun();
+    const { states, onChange } = recorder();
+    const queue = startSimplifyQueue({ texts: ['Een.', 'Twee.'], indices: [0, 1], concurrency: 1, run, onChange });
+    queue.add(2, 'De titel.');
+    expect(calls.map((c) => c.text)).toEqual(['Een.', 'De titel.']);
+    // Already on its way: a second click sends nothing.
+    queue.add(2, 'De titel.');
+    expect(calls).toHaveLength(2);
+
+    calls[1]?.reject(new ProviderError('timeout', 'slow'));
+    await flush();
+    expect(states.get(2)).toMatchObject({ status: 'error' });
+    // Nothing else waits for it: "Twee." still waits for "Een.".
+    expect(calls).toHaveLength(2);
+
+    calls[0]?.resolve('Een!');
+    await flush();
+    queue.retry(2);
+    calls[1 + 1]?.resolve('Twee!');
+    await flush();
+    expect(calls.map((c) => c.text)).toEqual(['Een.', 'De titel.', 'Twee.', 'De titel.']);
+    calls[3]?.resolve('De titel!');
+    await flush();
+    expect(states.get(2)).toEqual({ status: 'done', text: 'De titel!' });
+  });
+
+  it('does nothing after the queue was cancelled', () => {
+    const { run, calls } = controllableRun();
+    const queue = startSimplifyQueue({ texts: [], indices: [], run, onChange: () => {} });
+    queue.cancel();
+    queue.add(0, 'De titel.');
+    expect(calls).toHaveLength(0);
+  });
+});

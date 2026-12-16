@@ -70,8 +70,7 @@ export function usePageCards(
     const index = openRef.current;
     const now = latest.current;
     if (!port || index === null || !now.article) return;
-    const original = now.article.blocks[index]?.text ?? '';
-    const content = cardContent(index, original, now.simplification, now.settings, now.blockedReason);
+    const content = cardContent(index, now.simplification, now.settings, now.blockedReason, now.simplification.pickRefusal(index));
     if (content.kind === 'done' && now.phraseHelp.available) {
       const click = clickRef.current?.index === index && clickRef.current.text === content.text ? clickRef.current : null;
       const state = now.phraseHelp.get(content.text);
@@ -165,6 +164,18 @@ export function usePageCards(
             now.focus(message.index);
             push();
             break;
+          case 'pick': {
+            const index = now.pick(message.text);
+            if (index < 0) return;
+            openRef.current = index;
+            clickRef.current = null;
+            lastSentRef.current = '';
+            // First the index, so the page knows that the card after it is for this text.
+            post(port, { type: 'picked', text: message.text, index });
+            now.focus(index);
+            push();
+            break;
+          }
           case 'retry':
             now.retry(message.index);
             break;
@@ -224,15 +235,17 @@ function cardLabel(settings: Settings, simplification: Simplification): string {
 /** What the card shows for one paragraph. Pure, so it is unit-tested. */
 export function cardContent(
   index: number,
-  original: string,
   simplification: Pick<Simplification, 'states' | 'indices' | 'provider'>,
   settings: Pick<Settings, 'targetLanguage' | 'limits'>,
   blockedReason: string | null,
+  /** For a text the reader picked on the page: why it is not simplified, or null. */
+  pickRefusal?: string | null,
 ): CardContent {
   if (!simplification.provider) {
     return { kind: 'not-simplified', reason: blockedReason ?? 'Nothing is simplified right now.' };
   }
-  if (!simplification.indices.includes(index)) {
+  if (typeof pickRefusal === 'string') return { kind: 'not-simplified', reason: pickRefusal };
+  if (pickRefusal === undefined && !simplification.indices.includes(index)) {
     return {
       kind: 'not-simplified',
       reason: `Only the first ${settings.limits.maxParagraphsPerPage} paragraphs of a page are simplified. You can raise this in Settings.`,

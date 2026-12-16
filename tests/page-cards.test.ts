@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { cardContent, cardHelp } from '@/entrypoints/sidepanel/hooks/usePageCards';
+import { pickableElement, pickedText } from '@/lib/page-cards/elements';
 import { matchBlocks } from '@/lib/page-cards/match';
+import { pickIndex, pickRefusal } from '@/lib/page-cards/picks';
 import { isPageToPanel, isPanelToPage } from '@/lib/page-cards/protocol';
 import { startSimplifyQueue } from '@/lib/simplify/queue';
 import type { ChatProvider } from '@/lib/providers/types';
@@ -36,11 +38,11 @@ describe('cardContent', () => {
   const settings = { targetLanguage: 'nl', limits: { maxParagraphsPerPage: 40, maxCharsPerRequest: 2000 } } as never;
 
   it('says why nothing is simplified', () => {
-    expect(cardContent(1, 'x', { states: {}, indices: [], provider: null }, settings, 'Allow it first.')).toEqual({
+    expect(cardContent(1, { states: {}, indices: [], provider: null }, settings, 'Allow it first.')).toEqual({
       kind: 'not-simplified',
       reason: 'Allow it first.',
     });
-    expect(cardContent(50, 'x', { states: {}, indices: [1], provider }, settings, null)).toMatchObject({
+    expect(cardContent(50, { states: {}, indices: [1], provider }, settings, null)).toMatchObject({
       kind: 'not-simplified',
       reason: expect.stringContaining('first 40 paragraphs'),
     });
@@ -48,7 +50,7 @@ describe('cardContent', () => {
 
   it('shows the simplified text', () => {
     const states = { 1: { status: 'done' as const, text: 'In 1953 brak de dijk.' } };
-    expect(cardContent(1, 'In 1953 brak de dijk.', { states, indices: [1], provider }, settings, null)).toEqual({
+    expect(cardContent(1, { states, indices: [1], provider }, settings, null)).toEqual({
       kind: 'done',
       text: 'In 1953 brak de dijk.',
       lang: 'nl',
@@ -56,12 +58,28 @@ describe('cardContent', () => {
     });
   });
 
+  it('shows a text the reader picked, and says why one is not simplified', () => {
+    const states = { 70: { status: 'done' as const, text: 'Vijf mensen zijn ziek.' } };
+    // Not one of the article's paragraphs, so the page limit does not speak here.
+    expect(cardContent(70, { states, indices: [1], provider }, settings, null, null)).toMatchObject({ kind: 'done' });
+    expect(cardContent(71, { states, indices: [1], provider }, settings, null, null)).toEqual({ kind: 'waiting' });
+    expect(cardContent(72, { states, indices: [1], provider }, settings, null, 'Looks like English.')).toEqual({
+      kind: 'not-simplified',
+      reason: 'Looks like English.',
+    });
+    // Consent or setup missing comes first, for picked text too.
+    expect(cardContent(70, { states, indices: [1], provider: null }, settings, 'Allow it first.', null)).toEqual({
+      kind: 'not-simplified',
+      reason: 'Allow it first.',
+    });
+  });
+
   it('waits, and passes errors on', () => {
-    expect(cardContent(1, 'x', { states: { 1: { status: 'working' } }, indices: [1], provider }, settings, null)).toEqual({
+    expect(cardContent(1, { states: { 1: { status: 'working' } }, indices: [1], provider }, settings, null)).toEqual({
       kind: 'waiting',
     });
     expect(
-      cardContent(1, 'x', { states: { 1: { status: 'error', message: 'Too slow.' } }, indices: [1], provider }, settings, null),
+      cardContent(1, { states: { 1: { status: 'error', message: 'Too slow.' } }, indices: [1], provider }, settings, null),
     ).toEqual({ kind: 'error', message: 'Too slow.' });
   });
 });
@@ -120,6 +138,11 @@ describe('page card messages', () => {
     expect(isPageToPanel({ type: 'ready', found: 2 })).toBe(true);
     expect(isPageToPanel({ type: 'word', index: 2, offset: 14 })).toBe(true);
     expect(isPageToPanel({ type: 'word', index: 2 })).toBe(false);
+    expect(isPageToPanel({ type: 'pick', text: 'Een titel van vier woorden' })).toBe(true);
+    expect(isPageToPanel({ type: 'pick', text: ' ' })).toBe(false);
+    expect(isPageToPanel({ type: 'pick' })).toBe(false);
+    expect(isPanelToPage({ type: 'picked', text: 'Een titel', index: 7 })).toBe(true);
+    expect(isPanelToPage({ type: 'picked', index: 7 })).toBe(false);
     expect(isPageToPanel({ type: 'other' })).toBe(false);
     expect(isPanelToPage({ type: 'init', url: 'https://a.nl/', blocks: [] })).toBe(true);
     expect(isPanelToPage({ type: 'card', index: 1.5 })).toBe(false);
@@ -194,5 +217,88 @@ describe('textElements', () => {
       </div></body></html>`);
     const texts = textElements(document.body as unknown as Element).map((element) => element.textContent?.trim());
     expect(texts).toEqual(['Utrecht - Het duurt nog een maand extra.', 'Ook de knip blijft.', 'Een gewone alinea.', 'Een punt']);
+  });
+});
+
+describe('pickableElement', () => {
+  const pick = async (html: string, selector: string) => {
+    const { parseHTML } = await import('linkedom');
+    const { document } = parseHTML(`<html><body>${html}</body></html>`);
+    const target = document.querySelector(selector) as unknown as Element;
+    const element = pickableElement(target);
+    return element ? pickedText(element) : null;
+  };
+
+  it('finds the text around the click: a title, a list item, a table cell, a caption', async () => {
+    expect(await pick('<h1><span>Vijf mensen ziek na eten</span></h1>', 'span')).toBe('Vijf mensen ziek na eten');
+    expect(await pick('<ul><li>Neem altijd genoeg water <b>mee</b></li></ul>', 'b')).toBe('Neem altijd genoeg water mee');
+    expect(await pick('<table><tr><td>Open op maandag en dinsdag</td></tr></table>', 'td')).toBe('Open op maandag en dinsdag');
+    expect(await pick('<figure><figcaption>De boom op het plein</figcaption></figure>', 'figcaption')).toBe('De boom op het plein');
+    expect(await pick('<div><div class="t">Een alinea in een div.<br>Nog een regel.</div></div>', '.t')).toBe(
+      'Een alinea in een div. Nog een regel.',
+    );
+  });
+
+  it('leaves links, buttons, menus and forms to the page', async () => {
+    expect(await pick('<p>Lees hier <a href="#">het hele verhaal van gisteren</a> en meer tekst erbij</p>', 'a')).toBeNull();
+    expect(await pick('<p>Een alinea met een <button>knop met veel woorden erop</button></p>', 'button')).toBeNull();
+    expect(await pick('<div role="button"><p>Open het menu met alle onderwerpen</p></div>', 'p')).toBeNull();
+    expect(await pick('<nav><p>Alle onderwerpen van deze website</p></nav>', 'p')).toBeNull();
+    expect(await pick('<form><p>Vul hier je naam en adres in</p><input></form>', 'p')).toBeNull();
+    expect(await pick('<div contenteditable="true"><p>Dit schrijft de lezer zelf nu</p></div>', 'p')).toBeNull();
+  });
+
+  it('works on sites that wrap the whole page in a form', async () => {
+    expect(await pick('<form><h1>Titel</h1><p>De gemeente sluit de weg af.</p></form>', 'p')).toBe('De gemeente sluit de weg af.');
+  });
+
+  it('skips very short text, lists of links and the space between blocks', async () => {
+    expect(await pick('<p>Foto: ANP</p>', 'p')).toBeNull();
+    expect(await pick('<ul><li>2 <a href="#">Brand in een loods in Apeldoorn</a></li></ul>', 'li')).toBeNull();
+    expect(await pick('<div class="page"><p>Een gewone alinea met tekst.</p></div>', '.page')).toBeNull();
+  });
+
+  it('leaves scripts, buttons and footnote markers out of the text', async () => {
+    const html = '<div class="t">De dijk brak in 1953<sup>[1]</sup> door.<script>var a = 1;</script><button>Deel</button> 5 km<sup>2</sup></div>';
+    expect(await pick(html, '.t')).toBe('De dijk brak in 1953 door. 5 km2');
+  });
+});
+
+describe('picked texts', () => {
+  const blocks = [
+    { kind: 'paragraph' as const, text: 'De eerste alinea van het artikel.' },
+    { kind: 'heading' as const, text: 'Een kop in het artikel' },
+    { kind: 'paragraph' as const, text: 'De tweede alinea van het artikel.' },
+  ];
+
+  it('numbers them after the article and gives the same text the same number', () => {
+    const picks: string[] = [];
+    expect(pickIndex(blocks, [0, 2], picks, 'Vijf mensen ziek na eten')).toBe(3);
+    expect(pickIndex(blocks, [0, 2], picks, 'Een kop in het artikel')).toBe(4);
+    expect(pickIndex(blocks, [0, 2], picks, ' Vijf mensen  ziek na eten')).toBe(3);
+    expect(picks).toHaveLength(2);
+  });
+
+  it('uses the paragraph the article already has', () => {
+    const picks: string[] = [];
+    expect(pickIndex(blocks, [0, 2], picks, 'De tweede alinea van het artikel.')).toBe(2);
+    expect(picks).toEqual([]);
+    // Past the page limit it is not simplified with the article, but the reader can pick it.
+    expect(pickIndex(blocks, [0], picks, 'De tweede alinea van het artikel.')).toBe(3);
+  });
+
+  it('refuses text in another language and more texts than the page limit', () => {
+    const options = { targetLanguage: 'nl', maxPerPage: 2, anyLanguage: false };
+    const english =
+      'The mayor said that the road will be closed for a month because the bridge is old and it has to be repaired before the winter.';
+    const dutch =
+      'De burgemeester zei dat de weg een maand dicht is omdat de brug oud is en voor de winter moet worden gemaakt door de gemeente.';
+    expect(pickRefusal(dutch, 0, options)).toBeNull();
+    expect(pickRefusal(english, 0, options)).toContain('looks like English');
+    // The reader chose "Simplify anyway" for this page.
+    expect(pickRefusal(english, 0, { ...options, anyLanguage: true })).toBeNull();
+    // Too short to tell the language: allowed.
+    expect(pickRefusal('Breaking news from London', 1, options)).toBeNull();
+    expect(pickRefusal(dutch, 2, options)).toContain('2 texts');
   });
 });
