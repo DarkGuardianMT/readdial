@@ -9,7 +9,7 @@ import type { LocalModelId } from '@/lib/local/models';
 import type { Article, ReadPageError } from '@/lib/extract/types';
 import { LEVELS, TARGET_LANGUAGES, type HelpLanguage, type Level, type Settings } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
-import { allowCloudSite, cloudPermission, type CloudPermission } from '@/lib/settings/cloud-sites';
+import { allowCloudSite, cloudPermission, cloudSiteLabel, type CloudPermission } from '@/lib/settings/cloud-sites';
 import { changedNumbers } from '@/lib/simplify/numbers';
 import type { ParagraphState } from '@/lib/simplify/queue';
 import { GoogleTranslateLink } from '../components/GoogleTranslateLink';
@@ -84,7 +84,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       : wrongLanguage
         ? `This page looks like ${languageName(wrongLanguage)}; ReadDial simplifies Dutch.`
         : askCloud?.kind === 'site'
-        ? `Allow ${askCloud.site} in the ReadDial side panel to have its paragraphs simplified.`
+        ? `Allow ${cloudSiteLabel(askCloud.site)} in the ReadDial side panel to have its paragraphs simplified.`
         : cloudBlocked
           ? 'ReadDial does not send this text to the cloud: it could not tell which website it comes from.'
           : null,
@@ -501,19 +501,20 @@ function PageCardsControl({ pageCards }: { pageCards: PageCards }) {
 
 /** Asked once per site in cloud mode, before any text of it leaves the computer. */
 function CloudConsent({ site, settings, paragraphs }: { site: string; settings: Settings; paragraphs: number }) {
+  const label = cloudSiteLabel(site);
   return (
     <div className="notice cloud-consent" role="region" aria-label="Send text to the cloud">
       <p>
-        Paragraphs from {site} will be sent to OpenRouter, which passes them to the model <strong>{settings.model}</strong>. This page:
+        Paragraphs from {label} will be sent to OpenRouter, which passes them to the model <strong>{settings.model}</strong>. This page:
         up to {paragraphs} paragraph{paragraphs === 1 ? '' : 's'}, and the paragraphs you ask about.
       </p>
       <div className="consent-actions">
         <button type="button" className="button" onClick={() => void allowCloudSite(site)}>
-          Allow for {site}
+          Allow for {label}
         </button>
       </div>
       <p className="hint">
-        ReadDial will not ask again for {site}. Settings → Privacy lists the
+        ReadDial will not ask again for {label}. Settings → Privacy lists the
         sites you allowed. Until then you read the original text.
       </p>
     </div>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Article } from '@/lib/extract/types';
 import { NOTHING_SENT, type SentText } from '@/lib/providers/counting-provider';
 import { createGuardedProvider } from '@/lib/providers/guarded-provider';
+import { cloudSource } from '@/lib/settings/cloud-sites';
 import type { ChatProvider } from '@/lib/providers/types';
 import { activeModelKey, type Settings } from '@/lib/settings/schema';
 import { promptVersionFor } from '@/lib/simplify/prompts';
@@ -70,12 +71,14 @@ export function useSimplification(article: Article | null, settings: Settings, a
     return now.enabled && now.article === forArticle && now.model === model;
   };
 
+  const source = article ? cloudSource(article) : null;
   // Rebuilt on every render, so a new key or new limits apply at once,
   // also to retries of a queue that is already running.
   const provider = enabled
     ? createGuardedProvider(settings, apiKey, {
         onSend: countSent,
         mayStillSend: mayStillSend(article, activeModelKey(settings)),
+        site: source?.kind === 'site' ? source.site : undefined,
       })
     : null;
   const providerRef = useRef(provider);

@@ -13,14 +13,15 @@ import { atomically } from './atomic';
 export type CloudSource =
   /** Pasted by the reader: sent without asking only when the paste box said so. */
   | { kind: 'paste' }
-  /** A web page: sent once the reader allowed this site. */
+  /** A web page: sent once the reader allowed this site, named by its origin ("https://www.nos.nl"). */
   | { kind: 'site'; site: string }
   /** A page whose address is missing or not a web address: never sent. */
   | { kind: 'unknown' };
 
 /**
- * "https://www.nos.nl/artikel/1" → site "nos.nl". A site on plain http or on
- * another port is a different site: "http://nos.nl", "nos.nl:8080".
+ * "https://www.nos.nl/artikel/1" → site "https://www.nos.nl". A yes is for that
+ * exact address: "https://nos.nl", plain http and another port are other sites,
+ * as they are for the browser.
  */
 export function cloudSource(article: Pick<Article, 'source' | 'url'>): CloudSource {
   if (article.source === 'paste') return { kind: 'paste' };
@@ -32,8 +33,12 @@ export function cloudSource(article: Pick<Article, 'source' | 'url'>): CloudSour
     return { kind: 'unknown' };
   }
   if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.hostname === '') return { kind: 'unknown' };
-  const host = url.host.replace(/^www\./, '');
-  return { kind: 'site', site: url.protocol === 'http:' ? `http://${host}` : host };
+  return { kind: 'site', site: url.origin };
+}
+
+/** How a site is shown: "www.nos.nl", and with "http://" kept, so it stands out. */
+export function cloudSiteLabel(site: string): string {
+  return site.replace(/^https:\/\//, '');
 }
 
 export type CloudPermission =
@@ -64,14 +69,17 @@ export function cloudPermission(
   }
 }
 
-/** Pasted text was once allowed like a site; that entry no longer means anything. */
-const OLD_PASTED_TEXT_ENTRY = 'pasted text';
-const withoutOldEntries = (sites: string[]) => sites.filter((site) => site !== OLD_PASTED_TEXT_ENTRY);
+const cloudSitesItem = storage.defineItem<string[]>('local:cloudOrigins', { fallback: [] });
 
-const cloudSitesItem = storage.defineItem<string[]>('local:cloudSites', { fallback: [] });
+/**
+ * The list before 2026-12-16 left out "www.", so it does not say which address
+ * the reader said yes to. Those sites are asked about again.
+ */
+const OLD_LIST = 'local:cloudSites';
 
 export async function loadCloudSites(): Promise<string[]> {
-  return withoutOldEntries(await cloudSitesItem.getValue());
+  await storage.removeItem(OLD_LIST);
+  return cloudSitesItem.getValue();
 }
 
 // Atomic: two windows allowing two sites at once must end with both.
@@ -88,6 +96,23 @@ export function forgetCloudSite(site: string): Promise<void> {
   });
 }
 
+/**
+ * Runs `send` if the site is allowed in storage right now, else resolves to
+ * null. The list is read, and the request started, while no window can change
+ * it: once a Forget is done, no window starts another request for that site,
+ * also not one that has not heard of it yet. `send` must start its request at
+ * once; it is not waited for here.
+ */
+export async function sendIfSiteAllowed<T>(site: string, send: () => Promise<T>): Promise<{ answer: Promise<T> } | null> {
+  return atomically('cloudSites', async () => {
+    if (!(await cloudSitesItem.getValue()).includes(site)) return null;
+    const answer = send();
+    // The caller handles a failure, but only after the lock is given back.
+    answer.catch(() => {});
+    return { answer };
+  });
+}
+
 export function watchCloudSites(callback: (sites: string[]) => void): () => void {
-  return cloudSitesItem.watch((value) => callback(withoutOldEntries(value ?? [])));
+  return cloudSitesItem.watch((value) => callback(value ?? []));
 }

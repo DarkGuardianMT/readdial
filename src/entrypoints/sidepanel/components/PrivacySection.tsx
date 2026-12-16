@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listSiteAccess, removeSitePattern, watchSiteAccess } from '@/lib/extract/site-access';
 import { LOCAL_MODELS, formatGigabytes, type LocalModelId } from '@/lib/local/models';
-import { forgetCloudSite } from '@/lib/settings/cloud-sites';
+import { cloudSiteLabel, forgetCloudSite } from '@/lib/settings/cloud-sites';
 import type { Settings } from '@/lib/settings/schema';
 import { chromeTranslatorApi } from '@/lib/translate/chrome-translator';
 import { useCloudSites } from '../hooks/useCloudSites';
@@ -64,9 +64,10 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
       <SiteList
         title="Sites allowed to send text to the cloud"
         empty="None yet."
-        sites={(cloudSites ?? []).map((site) => ({ id: site, label: site }))}
+        sites={(cloudSites ?? []).map((site) => ({ id: site, label: cloudSiteLabel(site) }))}
         onRemove={(site) => void forgetCloudSite(site)}
         removeLabel="Forget"
+        note="Forget stops new requests at once, in every window. Text that was already sent cannot be taken back."
       />
       <SiteList
         title="Sites ReadDial may read without a click on its button"
@@ -85,12 +86,15 @@ function SiteList({
   sites,
   onRemove,
   removeLabel,
+  note,
 }: {
   title: string;
   empty: string;
   sites: { id: string; label: string }[];
   onRemove: (id: string) => void;
   removeLabel: string;
+  /** Said under the list when it is not empty. */
+  note?: string;
 }) {
   return (
     <div className="field">
@@ -109,6 +113,7 @@ function SiteList({
           ))}
         </ul>
       )}
+      {note && sites.length > 0 && <p className="hint">{note}</p>}
     </div>
   );
 }

@@ -3,10 +3,11 @@
 
 import { withBudgetGuard } from '../budget/guard';
 import { browserSpendStore } from '../budget/spend-storage';
+import { sendIfSiteAllowed } from '../settings/cloud-sites';
 import type { Settings } from '../settings/schema';
 import { createProvider } from './create-provider';
 import { withSendCounter, type SentText } from './counting-provider';
-import type { ChatProvider } from './types';
+import type { ChatProvider, ChatResult } from './types';
 
 export interface GuardedProviderOptions {
   /** Every request that passes the guard and leaves the device is counted. */
@@ -17,12 +18,20 @@ export interface GuardedProviderOptions {
    * provider in the meantime, the request is cancelled instead of sent.
    */
   mayStillSend?: () => boolean;
+  /**
+   * The site the text comes from, when sending it needs the reader's yes. The
+   * stored list is then read again for every request: a Forget in another
+   * window counts at once, also before this panel has heard of it.
+   */
+  site?: string;
 }
 
 export function createGuardedProvider(settings: Settings, apiKey: string, options: GuardedProviderOptions = {}): ChatProvider {
   let provider = createProvider(settings, apiKey);
   if (options.onSend) provider = withSendCounter(provider, options.onSend);
-  if (options.mayStillSend) provider = withSendGate(provider, options.mayStillSend);
+  if (options.mayStillSend || options.site) {
+    provider = withSendGate(provider, options.mayStillSend ?? (() => true), options.site);
+  }
   return withBudgetGuard(provider, {
     getLimits: () => settings.limits,
     store: browserSpendStore,
@@ -30,13 +39,18 @@ export function createGuardedProvider(settings: Settings, apiKey: string, option
 }
 
 /** Cancels a request that may no longer leave the device. Local providers are left alone. */
-export function withSendGate(provider: ChatProvider, mayStillSend: () => boolean): ChatProvider {
+export function withSendGate(provider: ChatProvider, mayStillSend: () => boolean, site?: string): ChatProvider {
   if (!provider.sendsTextOffDevice) return provider;
+  const cancelled = () => new DOMException('Sending is no longer allowed', 'AbortError');
   return {
     ...provider,
-    chat(messages, options) {
-      if (!mayStillSend()) return Promise.reject(new DOMException('Sending is no longer allowed', 'AbortError'));
-      return provider.chat(messages, options);
+    async chat(messages, options) {
+      const send = (): Promise<ChatResult> =>
+        mayStillSend() && !options?.signal?.aborted ? provider.chat(messages, options) : Promise.reject(cancelled());
+      if (site === undefined) return send();
+      const sent = await sendIfSiteAllowed(site, send);
+      if (!sent) throw cancelled();
+      return sent.answer;
     },
   };
 }
