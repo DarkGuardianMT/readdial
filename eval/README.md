@@ -136,6 +136,13 @@ source of the meanings. It translates the expected phrases and the phrases each
 model found in this run, and gets its own report (`…-chrome-translator.md`).
 The extension uses it for whole sentences, next to a local model.
 
+**Keep rule sentences as they are** is an experiment for the default local
+model: code keeps the sentences that carry a rule ("als u …", "hoeft niet",
+"maximaal"; `keep-rules.ts`) and the model simplifies only the rest. The page
+runs it next to plain simplifying, three times at B1 and once at A2; the saved
+file becomes `…-keep-rules-v2-dev.md` with the same `--from-json` command.
+The reader does not use it.
+
 To measure another model, add it to `CANDIDATE_MODELS` in
 `src/lib/local/models.ts`. Candidates are only in the eval build; delete their
 downloads with **Remove** on the page when you are done. Run `npm run build`

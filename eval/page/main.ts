@@ -16,6 +16,7 @@ import { CLICKED_RUN_FORMAT, clicksFor, runClickedEval, type ClickedRunFile } fr
 import paragraphsRaw from '../data/dev.jsonl?raw';
 import sentencesRaw from '../data/phrases-dev.jsonl?raw';
 import { parseJsonl, type EvalItem, type PhraseItem } from '../items';
+import { KEEP_ROUNDS, KEEP_RUN_FORMAT, runKeepEval, type KeepModelRun, type KeepRunFile } from '../keep-run';
 import { LOCAL_RUN_FORMAT, runLocalEval, type LoadTimes, type LocalRunFile } from '../local-run';
 import { translatePhrases, type TranslationRun } from '../translation';
 
@@ -38,6 +39,8 @@ const stopButton = element<HTMLButtonElement>('stop');
 const saveButton = element<HTMLButtonElement>('save');
 const runClickedButton = element<HTMLButtonElement>('run-clicked');
 const saveClickedButton = element<HTMLButtonElement>('save-clicked');
+const runKeepButton = element<HTMLButtonElement>('run-keep');
+const saveKeepButton = element<HTMLButtonElement>('save-keep');
 const status = element('status');
 const bar = element<HTMLProgressElement>('progress');
 
@@ -46,11 +49,18 @@ const runs: LocalRunFile['runs'] = [];
 let translation: TranslationRun | undefined;
 let controller: AbortController | null = null;
 const clickedRuns: ClickedRunFile['runs'] = [];
+const keepRuns: KeepRunFile['runs'] = [];
 
 function show(text: string, progress?: number): void {
   status.textContent = text;
   bar.hidden = progress === undefined;
   bar.value = progress ?? 0;
+}
+
+/** One run at a time: two loaded models may not fit on the graphics card. */
+function setRunning(running: boolean): void {
+  for (const button of [runButton, runClickedButton, runKeepButton]) button.disabled = running;
+  stopButton.disabled = !running;
 }
 
 function log(text: string): void {
@@ -154,9 +164,7 @@ async function run(): Promise<void> {
   const { signal } = (controller = new AbortController());
   const opening = element<HTMLInputElement>('translate').checked ? startTranslator(signal) : undefined;
   opening?.catch(() => {}); // Reported by translateAll.
-  runButton.disabled = true;
-  runClickedButton.disabled = true;
-  stopButton.disabled = false;
+  setRunning(true);
   await showModels();
   try {
     for (const { id, label } of ALL_LOCAL_MODELS.filter((model) => chosen.includes(model.id))) {
@@ -186,9 +194,7 @@ async function run(): Promise<void> {
   } finally {
     localEngine.stop();
     controller = null;
-    stopButton.disabled = true;
-    runButton.disabled = false;
-    runClickedButton.disabled = false;
+    setRunning(false);
     await showModels();
   }
 }
@@ -218,9 +224,7 @@ async function runClicked(): Promise<void> {
   const chosen = [...document.querySelectorAll<HTMLInputElement>('#models input:checked')].map((input) => input.value);
   const { signal } = (controller = new AbortController());
   const translate = openTranslators(signal);
-  runButton.disabled = true;
-  runClickedButton.disabled = true;
-  stopButton.disabled = false;
+  setRunning(true);
   await showModels();
   try {
     for (const { id, label } of ALL_LOCAL_MODELS.filter((model) => chosen.includes(model.id))) {
@@ -248,11 +252,56 @@ async function runClicked(): Promise<void> {
   } finally {
     localEngine.stop();
     controller = null;
-    stopButton.disabled = true;
-    runButton.disabled = false;
-    runClickedButton.disabled = false;
+    setRunning(false);
     await showModels();
   }
+}
+
+/**
+ * Only the default model: it is the one with the meaning errors, and nobody
+ * has to untick a model that would be downloaded first.
+ */
+async function runKeep(): Promise<void> {
+  const { id, label } = LOCAL_MODELS[0];
+  const { signal } = (controller = new AbortController());
+  setRunning(true);
+  await showModels();
+  // Saved as it grows, so a run that stops halfway is not lost.
+  const run: KeepModelRun = { model: id, label, startedAt: new Date().toISOString(), pairs: [] };
+  try {
+    await load(id);
+    await runKeepEval(createWebLLMProvider({ model: id, engine: localEngine }), data.paragraphs, {
+      signal,
+      onPair: (pair, done, total) => {
+        if (run.pairs.length === 0) keepRuns.push(run);
+        run.pairs.push(pair);
+        saveKeepButton.disabled = false;
+        show(`${label}: ${done} of ${total} paragraphs (${pair.level}, round ${pair.round})`, done / total);
+      },
+    });
+    const failed = run.pairs.filter((pair) => pair.plain.error || pair.keep?.error).length;
+    log(`${label}: rule comparison done, ${failed} failed.`);
+    show('Done. Click "Save rule comparison".');
+  } catch (error) {
+    if (!signal.aborted) log(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+    show(run.pairs.length > 0 ? 'Stopped. "Save rule comparison" saves the answers so far.' : 'Stopped.');
+  } finally {
+    localEngine.stop();
+    controller = null;
+    setRunning(false);
+    await showModels();
+  }
+}
+
+function saveKeep(): void {
+  const file: KeepRunFile = {
+    format: KEEP_RUN_FORMAT,
+    gpu,
+    userAgent: navigator.userAgent,
+    promptVersion: LOCAL_PROMPT_VERSION,
+    runs: keepRuns,
+  };
+  download(file, 'readdial-keep-eval.json');
 }
 
 function download(json: unknown, name: string): void {
@@ -296,6 +345,8 @@ async function start(): Promise<void> {
   const clicks = data.sentences.reduce((sum, item) => sum + clicksFor(item).length, 0);
   element('clicked-data').textContent =
     `Clicks the first word of each of the ${clicks} expected phrases and explains it in ${CLICKED_WAYS.length} ways (${clicks * CLICKED_WAYS.length} answers per model), with Chrome's built-in Translator. Nothing is sent anywhere.`;
+  element('keep-data').textContent =
+    `Simplifies the ${data.paragraphs.length} paragraphs with ${LOCAL_MODELS[0].label}, once as usual and once with the rule sentences kept (${KEEP_ROUNDS.map(({ level, round }) => `${level} round ${round}`).join(', ')}). It ignores the choice of models above. Nothing is sent anywhere.`;
   await showModels();
   const support = await checkLocalSupport();
   if (!support.ok) {
@@ -305,10 +356,11 @@ async function start(): Promise<void> {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   gpu = [adapter?.info.vendor, adapter?.info.architecture].filter(Boolean).join(' ') || 'unknown';
   element('gpu').textContent = gpu;
-  runButton.disabled = false;
-  runClickedButton.disabled = false;
+  setRunning(false);
 }
 
+runKeepButton.addEventListener('click', () => void runKeep());
+saveKeepButton.addEventListener('click', saveKeep);
 runClickedButton.addEventListener('click', () => void runClicked());
 saveClickedButton.addEventListener('click', saveClicked);
 runButton.addEventListener('click', () => void run());

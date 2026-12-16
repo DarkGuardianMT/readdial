@@ -8,6 +8,8 @@ import { renderClickedReport } from './clicked-report';
 import { isClickedRunFile } from './clicked-run';
 import { localDate, modelFileName, writeReport } from './common';
 import { loadPhraseItems, loadSplit } from './data';
+import { renderKeepReport } from './keep-report';
+import { isKeepRunFile } from './keep-run';
 import { matchAnswers, parseLocalRunFile, type LocalModelRun, type LocalRunFile } from './local-run';
 import { median } from './median';
 import { checkExpected, renderPhraseReport, type PhraseRun } from './phrase-report';
@@ -36,17 +38,21 @@ function facts(file: LocalRunFile, run: LocalModelRun, answers: LocalModelRun['s
 
 export function writeLocalReports(path: string, outDir: string): string[] {
   const raw = readFileSync(path, 'utf8');
-  const clicked: unknown = (() => {
+  const json: unknown = (() => {
     try {
       return JSON.parse(raw);
     } catch {
       return null;
     }
   })();
-  if (isClickedRunFile(clicked)) {
-    const date = localDate(new Date(clicked.runs[0]?.startedAt ?? Date.now()));
-    const base = `${date}-clicked-word-${clicked.level}-${clicked.helpLanguage}`;
-    return [writeReport(outDir, base, renderClickedReport(clicked, loadPhraseItems()), clicked)];
+  if (isClickedRunFile(json)) {
+    const date = localDate(new Date(json.runs[0]?.startedAt ?? Date.now()));
+    const base = `${date}-clicked-word-${json.level}-${json.helpLanguage}`;
+    return [writeReport(outDir, base, renderClickedReport(json, loadPhraseItems()), json)];
+  }
+  if (isKeepRunFile(json)) {
+    const date = localDate(new Date(json.runs[0]?.startedAt ?? Date.now()));
+    return [writeReport(outDir, `${date}-keep-rules-${json.promptVersion}-dev`, renderKeepReport(json, loadSplit('dev')), json)];
   }
   const file = parseLocalRunFile(raw);
   const { level, helpLanguage, promptVersion, phrasePromptVersion } = file;
