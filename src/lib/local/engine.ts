@@ -38,13 +38,15 @@ export interface LocalEngineOptions {
    * Claims the graphics card for one model, across all windows: two copies of
    * a model do not fit in graphics memory, and on Windows trying can freeze
    * the computer instead of failing. Resolves to null when another window has
-   * it (with `wait`, waits until it is free). Without it, nothing is claimed.
+   * it (with `wait`, waits until it is free, or until `signal` gives up the
+   * place in line). Without it, nothing is claimed.
    */
-  claimGpu?: (wait: boolean) => Promise<GpuClaim | null>;
+  claimGpu?: (wait: boolean, signal: AbortSignal) => Promise<GpuClaim | null>;
 }
 
 export interface GpuClaim {
-  release: () => void;
+  /** Gives the card back; settles once it can be claimed again, which takes a moment. */
+  release: () => Promise<void>;
 }
 
 // A small model can get stuck repeating itself. An answer this long is never a
@@ -77,7 +79,7 @@ interface Session {
   waiting: Waiter[];
   /** Set when the worker was stuck and ended: requests still in line go on with a new one. */
   restarted: boolean;
-  /** Lets other windows use the graphics card again (see claimGpu). */
+  /** Gives the graphics card back, or stops waiting for it (see claimGpu). */
   releaseGpu: () => void;
 }
 
@@ -126,6 +128,8 @@ export class LocalEngine {
   private listeners = new Set<() => void>();
   private session: Session | null = null;
   private nextId = 1;
+  /** Settles when this engine's newest claim on the graphics card is over and the card given back. */
+  private lastClaim: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: LocalEngineOptions) {}
 
@@ -420,20 +424,32 @@ export class LocalEngine {
       load();
       return session;
     }
-    claimGpu(takeOver).then(
+    // This engine's own previous claim must be over first: the card is given back
+    // a moment after a worker ends, and until then a new claim would find it taken
+    // and blame another window.
+    const previous = this.lastClaim;
+    let over: () => void = () => {};
+    this.lastClaim = new Promise<void>((resolve) => (over = resolve));
+    const giveUp = new AbortController();
+    session.releaseGpu = () => giveUp.abort();
+    const claiming = previous.then(() => (this.session === session ? claimGpu(takeOver, giveUp.signal) : null));
+    claiming.then(
       (claim) => {
-        if (this.session !== session) {
-          claim?.release();
-          return;
-        }
         if (!claim) {
-          this.fail(model, new ProviderError('elsewhere', ''));
+          over();
+          if (this.session === session) this.fail(model, new ProviderError('elsewhere', ''));
           return;
         }
-        session.releaseGpu = claim.release;
+        const release = () => void claim.release().then(over, over);
+        if (this.session !== session) {
+          release();
+          return;
+        }
+        session.releaseGpu = release;
         load();
       },
       () => {
+        over();
         if (this.session === session) this.fail(model, new ProviderError('device', 'The graphics card could not be claimed.'));
       },
     );

@@ -9,6 +9,7 @@ import {
   type WorkerLike,
 } from '@/lib/local/engine';
 import { describeLocalError } from '@/lib/local/errors';
+import { claimGpu, RELEASE_DELAY_MS } from '@/lib/local/gpu-lock';
 import { ALL_LOCAL_MODELS, CANDIDATE_MODELS, LOCAL_MODELS, formatGigabytes, getLocalModel, isLocalModelId } from '@/lib/local/models';
 import type { WorkerRequest, WorkerResponse } from '@/lib/local/protocol';
 import { checkLocalSupport } from '@/lib/local/support';
@@ -368,7 +369,7 @@ describe('LocalEngine when the worker gets stuck', () => {
   });
 });
 
-/** One graphics card shared by several windows, like the Web Lock in local-engine.ts. */
+/** One graphics card shared by several windows, like the Web Lock in gpu-lock.ts, but free at once. */
 function sharedGpu() {
   let held = false;
   const waiting: ((claim: GpuClaim) => void)[] = [];
@@ -377,11 +378,12 @@ function sharedGpu() {
     let released = false;
     return {
       release: () => {
-        if (released) return;
+        if (released) return Promise.resolve();
         released = true;
         held = false;
         const next = waiting.shift();
         if (next) next(claim());
+        return Promise.resolve();
       },
     };
   };
@@ -503,5 +505,87 @@ describe('local models', () => {
       expect(getLocalModel(id).id).toBe(id);
       expect(isLocalModelId(id)).toBe(false);
     }
+  });
+});
+
+// With the real Web Lock (Node has them too), which is given back a moment
+// after the worker ended.
+describe('LocalEngine with the real lock', () => {
+  afterEach(async () => {
+    vi.useRealTimers();
+    // Nothing may be left holding or waiting for the card.
+    await vi.waitFor(async () => {
+      const { held, pending } = await navigator.locks.query();
+      expect([...(held ?? []), ...(pending ?? [])]).toEqual([]);
+    }, 3 * RELEASE_DELAY_MS);
+  });
+
+  const started = (worker: () => FakeWorker) =>
+    vi.waitFor(() => expect(worker().sent[0]).toMatchObject({ type: 'load' }), { timeout: 3 * RELEASE_DELAY_MS, interval: 10 });
+
+  it('loads again after a stop, instead of blaming another window', async () => {
+    const { engine, worker } = setup(claimGpu);
+    void engine.download(QWEN).catch(() => {});
+    await started(() => worker(0));
+    engine.stop();
+    const again = engine.download(QWEN_2B);
+    await started(() => worker(1));
+    worker(1).reply({ type: 'loaded', gpu: 'nvidia' });
+    await again;
+    expect(engine.getStatus()).toEqual({ kind: 'ready', model: QWEN_2B });
+    engine.stop();
+  });
+
+  it('loads only the last of several quick starts', async () => {
+    const { engine, worker, workers } = setup(claimGpu);
+    void engine.download(QWEN).catch(() => {});
+    void engine.download(QWEN_2B).catch(() => {});
+    void engine.download(QWEN).catch(() => {});
+    await started(() => worker(2));
+    expect(workers.map((each) => each.sent.length)).toEqual([0, 0, 1]);
+    engine.stop();
+  });
+
+  it('goes on with a new worker after the old one got stuck', async () => {
+    const { engine, worker } = setup(claimGpu);
+    const first = engine.chat(QWEN, ask('a'));
+    const second = engine.chat(QWEN, ask('b'));
+    await started(() => worker(0));
+    vi.useFakeTimers();
+    worker(0).reply({ type: 'loaded', gpu: 'nvidia' });
+    await vi.advanceTimersByTimeAsync(0);
+    const failed = expect(first).rejects.toMatchObject({ kind: 'timeout' });
+    await vi.advanceTimersByTimeAsync(ANSWER_SILENCE_MS);
+    await failed;
+    await vi.advanceTimersByTimeAsync(RELEASE_DELAY_MS);
+    vi.useRealTimers();
+    await started(() => worker(1));
+    worker(1).reply({ type: 'loaded', gpu: 'nvidia' });
+    await vi.waitFor(() => expect(worker(1).chats()).toHaveLength(1));
+    worker(1).reply({ type: 'done', id: lastChatId(worker(1)), text: 'B', finishReason: 'stop' });
+    expect((await second).text).toBe('B');
+    engine.stop();
+  });
+
+  it('still says so when another window really has the card', async () => {
+    const other = setup(claimGpu);
+    void other.engine.download(QWEN).catch(() => {});
+    await started(() => other.worker(0));
+    const { engine } = setup(claimGpu);
+    await expect(engine.chat(QWEN, ask('a'))).rejects.toMatchObject({ kind: 'elsewhere' });
+    other.engine.stop();
+  });
+
+  it('leaves the line when it stops waiting for another window', async () => {
+    const other = setup(claimGpu);
+    void other.engine.download(QWEN).catch(() => {});
+    await started(() => other.worker(0));
+    const { engine } = setup(claimGpu);
+    void engine.download(QWEN, { takeOver: true }).catch(() => {});
+    await tick();
+    engine.stop();
+    // Not stuck behind its own old place in line: it answers at once.
+    await expect(engine.chat(QWEN, ask('a'))).rejects.toMatchObject({ kind: 'elsewhere' });
+    other.engine.stop();
   });
 });

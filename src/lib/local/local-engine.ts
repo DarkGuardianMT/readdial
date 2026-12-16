@@ -2,38 +2,13 @@
 // the browser's cache.
 
 import { markLocalModel } from '../settings/storage';
-import { LocalEngine, type GpuClaim, type WorkerLike } from './engine';
+import { LocalEngine, type WorkerLike } from './engine';
+import { claimGpu } from './gpu-lock';
 import { getLocalModel, isLocalModelId, type LocalModelId } from './models';
 import { SpeedLog } from './speed';
 
 /** How fast the local model answered in this panel. */
 export const localSpeed = new SpeedLog();
-
-const GPU_LOCK = 'readdial-local-model-gpu';
-// The browser frees graphics memory a moment after the worker ends.
-const RELEASE_DELAY_MS = 1000;
-
-/**
- * One model on the graphics card at a time, across all windows. Every side
- * panel has its own engine; two copies of Qwen3.5 4B do not fit in 6 GB, and
- * on Windows trying froze the computer instead of failing (2026-12-12).
- */
-function claimGpu(wait: boolean): Promise<GpuClaim | null> {
-  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-  if (!locks) return Promise.resolve({ release: () => {} });
-  return new Promise((resolve, reject) => {
-    locks
-      .request(GPU_LOCK, { ifAvailable: !wait }, (lock) => {
-        if (!lock) {
-          resolve(null);
-          return undefined;
-        }
-        // The lock is held until this promise settles.
-        return new Promise<void>((free) => resolve({ release: () => setTimeout(free, RELEASE_DELAY_MS) }));
-      })
-      .catch(reject);
-  });
-}
 
 export const localEngine = new LocalEngine({
   createWorker: () =>
