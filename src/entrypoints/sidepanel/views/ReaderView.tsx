@@ -617,7 +617,7 @@ function SimplifyStatus({ simplification, settings }: { simplification: Simplifi
         <p className="hint">Preparing the local model for your graphics card. This can take a minute.</p>
       )}
       {provider && !provider.sendsTextOffDevice && (
-        <p className="hint">Simplified by {provider.label}. The text stays on your computer.</p>
+        <p className="hint">Simplified by {provider.label} on your computer. It was not sent anywhere for that.</p>
       )}
       {provider?.sendsTextOffDevice && (
         <p className="hint">
@@ -691,7 +691,7 @@ function SimplifiedParagraph({
                 </button>
                 {/* The original, not the simplified text: a translation of the real source. */}
                 <GoogleTranslateLink text={original} from={originalLang} to={helpLanguage}>
-                  Translate the original
+                  Translate original with Google
                 </GoogleTranslateLink>
               </>
             }

@@ -41,7 +41,7 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
         ) : (
           <>
             <p>
-              Free, no account. The text you read never leaves your computer. It makes more mistakes than a cloud model:
+              Free, no account. The text is simplified on your computer and not sent anywhere for that. It makes more mistakes than a cloud model:
               check the original when it matters.
             </p>
             <SmallerModelOffer settings={settings} />

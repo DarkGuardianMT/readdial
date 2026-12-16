@@ -6,8 +6,9 @@ so you keep reading instead of translating. When you get stuck on a word, it
 explains what the phrase means **in that sentence**, in your own language,
 including Dutch separable verbs such as "hangt … af".
 
-It runs on a model inside your browser by default, so the text never leaves
-your computer, or on a cloud model through your own OpenRouter account.
+By default it runs on a model inside your browser, so simplifying and explaining
+send your text nowhere. You can also use a cloud model through your own
+OpenRouter account.
 
 > **Status:** early. Dutch only, with help in Turkish or English. Not in the
 > Chrome Web Store yet: you build it and load it yourself.
@@ -42,7 +43,7 @@ npm run build
 ```
 
 `npm run build` also downloads the files that run the local models (about
-27 MB) and checks them.
+15 MB) and checks them.
 
 Then open `chrome://extensions`, turn on **Developer mode**, click **Load
 unpacked** and pick the `.output/chrome-mv3` folder. Pin ReadDial and click its
@@ -65,10 +66,12 @@ ReadDial has no server. What it keeps stays in your browser
 
 | What | Where it goes |
 | --- | --- |
-| Page text, local model | Nowhere: the model and the sentence translation run on your computer. |
+| Page text, local model | Nowhere: the model and Chrome's sentence translation run on your computer. |
 | Page text, cloud model | To OpenRouter and the model's provider, only for sites you allowed. |
-| Your OpenRouter key, settings, spending, allowed sites | This browser only. |
-| The pages you read and the answers | Memory only; gone when the panel closes. |
+| A paragraph or sentence you open in Google Translate | To Google, only when you click that link. It is part of the address, so it can stay in your browser history. |
+| Your OpenRouter key | Kept in this browser, sent only to OpenRouter. |
+| Settings, spending, allowed sites | This browser only. |
+| The pages you read and the answers | ReadDial keeps them in memory only, until the panel closes. |
 
 ReadDial reads a page only after you click its toolbar button, unless you allow
 a site permanently. Settings → Privacy shows all of this and lets you remove

@@ -28,7 +28,7 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
         <span className="field-label">Where the text goes</span>
         {local ? (
           <p className="hint">
-            Nowhere. The local model runs on this computer
+            Simplifying and explaining send it nowhere: the local model runs on this computer
             {chromeTranslatorApi() ? ', and so does Chrome’s translation of a sentence you click' : ''}. ReadDial has
             no server of its own.
           </p>
@@ -43,13 +43,18 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
             says what happens there. ReadDial has no server of its own.
           </p>
         )}
+        <p className="hint">
+          The “Google Translate” links send a paragraph or sentence to Google, only when you click one. They open a new
+          tab with the text in the address, so it can stay in your browser history.
+        </p>
       </div>
 
       <div className="field">
         <span className="field-label">Kept in this browser only</span>
         <ul className="privacy-list">
           <li>Your settings and this month’s spending counter.</li>
-          {hasKey && <li>Your OpenRouter key. It is never synced to your Google account.</li>}
+          {hasKey && <li>Your OpenRouter key. It is sent only to OpenRouter and never synced to your Google account.</li>}
+          <li>The sites you allowed, listed below.</li>
           {models.length > 0 && (
             <li>
               Local model{models.length === 1 ? '' : 's'}:{' '}
@@ -58,7 +63,10 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
             </li>
           )}
         </ul>
-        <p className="hint">Not kept anywhere: the pages you read and the answers. They are gone when the panel closes.</p>
+        <p className="hint">
+          ReadDial does not save the pages you read or the answers: they are gone when the panel closes. What you sent
+          to OpenRouter or Google is kept by their own rules.
+        </p>
       </div>
 
       <SiteList

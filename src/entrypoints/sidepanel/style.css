@@ -473,9 +473,16 @@ a {
   cursor: pointer;
 }
 
+/* In a narrow panel a whole button moves to the next line; its words stay together. */
 .paragraph-actions {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.paragraph-actions > button,
+.paragraph-actions > a {
+  white-space: nowrap;
 }
 
 .original-block {

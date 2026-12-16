@@ -9,7 +9,7 @@
 import { browser, type Browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 import { textElements } from '@/lib/page-cards/elements';
-import { GOOGLE_TRANSLATE_TITLE, googleTranslateUrl } from '@/lib/translate/google-link';
+import { googleTranslateTitle, googleTranslateUrl } from '@/lib/translate/google-link';
 import { matchBlocks } from '@/lib/page-cards/match';
 import { PAGE_CARDS_PORT, isPanelToPage, type CardContent, type CardHelp, type PageToPanel } from '@/lib/page-cards/protocol';
 import { tokenize } from '@/lib/phrases/locate';
@@ -363,8 +363,8 @@ export default defineUnlistedScript(() => {
         link.href = googleTranslateUrl(sentence, lang, help.helpLanguage);
         link.target = '_blank';
         link.rel = 'noreferrer';
-        link.title = GOOGLE_TRANSLATE_TITLE;
-        link.textContent = 'Open the sentence in Google Translate ↗';
+        link.title = googleTranslateTitle(sentence);
+        link.textContent = 'Open the sentence in Google Translate\u00a0↗';
         link.setAttribute('aria-label', 'Open the sentence in Google Translate (new tab; the text goes to Google)');
         const row = document.createElement('p');
         row.className = 'links';

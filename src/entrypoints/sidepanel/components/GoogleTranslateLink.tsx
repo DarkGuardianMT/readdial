@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { GOOGLE_TRANSLATE_TITLE, googleTranslateUrl } from '@/lib/translate/google-link';
+import { googleTranslateTitle, googleTranslateUrl } from '@/lib/translate/google-link';
 
 interface GoogleTranslateLinkProps {
   text: string;
@@ -19,11 +19,11 @@ export function GoogleTranslateLink({ text, from, to, children, className }: Goo
       href={googleTranslateUrl(text, from, to)}
       target="_blank"
       rel="noreferrer"
-      title={GOOGLE_TRANSLATE_TITLE}
+      title={googleTranslateTitle(text)}
     >
       {children}
-      <span aria-hidden="true"> ↗</span>
-      <span className="visually-hidden"> (opens Google Translate in a new tab; the text goes to Google)</span>
+      <span aria-hidden="true">{'\u00a0'}↗</span>
+      <span className="visually-hidden"> (new tab; the text goes to Google)</span>
     </a>
   );
 }
