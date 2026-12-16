@@ -5,6 +5,7 @@ import { ProviderError, type ChatMessage, type ChatProvider, type Usage, type Ch
 import type { Level, TargetLanguage } from '../settings/schema';
 import { guessLanguage } from '../extract/language';
 import { asPageText, stripPageTextMarkers } from '../untrusted';
+import { numberProblem } from './numbers';
 import { LATEST_PROMPT_VERSION, marksPageText, SIMPLIFY_PROMPTS, type PromptVersion } from './prompts';
 
 export interface SimplifyOptions {
@@ -24,7 +25,7 @@ export interface SimplifyResult {
   promptVersion: PromptVersion;
   /** Of both requests, when the model was asked again. */
   usage?: Usage;
-  /** The first answer left out most of the paragraph; this is the second one. */
+  /** The first answer left out most of the paragraph or got a number wrong; this is the second one. */
   askedAgain?: true;
 }
 
@@ -80,9 +81,11 @@ export async function simplifyParagraph(
   const messages = buildSimplifyMessages(text, { ...options, promptVersion });
   const first = await askForAnswer(provider, messages, options);
   // A model sometimes drops most of a paragraph instead of simplifying it, above
-  // all at A2. It gets one more try; a second short answer is an error below.
-  const askAgain = leavesOutMost(text, first.text);
-  const result = askAgain ? await askForAnswer(provider, withCompletenessNote(messages), options) : first;
+  // all at A2, or changes a number. It gets one more try; when that goes wrong
+  // too, it is an error below and the reader sees the original.
+  const note = secondTryNote(text, first.text);
+  const askAgain = note !== null;
+  const result = askAgain ? await askForAnswer(provider, withNote(messages, note), options) : first;
   const problem = answerProblem(text, result.text);
   if (problem) throw new ProviderError('bad-response', problem);
   return {
@@ -119,13 +122,22 @@ async function askForAnswer(
   return { text: simplified, model: result.model, usage: result.usage };
 }
 
-/** Added to the system prompt of the second request only; the measured prompt versions stay as they are. */
 const COMPLETENESS_NOTE =
   'Your last answer left out most of the paragraph. Simplify every sentence of it and keep every fact. Use as many short sentences as you need: the text may become as long as the original.';
 
-function withCompletenessNote(messages: ChatMessage[]): ChatMessage[] {
+/** What to tell the model when its first answer is not good enough, or null when it is. */
+function secondTryNote(original: string, simplified: string): string | null {
+  if (leavesOutMost(original, simplified)) return COMPLETENESS_NOTE;
+  // Only numbers and number words from the answer are quoted, no other text.
+  const wrong = numberProblem(original, simplified);
+  if (wrong === null) return null;
+  return `Your last answer got a number wrong: ${wrong}. Copy every number, year and amount from the paragraph exactly, with the same digits, and keep each one with the fact it belongs to.`;
+}
+
+/** Adds a note to the system prompt of the second request only; the measured prompt versions stay as they are. */
+function withNote(messages: ChatMessage[], note: string): ChatMessage[] {
   return messages.map((message) =>
-    message.role === 'system' ? { ...message, content: `${message.content}\n\n${COMPLETENESS_NOTE}` } : message,
+    message.role === 'system' ? { ...message, content: `${message.content}\n\n${note}` } : message,
   );
 }
 
@@ -177,6 +189,8 @@ export function answerProblem(original: string, simplified: string): string | nu
   if (leavesOutMost(original, simplified)) {
     return 'The answer left out most of the paragraph, so it is not shown.';
   }
+  const wrongNumber = numberProblem(original, simplified);
+  if (wrongNumber) return `The model got a number wrong (${wrongNumber}), so its answer is not shown.`;
   const known = new Set((original.match(WEB_ADDRESS) ?? []).map((address) => address.toLowerCase()));
   if ((simplified.match(WEB_ADDRESS) ?? []).some((address) => !known.has(address.toLowerCase()))) {
     return 'The answer has a web address that is not in the paragraph, so it is not shown.';

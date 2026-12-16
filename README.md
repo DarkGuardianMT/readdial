@@ -132,7 +132,8 @@ The evaluation scripts and how to run them are described in
 
 - Dutch only to read; help in Turkish or English.
 - Local models sometimes change the meaning. Check the original when it matters:
-  the warning catches changed numbers only, not a changed negation or condition.
+  most wrong numbers are caught and such an answer is not shown, but a changed negation or
+  condition is not noticed.
 - Readability does not find the text on every page; pasting always works.
 - Chrome on desktop only; the sentence translation needs Chrome 138 or newer.
 

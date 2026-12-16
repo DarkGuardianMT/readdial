@@ -112,7 +112,6 @@ export default defineUnlistedScript(() => {
       .close { font-size: 18px; line-height: 1; color: #59636e; }
       .text { margin: 0; }
       .muted { color: #59636e; margin: 0; }
-      .warning { margin: 0 0 6px; padding: 2px 8px; border-left: 3px solid #bf8700; font-size: 13px; }
       .text.clickable { cursor: pointer; }
       .phrase { text-decoration: underline dotted; text-underline-offset: 3px; }
       .phrase.active { background: rgba(9, 105, 218, 0.16); border-radius: 2px; }
@@ -207,11 +206,6 @@ export default defineUnlistedScript(() => {
         body.append(paragraph('Simplifying…', 'muted'));
         break;
       case 'done': {
-        if (content.changedNumbers.length > 0) {
-          const list = content.changedNumbers.join(', ');
-          const verb = content.changedNumbers.length === 1 ? 'is' : 'are';
-          body.append(paragraph(`Check the numbers: ${list} ${verb} not in the original above.`, 'warning'));
-        }
         const text = renderText(content.text, content.lang, content.help);
         body.append(text);
         if (content.help) renderHelp(content.help, content.text, content.lang);

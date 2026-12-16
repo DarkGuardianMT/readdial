@@ -99,7 +99,7 @@ describe('promptVersionFor', () => {
 describe('simplifyParagraph', () => {
   it('returns the cleaned answer with model, usage and prompt version', async () => {
     const { provider, calls } = fakeProvider('  "U mag vanaf 19 jaar rijden."  ');
-    const result = await simplifyParagraph(provider, 'Origineel.', { level: 'B1', language: 'nl' });
+    const result = await simplifyParagraph(provider, 'Rijden mag vanaf 19 jaar.', { level: 'B1', language: 'nl' });
     expect(result).toEqual({
       text: 'U mag vanaf 19 jaar rijden.',
       model: 'fake-model',
@@ -165,6 +165,33 @@ describe('an answer that leaves out most of the paragraph', () => {
     expect(leavesOutMost(original, short)).toBe(true);
     expect(leavesOutMost(original, original.slice(0, Math.ceil(original.length * 0.4)))).toBe(false);
     expect(leavesOutMost('Dit artikel is geschreven door onze redactie in Den Haag.', 'Wij schreven dit.')).toBe(false);
+  });
+});
+
+describe('an answer with a wrong number', () => {
+  // Qwen3.5 4B wrote the second year wrong in three of four runs (nl-019, 2026-12-16).
+  const original = 'In 1934 werd duidelijk dat dit niet klopte. Een storm uit 1937 was te sterk voor de dijk.';
+  const wrong = 'In 1934 bleek dat het fout was. Een storm uit 1934 was te sterk voor de dijk.';
+  const right = 'In 1934 bleek dat het fout was. Een storm uit 1937 was te sterk voor de dijk.';
+  const options = { level: 'B1', language: 'nl', promptVersion: 'v2' } as const;
+
+  it('is asked for once more, and the reader gets the second answer', async () => {
+    const { provider, calls } = fakeProvider([wrong, right]);
+    expect(await simplifyParagraph(provider, original, options)).toMatchObject({ text: right, askedAgain: true });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.messages[0]?.content).toContain('1937 is missing and 1934 is there more often');
+  });
+
+  it('is not shown when the second answer is wrong too', async () => {
+    const { provider, calls } = fakeProvider(wrong);
+    await expect(simplifyParagraph(provider, original, options)).rejects.toThrow(/got a number wrong/);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('costs a right answer no second request', async () => {
+    const { provider, calls } = fakeProvider(right);
+    expect((await simplifyParagraph(provider, original, options)).text).toBe(right);
+    expect(calls).toHaveLength(1);
   });
 });
 

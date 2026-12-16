@@ -408,13 +408,6 @@ a {
   }
 }
 
-.number-warning {
-  margin: 0 0 6px;
-  padding: 4px 8px;
-  border-left: 3px solid #bf8700;
-  font-size: 13px;
-}
-
 .paragraph-error .notice {
   display: flex;
   align-items: flex-start;

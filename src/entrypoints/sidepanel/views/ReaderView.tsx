@@ -10,7 +10,6 @@ import type { Article, ReadPageError } from '@/lib/extract/types';
 import { LEVELS, TARGET_LANGUAGES, type HelpLanguage, type Level, type Settings } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { allowCloudSite, cloudPermission, cloudSiteLabel, type CloudPermission } from '@/lib/settings/cloud-sites';
-import { changedNumbers } from '@/lib/simplify/numbers';
 import type { ParagraphState } from '@/lib/simplify/queue';
 import { GoogleTranslateLink } from '../components/GoogleTranslateLink';
 import { ReadableText } from '../components/ReadableText';
@@ -657,22 +656,8 @@ function SimplifiedParagraph({
   const originalId = useId();
   switch (state.status) {
     case 'done': {
-      const changed = changedNumbers(original, state.text);
       return (
         <div className="simplified">
-          {changed.length > 0 && (
-            <p className="number-warning" role="note">
-              Check the numbers: {changed.join(', ')} {changed.length === 1 ? 'is' : 'are'} not in the original.
-              {!originalShown && (
-                <>
-                  {' '}
-                  <button type="button" className="link-button" onClick={onToggleOriginal}>
-                    Show original
-                  </button>
-                </>
-              )}
-            </p>
-          )}
           <ReadableText
             text={state.text}
             lang={lang}

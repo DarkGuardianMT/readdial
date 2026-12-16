@@ -46,13 +46,12 @@ describe('cardContent', () => {
     });
   });
 
-  it('shows the simplified text with its number warning', () => {
-    const states = { 1: { status: 'done' as const, text: 'In 1935 brak de dijk.' } };
+  it('shows the simplified text', () => {
+    const states = { 1: { status: 'done' as const, text: 'In 1953 brak de dijk.' } };
     expect(cardContent(1, 'In 1953 brak de dijk.', { states, indices: [1], provider }, settings, null)).toEqual({
       kind: 'done',
-      text: 'In 1935 brak de dijk.',
+      text: 'In 1953 brak de dijk.',
       lang: 'nl',
-      changedNumbers: ['1935'],
       help: null,
     });
   });

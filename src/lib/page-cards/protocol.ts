@@ -25,7 +25,7 @@ export interface CardHelp {
 /** What the card shows for one paragraph. */
 export type CardContent =
   | { kind: 'waiting' }
-  | { kind: 'done'; text: string; lang: string; changedNumbers: string[]; help: CardHelp | null }
+  | { kind: 'done'; text: string; lang: string; help: CardHelp | null }
   | { kind: 'error'; message: string }
   /** Not simplified, and why (setup, consent, page limit). */
   | { kind: 'not-simplified'; reason: string };

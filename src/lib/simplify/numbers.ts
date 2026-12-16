@@ -1,15 +1,19 @@
 // Finds numbers in a simplified paragraph that its original does not have:
-// a changed year, amount or date. The panel shows a warning on such a
-// paragraph so the reader checks the original.
+// a changed year, amount or date. Code can be sure about numbers, so such an
+// answer is never shown: the model is asked once more, and after a second
+// wrong answer the reader gets the original (simplify.ts).
 //
 // Stricter than the eval's checkNumbers (eval/checks.ts), which is a hint for
-// a human reviewer. Here every warning is shown to the reader, so the rules
-// avoid the false alarms seen in the eval reports:
+// a human reviewer. Here a false alarm costs a second request, or even a good
+// answer, so the rules avoid the false alarms seen in the eval reports:
 // - a number left out is not flagged (simplifying often drops detail);
 // - a value written twice in the original and once in the output is fine;
-// - number words in the output ("twee dingen") are not checked, but number
-//   words in the original count ("vijftien" or "zeshonderd" in, "15" or
+// - small number words in the output ("twee dingen") are not checked, larger
+//   ones are ("negenentwintig miljoen" for "93 miljoen");
+// - number words in the original count ("vijftien" or "zeshonderd" in, "15" or
 //   "600" out is fine);
+// - a year that is in the original is flagged only when it seems to have
+//   replaced another year (swappedYears);
 // - "10.930" and "10930" are the same number (Dutch thousands separator);
 // - digits glued to letters ("A1", "B2") are codes, not numbers.
 
@@ -75,21 +79,82 @@ function digitNumbers(text: string): string[] {
   return [...text.matchAll(DIGITS)].map((match) => normalize(match[0]));
 }
 
-function wordNumbers(text: string): string[] {
-  const found: string[] = [];
-  for (const [word] of text.toLowerCase().matchAll(WORD)) {
-    const value = dutchNumberWord(word);
-    if (value !== null) found.push(String(value));
+/**
+ * The number words of a text, with their place and value. "tweeduizend
+ * vijfhonderd" is written as two words but is one number.
+ */
+function wordNumbers(text: string): { at: number; raw: string; value: number }[] {
+  const found: { at: number; raw: string; value: number }[] = [];
+  for (const match of text.matchAll(WORD)) {
+    const raw = match[0];
+    const value = dutchNumberWord(raw.toLowerCase());
+    if (value === null) continue;
+    const last = found.at(-1);
+    const gap = last ? text.slice(last.at + last.raw.length, match.index) : '';
+    if (last && /^\s+$/.test(gap) && last.value % 1000 === 0 && value < 1000) {
+      last.raw += gap + raw;
+      last.value += value;
+    } else {
+      found.push({ at: match.index, raw, value });
+    }
   }
   return found;
 }
 
-/** Numbers written in digits in `simplified` that `original` does not have, in order of appearance. */
+/** Whether the original says "een uur" where the answer says "1 uur". */
+function saysOneAs(original: string, afterOne: string): boolean {
+  const next = /^\s+(\p{L}+)/u.exec(afterOne)?.[1];
+  return next !== undefined && new RegExp(`(?<!\\p{L})een\\s+${next}(?!\\p{L})`, 'iu').test(original);
+}
+
+/**
+ * Number words up to twelve are not checked: a simpler text often counts
+ * ("twee dingen"). In 562 eval answers "twee" was the only false alarm.
+ */
+const LARGEST_COUNTING_WORD = 12;
+
+/** Four digits: nearly always a year. */
+const YEAR = /^\d{4}$/;
+
+/** Numbers in `simplified`, in digits or words, that `original` does not have, in order of appearance. */
 export function changedNumbers(original: string, simplified: string): string[] {
-  const known = new Set([...digitNumbers(original), ...wordNumbers(original)]);
-  const changed: string[] = [];
-  for (const [raw] of simplified.matchAll(DIGITS)) {
-    if (!known.has(normalize(raw)) && !changed.includes(raw)) changed.push(raw);
-  }
-  return changed;
+  const digits = digitNumbers(original);
+  const known = new Set([...digits, ...wordNumbers(original).map(({ value }) => String(value))]);
+  // A word may say part of a number: "jaren tachtig" for 1980, "twintig over drie" for 15.20.
+  // Of a year only the decade: 2029 must not excuse "negenentwintig miljoen".
+  const parts = new Set(
+    digits.flatMap((number) => (YEAR.test(number) ? [`${number.slice(2, 3)}0`] : number.split(/[.,]/))).map(Number),
+  );
+  const inDigits = [...simplified.matchAll(DIGITS)]
+    .map((match) => ({ at: match.index, raw: match[0] }))
+    .filter(({ at, raw }) => !known.has(normalize(raw)) && !(raw === '1' && saysOneAs(original, simplified.slice(at + 1))));
+  const inWords = wordNumbers(simplified).filter(
+    ({ value }) => value > LARGEST_COUNTING_WORD && !known.has(String(value)) && !parts.has(value),
+  );
+  return [...new Set([...inDigits, ...inWords].sort((a, b) => a.at - b.at).map(({ raw }) => raw))];
+}
+
+/**
+ * Years that took the place of another year of the same paragraph: "een storm
+ * uit 1937" became "een storm uit 1934", and 1934 is in the original too. One
+ * year is gone while another is there more often. Years only: shorter numbers
+ * are often repeated when a long sentence is split.
+ */
+function swappedYears(original: string, simplified: string): { missing: string[]; repeated: string[] } | null {
+  const before = digitNumbers(original).filter((number) => YEAR.test(number));
+  const after = digitNumbers(simplified).filter((number) => YEAR.test(number));
+  const count = (years: string[], year: string) => years.filter((other) => other === year).length;
+  const missing = [...new Set(before)].filter((year) => !after.includes(year));
+  const repeated = [...new Set(after)].filter((year) => count(after, year) > count(before, year));
+  return missing.length > 0 && repeated.length > 0 ? { missing, repeated } : null;
+}
+
+/** What is wrong with the numbers of a simplified paragraph, or null: "1935 is not in the paragraph". */
+export function numberProblem(original: string, simplified: string): string | null {
+  const are = (numbers: string[]) => `${numbers.join(', ')} ${numbers.length === 1 ? 'is' : 'are'}`;
+  const changed = changedNumbers(original, simplified);
+  if (changed.length > 0) return `${are(changed)} not in the paragraph`;
+  const swapped = swappedYears(original, simplified);
+  if (!swapped) return null;
+  return `${are(swapped.missing)} missing and ${are(swapped.repeated)} there more often than in the paragraph`;
 }

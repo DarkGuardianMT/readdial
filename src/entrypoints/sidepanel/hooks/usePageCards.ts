@@ -5,7 +5,6 @@ import type { Article } from '@/lib/extract/types';
 import { PAGE_CARDS_PORT, isPageToPanel, type CardContent, type CardHelp, type PanelToPage } from '@/lib/page-cards/protocol';
 import { phraseLabel, sentenceSpanAt, sentenceAt, wordAt } from '@/lib/phrases/locate';
 import type { Settings } from '@/lib/settings/schema';
-import { changedNumbers } from '@/lib/simplify/numbers';
 import type { TranslationState } from '@/lib/translate/chrome-translator';
 import type { PhraseHelp, PhraseState } from './usePhraseHelp';
 import type { Simplification } from './useSimplification';
@@ -246,7 +245,6 @@ export function cardContent(
         kind: 'done',
         text: state.text,
         lang: settings.targetLanguage,
-        changedNumbers: changedNumbers(original, state.text),
         help: null,
       };
     case 'error':

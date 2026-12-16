@@ -27,7 +27,7 @@ interface Answer {
 
 export interface SimplifyAnswer extends Answer {
   output?: string;
-  /** The model left out most of the paragraph at first; `output` is its second answer. */
+  /** The first answer left out most of the paragraph or got a number wrong; `output` is the second one. */
   askedAgain?: true;
 }
 
