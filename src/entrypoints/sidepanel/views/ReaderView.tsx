@@ -9,7 +9,7 @@ import type { LocalModelId } from '@/lib/local/models';
 import type { Article, ReadPageError } from '@/lib/extract/types';
 import { LEVELS, TARGET_LANGUAGES, type HelpLanguage, type Level, type Settings } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
-import { allowCloudSite, cloudSource } from '@/lib/settings/cloud-sites';
+import { allowCloudSite, cloudPermission, type CloudPermission } from '@/lib/settings/cloud-sites';
 import { changedNumbers } from '@/lib/simplify/numbers';
 import type { ParagraphState } from '@/lib/simplify/queue';
 import { GoogleTranslateLink } from '../components/GoogleTranslateLink';
@@ -52,11 +52,15 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   const [state, setState] = useState<ReaderState>({ status: 'idle' });
   const article = state.status === 'ready' ? state.article : null;
   // In cloud mode nothing from a site is sent before the reader allowed that
-  // site once; pasted text is sent (a note says so); a page without a web
-  // address is never sent.
+  // site once. Pasted text is sent when the note next to the paste box said so,
+  // and otherwise asked about: a provider change, here or in another window,
+  // must not send what was pasted to stay on this computer. A page without a
+  // web address is never sent.
   const cloudSites = useCloudSites();
   const cloud = settings.provider === 'openrouter';
-  const source = article ? cloudSource(article) : null;
+  const [pasteAllowed, setPasteAllowed] = useState<Article | null>(null);
+  const permission: CloudPermission | null =
+    cloud && article ? cloudPermission(article, cloudSites, pasteAllowed === article) : null;
   // A page that is clearly in another language is shown as it is, until the reader asks for it anyway.
   const textLanguage = useMemo(
     () => (article ? otherLanguage(articleText(article), settings.targetLanguage) : null),
@@ -64,15 +68,9 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   );
   const [anyway, setAnyway] = useState<Article | null>(null);
   const wrongLanguage = textLanguage !== null && anyway !== article ? textLanguage : null;
-  const cloudAllowed =
-    !cloud ||
-    source?.kind === 'paste' ||
-    (source?.kind === 'site' && (cloudSites?.includes(source.site) ?? false));
-  const askCloud =
-    setupComplete && !wrongLanguage && cloud && source?.kind === 'site' && cloudSites !== null && !cloudAllowed
-      ? source.site
-      : null;
-  const cloudBlocked = setupComplete && !wrongLanguage && cloud && source?.kind === 'unknown';
+  const cloudAllowed = !cloud || permission === 'allowed';
+  const askCloud = setupComplete && !wrongLanguage && typeof permission === 'object' ? (permission?.ask ?? null) : null;
+  const cloudBlocked = setupComplete && !wrongLanguage && permission === 'never';
   const simplification = useSimplification(article, settings, apiKey, setupComplete && cloudAllowed && !wrongLanguage);
   const originals = useOriginals(article);
   const phraseHelp = usePhraseHelp(simplification.provider, settings, article);
@@ -85,8 +83,8 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       ? 'Finish setting up ReadDial in its side panel first.'
       : wrongLanguage
         ? `This page looks like ${languageName(wrongLanguage)}; ReadDial simplifies Dutch.`
-        : askCloud
-        ? `Allow ${askCloud} in the ReadDial side panel to have its paragraphs simplified.`
+        : askCloud?.kind === 'site'
+        ? `Allow ${askCloud.site} in the ReadDial side panel to have its paragraphs simplified.`
         : cloudBlocked
           ? 'ReadDial does not send this text to the cloud: it could not tell which website it comes from.'
           : null,
@@ -147,7 +145,16 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
     latestRef.current += 1;
     setState({
       status: 'ready',
-      article: { source: 'paste', title: 'Pasted text', url: null, siteName: null, lang: '', blocks },
+      article: {
+        source: 'paste',
+        title: 'Pasted text',
+        url: null,
+        siteName: null,
+        lang: '',
+        blocks,
+        // Only when the note with the cloud as destination was on screen.
+        pastedForCloud: setupComplete && settings.provider === 'openrouter',
+      },
     });
     setPasteOpen(false);
   }
@@ -234,6 +241,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           textLanguage={textLanguage}
           wrongLanguage={wrongLanguage}
           onSimplifyAnyway={() => setAnyway(state.article)}
+          onAllowPaste={() => setPasteAllowed(state.article)}
         />
       )}
     </section>
@@ -291,6 +299,7 @@ function ArticleView({
   textLanguage,
   wrongLanguage,
   onSimplifyAnyway,
+  onAllowPaste,
 }: {
   article: Article;
   settings: Settings;
@@ -298,8 +307,8 @@ function ArticleView({
   originals: Originals;
   phraseHelp: PhraseHelp;
   pageCards: PageCards;
-  /** The site to ask about before anything is sent to the cloud. */
-  askCloud: string | null;
+  /** What to ask about before anything is sent to the cloud: this site, or this pasted text. */
+  askCloud: { kind: 'paste' } | { kind: 'site'; site: string } | null;
   /** Cloud mode, but the page has no web address to ask about: nothing is sent. */
   cloudBlocked: boolean;
   /** The language the text clearly is in, when it is not the one being learned. */
@@ -307,6 +316,7 @@ function ArticleView({
   /** The same, while simplifying is held back for it. */
   wrongLanguage: GuessedLanguage | null;
   onSimplifyAnyway: () => void;
+  onAllowPaste: () => void;
 }) {
   const paragraphs = countParagraphs(article.blocks);
   const limit = settings.limits.maxParagraphsPerPage;
@@ -350,7 +360,10 @@ function ArticleView({
           <p className="hint">Long page: only the first {limit} paragraphs are simplified.</p>
         )}
         {article.source === 'page' && article.url && <SiteAccess url={article.url} />}
-        {askCloud && <CloudConsent site={askCloud} settings={settings} paragraphs={Math.min(paragraphs, limit)} />}
+        {askCloud?.kind === 'site' && (
+          <CloudConsent site={askCloud.site} settings={settings} paragraphs={Math.min(paragraphs, limit)} />
+        )}
+        {askCloud?.kind === 'paste' && <PasteConsent settings={settings} onAllow={onAllowPaste} />}
         {cloudBlocked && (
           <div className="notice" role="status">
             <p>
@@ -503,6 +516,24 @@ function CloudConsent({ site, settings, paragraphs }: { site: string; settings: 
         ReadDial will not ask again for {site}. Settings → Privacy lists the
         sites you allowed. Until then you read the original text.
       </p>
+    </div>
+  );
+}
+
+/** Asked when pasted text was opened to stay on this computer and a cloud model was set up after that. */
+function PasteConsent({ settings, onAllow }: { settings: Settings; onAllow: () => void }) {
+  return (
+    <div className="notice cloud-consent" role="region" aria-label="Send text to the cloud">
+      <p>
+        You pasted this text before a cloud model was set up, so nothing of it was sent to OpenRouter. If you send it,
+        OpenRouter passes it to the model <strong>{settings.model}</strong>, to simplify it and to explain phrases.
+      </p>
+      <div className="consent-actions">
+        <button type="button" className="button" onClick={onAllow}>
+          Send this text
+        </button>
+      </div>
+      <p className="hint">This is only for this text. Until then you read the original.</p>
     </div>
   );
 }

@@ -35,7 +35,7 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
         ) : (
           <p className="hint">
             The paragraphs ReadDial simplifies, and the ones you ask about, go to OpenRouter, which passes them to the
-            model ({settings.model || 'none chosen'}). ReadDial asks once per site before the first one is sent. Text you paste is sent without asking; a note above the paste box says so.
+            model ({settings.model || 'none chosen'}). ReadDial asks once per site before the first one is sent. Text you paste while a cloud model is chosen is sent without asking; a note above the paste box says so. Text you pasted before that is asked about first.
             OpenRouter’s{' '}
             <a href="https://openrouter.ai/privacy" target="_blank" rel="noreferrer">
               privacy policy

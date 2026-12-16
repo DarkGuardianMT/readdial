@@ -28,6 +28,13 @@ export interface Article {
   blocks: Block[];
   /** The tab the page was read from; only for source "page". */
   tabId?: number;
+  /**
+   * Only for source "paste": the note next to the paste box said that the text
+   * goes to the cloud. Without it (the note said the text stays on this
+   * computer, or there was no note yet) the text is not sent before the reader
+   * says yes, also when a cloud model is chosen later or in another window.
+   */
+  pastedForCloud?: boolean;
 }
 
 export type ReadPageError =

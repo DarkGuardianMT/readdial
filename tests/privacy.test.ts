@@ -3,7 +3,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { withSendCounter } from '@/lib/providers/counting-provider';
 import type { ChatProvider } from '@/lib/providers/types';
 import { withSendGate } from '@/lib/providers/guarded-provider';
-import { allowCloudSite, cloudSource, forgetCloudSite, loadCloudSites } from '@/lib/settings/cloud-sites';
+import { allowCloudSite, cloudPermission, cloudSource, forgetCloudSite, loadCloudSites } from '@/lib/settings/cloud-sites';
 
 function fakeProvider(sendsTextOffDevice: boolean): ChatProvider {
   return {
@@ -90,5 +90,32 @@ describe('withSendGate', () => {
   it('leaves a local provider alone', () => {
     const local = fakeProvider(false);
     expect(withSendGate(local, () => false)).toBe(local);
+  });
+});
+
+describe('cloudPermission', () => {
+  const paste = { source: 'paste' as const, url: null };
+  const page = { source: 'page' as const, url: 'https://www.nos.nl/artikel/1' };
+
+  it('asks before sending text that was pasted to stay on this computer', () => {
+    expect(cloudPermission({ ...paste, pastedForCloud: false }, [], false)).toEqual({ ask: { kind: 'paste' } });
+    expect(cloudPermission(paste, [], false)).toEqual({ ask: { kind: 'paste' } });
+    expect(cloudPermission({ ...paste, pastedForCloud: false }, [], true)).toBe('allowed');
+  });
+
+  it('sends pasted text without asking when the paste box said it goes to the cloud', () => {
+    expect(cloudPermission({ ...paste, pastedForCloud: true }, null, false)).toBe('allowed');
+  });
+
+  it('asks once per site, and not before the allowed sites are known', () => {
+    expect(cloudPermission(page, null, false)).toBe('loading');
+    expect(cloudPermission(page, [], false)).toEqual({ ask: { kind: 'site', site: 'nos.nl' } });
+    expect(cloudPermission(page, ['nos.nl'], false)).toBe('allowed');
+    // A yes to pasted text says nothing about a site.
+    expect(cloudPermission(page, [], true)).toEqual({ ask: { kind: 'site', site: 'nos.nl' } });
+  });
+
+  it('never sends a page without a web address', () => {
+    expect(cloudPermission({ source: 'page', url: null }, ['nos.nl'], true)).toBe('never');
   });
 });
