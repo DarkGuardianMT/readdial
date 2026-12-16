@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { ProviderError, type ChatMessage, type ChatOptions, type ChatProvider } from '@/lib/providers/types';
 import { LEVELS } from '@/lib/settings/schema';
 import { LATEST_PROMPT_VERSION, LOCAL_PROMPT_VERSION, promptVersionFor, SIMPLIFY_PROMPT_V1, SIMPLIFY_PROMPT_V2, SIMPLIFY_PROMPT_V3, SIMPLIFY_PROMPT_V4, isPromptVersion } from '@/lib/simplify/prompts';
-import { buildSimplifyMessages, cleanModelOutput, simplifyParagraph, answerProblem } from '@/lib/simplify/simplify';
+import { buildSimplifyMessages, cleanModelOutput, simplifyParagraph, answerProblem, leavesOutMost } from '@/lib/simplify/simplify';
 
-function fakeProvider(reply: string, finishReason?: string) {
+/** Several replies are given one after the other; the last one repeats. */
+function fakeProvider(reply: string | string[], finishReason?: string) {
+  const replies = [reply].flat();
   const calls: { messages: ChatMessage[]; options?: ChatOptions }[] = [];
   const provider: ChatProvider = {
     id: 'fake',
@@ -13,7 +15,7 @@ function fakeProvider(reply: string, finishReason?: string) {
     async chat(messages, options) {
       calls.push({ messages, options });
       return {
-        text: reply,
+        text: replies[Math.min(calls.length, replies.length) - 1] ?? '',
         model: 'fake-model',
         usage: { inputTokens: 10, outputTokens: 5 },
         ...(finishReason ? { finishReason } : {}),
@@ -128,6 +130,44 @@ describe('simplifyParagraph', () => {
   });
 });
 
+describe('an answer that leaves out most of the paragraph', () => {
+  // The paragraph and the answer a reader got at level A2 (2026-12-16), reworded.
+  const original =
+    'Gebruikers van de app kunnen bij onbekende nummers een reden voor het telefoontje zien voor ze opnemen. De beller spreekt die reden in, waarna de telefoon van de ontvanger er tekst van maakt. Dat lijkt nog niet in het Nederlands te werken.';
+  const short = 'De app toont een reden. Dit werkt nu niet.';
+  const full =
+    'Belt een onbekend nummer? Dan ziet u in de app waarom die persoon belt. De beller zegt de reden. Uw telefoon maakt er tekst van. Het werkt waarschijnlijk nog niet in het Nederlands.';
+  const options = { level: 'A2', language: 'nl', promptVersion: 'v2' } as const;
+
+  it('is asked for once more, with a note and the same prompt version', async () => {
+    const { provider, calls } = fakeProvider([short, full]);
+    const result = await simplifyParagraph(provider, original, options);
+    expect(result).toMatchObject({ text: full, promptVersion: 'v2', askedAgain: true, usage: { inputTokens: 20, outputTokens: 10 } });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.messages[0]?.content).toBe(SIMPLIFY_PROMPT_V2('A2', 'nl'));
+    expect(calls[1]?.messages[0]?.content).toContain('left out most');
+    expect(calls[1]?.messages[1]).toEqual(calls[0]?.messages[1]);
+  });
+
+  it('is not shown when the second answer is as short', async () => {
+    const { provider, calls } = fakeProvider(short);
+    await expect(simplifyParagraph(provider, original, options)).rejects.toThrow(/left out most/);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('costs a normal answer no second request', async () => {
+    const { provider, calls } = fakeProvider(full);
+    expect(await simplifyParagraph(provider, original, options)).not.toHaveProperty('askedAgain');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('leaves short paragraphs and normal shortening alone', () => {
+    expect(leavesOutMost(original, short)).toBe(true);
+    expect(leavesOutMost(original, original.slice(0, Math.ceil(original.length * 0.4)))).toBe(false);
+    expect(leavesOutMost('Dit artikel is geschreven door onze redactie in Den Haag.', 'Wij schreven dit.')).toBe(false);
+  });
+});
+
 describe('answerProblem', () => {
   const dutch =
     'De gemeente heeft besloten dat de bibliotheek vanaf volgend jaar op zondag open is. Dat komt door de vele vragen van bewoners, die ook in het weekend boeken willen lenen en er willen studeren.';
@@ -142,7 +182,7 @@ describe('answerProblem', () => {
     ).toContain('another language');
     expect(answerProblem(dutch, `${dutch} ${dutch} ${dutch} ${dutch}`)).toContain('much longer');
     expect(answerProblem(dutch, 'De bibliotheek is op zondag open. Kijk op www.example.com voor meer.')).toContain('web address');
-    expect(answerProblem(`${dutch} Zie www.example.com.`, 'De bibliotheek is op zondag open. Zie www.example.com.')).toBeNull();
+    expect(answerProblem(`${dutch} Zie www.example.com.`, 'De bibliotheek is vanaf volgend jaar ook op zondag open. Veel bewoners vroegen daarom. Zie www.example.com.')).toBeNull();
   });
 
   it('removes page-text markers that the model repeats', () => {

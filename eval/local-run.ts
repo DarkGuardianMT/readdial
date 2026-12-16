@@ -27,6 +27,8 @@ interface Answer {
 
 export interface SimplifyAnswer extends Answer {
   output?: string;
+  /** The model left out most of the paragraph at first; `output` is its second answer. */
+  askedAgain?: true;
 }
 
 export interface PhraseAnswer extends Answer {
@@ -119,7 +121,7 @@ export async function runLocalEval(
           promptVersion: LOCAL_PROMPT_VERSION,
           signal,
         });
-        return { output: result.text };
+        return { output: result.text, ...(result.askedAgain ? { askedAgain: true as const } : {}) };
       }),
     );
   }
