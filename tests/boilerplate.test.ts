@@ -16,6 +16,25 @@ describe('isBoilerplate', () => {
     expect(isBoilerplate('Gepubliceerd op 11 december 2026, 13:45Leestijd 3 min')).toBe(true);
   });
 
+  it('finds lines that only say when the article appeared or changed', () => {
+    // nu.nl shows this between the title and the lead; it was read as the first paragraph.
+    expect(isBoilerplate('Update: 1 uur geleden')).toBe(true);
+    expect(isBoilerplate('Laatst bijgewerkt: 25 minuten geleden')).toBe(true);
+    expect(isBoilerplate('Geüpdatet een paar minuten geleden')).toBe(true);
+    // Omroep Brabant.
+    expect(isBoilerplate('Vandaag (16 december) om 06:30 •')).toBe(true);
+    expect(isBoilerplate('Woensdag 16 december 2026, 14.21 uur')).toBe(true);
+    expect(isBoilerplate('Gewijzigd op 16-12-2026 om 09:05')).toBe(true);
+    expect(isBoilerplate('Gisteren, 16:30 uur')).toBe(true);
+  });
+
+  it('keeps short article sentences that tell when something happened', () => {
+    expect(isBoilerplate('Het ongeluk gebeurde 1 uur geleden.')).toBe(false);
+    expect(isBoilerplate('Twee uur geleden begon de brand in de loods.')).toBe(false);
+    expect(isBoilerplate('De update komt vandaag om 14:30 uur.')).toBe(false);
+    expect(isBoilerplate('Zo doe je dat op maandag')).toBe(false);
+  });
+
   it("finds the site's own calls to action", () => {
     expect(isBoilerplate('💬 WhatsApp ons! Heb jij een tip voor de redactie? Stuur ons een bericht.')).toBe(true);
     expect(isBoilerplate('Om een vraag te kunnen stellen dien je in te loggen. Log in of maak binnen 1 minuut jouw gratis account aan.')).toBe(true);
@@ -86,5 +105,11 @@ describe('cleanBlocks with site text', () => {
     const after = 'Het onderzoek naar de oorzaak van de explosie in de keuken van het hotel loopt nog.';
     const blocks = cleanBlocks([p(ARTICLE), p('Lees meer'), p('Brand in Apeldoorn'), p(after)]);
     expect(blocks).toEqual([p(ARTICLE), p(after)]);
+  });
+
+  it('starts with the lead on nu.nl, not with the update line above it', () => {
+    const lead = 'In het dorp zijn vijf mensen ziek geworden na het eten van vlees, melden de autoriteiten.';
+    const blocks = cleanBlocks([p('16 dec 2026 om 11:42'), p('Update: 1 uur geleden'), p(lead), p(ARTICLE)]);
+    expect(blocks).toEqual([p(lead), p(ARTICLE)]);
   });
 });
