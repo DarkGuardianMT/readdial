@@ -35,7 +35,7 @@ export interface PageCards {
 }
 
 /**
- * Experiment: shows a paragraph's simplified text in a card on the page itself.
+ * Shows a paragraph's simplified text in a card on the page itself.
  * The panel keeps doing the work (model, consent, budget); the script in the
  * page (src/entrypoints/page-cards.ts) only shows what this hook sends it.
  *

@@ -44,6 +44,8 @@ export interface Settings {
   localModel: LocalModelId;
   /** The cloud model, as the provider names it, for example "vendor/model-name". */
   model: string;
+  /** Click a paragraph on the page itself to see it simplified there. */
+  pageHelp: boolean;
   limits: Limits;
 }
 
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
   provider: 'webllm',
   localModel: LOCAL_MODELS[0].id,
   model: '',
+  pageHelp: true,
   limits: {
     monthlyBudgetUsd: 2,
     maxCharsPerRequest: 2000,

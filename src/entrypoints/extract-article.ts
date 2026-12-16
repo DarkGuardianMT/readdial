@@ -1,4 +1,5 @@
-// Injected into the current tab only when the user clicks "Read this page".
+// Injected into the current tab when the user clicks the toolbar button or
+// "Read this page", and when they go on to another article in that tab.
 // It is never registered as a content script, so it does not run on any page
 // by itself. Readability works on a copy of the page, so the page is not changed.
 

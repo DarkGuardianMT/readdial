@@ -48,7 +48,8 @@ export type ReadPageError =
   | 'failed';
 
 export type ReadPageResult =
-  | { ok: true; article: Article }
+  /** list: a home or section page with mostly links; not simplified unless the reader asks for it. */
+  | { ok: true; article: Article; list: boolean }
   | {
       ok: false;
       error: ReadPageError;

@@ -20,7 +20,7 @@ export default defineBackground(() => {
     if (tab.id !== undefined) {
       const message: ActionClickedMessage = { type: ACTION_CLICKED, tabId: tab.id };
       browser.runtime.sendMessage(message).catch(() => {
-        // No panel listening yet: it was just opened and reads on demand.
+        // No panel listening yet: it was just opened and reads the tab itself.
       });
     }
   });

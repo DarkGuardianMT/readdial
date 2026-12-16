@@ -1,6 +1,6 @@
-// Experiment: help on the page itself. Injected into the current tab only when
-// the reader turns it on in the side panel; never registered as a content
-// script. It marks the paragraphs the panel read and, on a click, shows a card
+// Help on the page itself. Injected into the current tab only together with an
+// article the panel read there (the reader can turn it off in the panel); never
+// registered as a content script. It marks the paragraphs the panel read and, on a click, shows a card
 // under the paragraph with its simplified text. Other text on the page can be
 // clicked too; the panel then simplifies it under the same rules. The model,
 // consent and budget all stay in the side panel; this script only shows what

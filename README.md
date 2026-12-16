@@ -22,6 +22,8 @@ OpenRouter account.
   ready, starting with the ones on screen. An **Original** button under each
   paragraph shows what it really said, and a paragraph whose numbers changed
   says so.
+- **Helps on the page itself.** Click a paragraph, the title or other text on the
+  page and its simplified version appears right under it.
 - **Explains phrases.** Click a word to see what the phrase means in that
   sentence. With a local model, Chrome also translates the whole sentence.
 - **Runs locally or in the cloud.** The local model is free and private but
@@ -73,8 +75,9 @@ ReadDial has no server. What it keeps stays in your browser
 | Settings, spending, allowed sites | This browser only. |
 | The pages you read and the answers | ReadDial keeps them in memory only, until the panel closes. |
 
-ReadDial reads a page only after you click its toolbar button, unless you allow
-a site permanently. Settings → Privacy shows all of this and lets you remove
+ReadDial reads a page when you click its toolbar button. While its panel stays
+open, it also reads the next articles you open in that tab on the same site, and
+on sites you allow permanently. Settings → Privacy shows all of this and lets you remove
 sites.
 
 ## How well it works

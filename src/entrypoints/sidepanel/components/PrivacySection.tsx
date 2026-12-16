@@ -35,7 +35,7 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
         ) : (
           <p className="hint">
             The paragraphs ReadDial simplifies, and the ones you ask about, go to OpenRouter, which passes them to the
-            model ({settings.model || 'none chosen'}). ReadDial asks once per site before the first one is sent. Text you paste while a cloud model is chosen is sent without asking; a note above the paste box says so. Text you pasted before that is asked about first.
+            model ({settings.model || 'none chosen'}). ReadDial asks once per site before the first one is sent; after that, articles you open on that site while the panel is open can be sent by themselves. Text you paste while a cloud model is chosen is sent without asking; a note above the paste box says so. Text you pasted before that is asked about first.
             OpenRouter’s{' '}
             <a href="https://openrouter.ai/privacy" target="_blank" rel="noreferrer">
               privacy policy
@@ -79,7 +79,7 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
       />
       <SiteList
         title="Sites ReadDial may read without a click on its button"
-        empty="None. ReadDial reads a page only right after you click its toolbar button."
+        empty="None. ReadDial reads a page when you click its toolbar button, and the next ones you open in that tab on the same site while the panel is open."
         sites={(readSites ?? []).map((pattern) => ({ id: pattern, label: patternHost(pattern) }))}
         onRemove={(pattern) => void removeSitePattern(pattern)}
         removeLabel="Remove"

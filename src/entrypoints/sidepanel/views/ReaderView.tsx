@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { browser } from 'wxt/browser';
+import { afterLoad, rememberArticle } from '@/lib/extract/auto-read';
 import { languageName, otherLanguage, type GuessedLanguage } from '@/lib/extract/language';
 import { isActionClickedMessage } from '@/lib/extract/messages';
 import { countParagraphs, splitPastedText } from '@/lib/extract/paragraphs';
@@ -35,8 +36,13 @@ interface ReaderViewProps {
 type ReaderState =
   | { status: 'idle' }
   | { status: 'reading' }
+  /** A home or section page, found while reading by itself: nothing is simplified. */
+  | { status: 'list' }
   | { status: 'error'; error: ReadPageError; detail?: string; page?: Article }
   | { status: 'ready'; article: Article };
+
+/** Wait after a page loaded, before it is read by itself. */
+const AFTER_LOAD_MS = 700;
 
 const ERROR_MESSAGES: Record<ReadPageError, string> = {
   restricted:
@@ -88,53 +94,116 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           ? 'ReadDial does not send this text to the cloud: it could not tell which website it comes from.'
           : null,
   );
-  // "Choose text on the page": turns the help on the page on as soon as the page is shown.
+  // The help on the page comes with every article, unless the reader turned it
+  // off. Not before setup, and not on a page that is not simplified anyway.
+  // "Choose text on the page" turns it on for that page in any case.
   const [pickOn, setPickOn] = useState<Article | null>(null);
-  const startPageCards = pageCards.start;
+  const pageHelp =
+    article !== null &&
+    pageCards.available &&
+    ((settings.pageHelp && setupComplete && !wrongLanguage && !cloudBlocked) || pickOn === article);
+  const { start: startPageCards, stop: stopPageCards } = pageCards;
   useEffect(() => {
-    if (pickOn && pickOn === article) startPageCards();
-  }, [pickOn, article, startPageCards]);
+    if (pageHelp) startPageCards();
+    else stopPageCards(); // also when it was turned off in another window
+  }, [pageHelp, article, startPageCards, stopPageCards]);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const pasteId = useId();
 
-  // A click on the toolbar button gives access to the tab (activeTab). If we
-  // are waiting for exactly that, read the page straight away.
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  // The panel reads by itself: when it opens (a click on the toolbar button
+  // opened it, and gave access to the tab), on another click on that button,
+  // and when the reader goes to another article in the tab they are reading.
+  // That last one works as long as Chrome gives access: on the same site, or
+  // on sites with "Always allow".
+  const restartCards = () => {
+    // Also called while the cards work: frames in the page (ads) finish loading too.
+    if (pageHelp && pageCards.status.kind !== 'on' && pageCards.status.kind !== 'starting') startPageCards();
+  };
+  const latest = useRef({ state, article, restartCards });
+  latest.current = { state, article, restartCards };
   useEffect(() => {
-    const listener = (message: unknown) => {
-      const current = stateRef.current;
-      if (!isActionClickedMessage(message) || current.status !== 'error' || current.error !== 'no-access') return;
+    const activeTab = async () => (await browser.tabs.query({ active: true, currentWindow: true }))[0];
+
+    void handleReadPage('opened');
+
+    const onMessage = (message: unknown) => {
+      if (!isActionClickedMessage(message)) return;
       // The message reaches the panels of all windows; only the one showing
       // the clicked tab reads it.
-      void browser.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
-        if (tab?.id === message.tabId) void handleReadPage();
+      void activeTab().then((tab) => {
+        const now = latest.current;
+        if (tab?.id !== message.tabId || now.state.status === 'reading') return;
+        // This page is shown already: a new read would only simplify it all again.
+        if (now.article && afterLoad(now.article, tab) === 'restart-cards') {
+          now.restartCards();
+        } else void handleReadPage('clicked');
       });
     };
-    browser.runtime.onMessage.addListener(listener);
-    return () => browser.runtime.onMessage.removeListener(listener);
+
+    const timers = new Map<number, ReturnType<typeof setTimeout>>();
+    const onUpdated = (tabId: number, change: { status?: string }) => {
+      if (change.status !== 'complete') return;
+      clearTimeout(timers.get(tabId));
+      // Some sites change the address first and the text a moment later.
+      const timer = setTimeout(() => {
+        timers.delete(tabId);
+        void activeTab().then((tab) => {
+          const now = latest.current;
+          if (!tab || tab.id !== tabId || now.state.status === 'reading') return;
+          const next = afterLoad(now.article, tab);
+          if (next === 'read') void handleReadPage('moved');
+          else if (next === 'restart-cards') now.restartCards();
+        });
+      }, AFTER_LOAD_MS);
+      timers.set(tabId, timer);
+    };
+
+    browser.runtime.onMessage.addListener(onMessage);
+    browser.tabs.onUpdated.addListener(onUpdated);
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      browser.runtime.onMessage.removeListener(onMessage);
+      browser.tabs.onUpdated.removeListener(onUpdated);
+    };
   }, []);
 
   // Only the newest read or paste may fill the panel: a slow read that ends
   // after the reader pasted text, or read again, is thrown away.
   const latestRef = useRef(0);
+  const recentRef = useRef<Article[]>([]);
 
-  async function handleReadPage() {
+  /**
+   * - "asked": the reader clicked "Read this page"; whatever is there is shown.
+   * - "clicked": the toolbar button, with the panel open.
+   * - "opened": the panel just opened. Nobody asked for this very page, so a
+   *   page that cannot be read is no error.
+   * - "moved": another page in the same tab. What is shown stays until there is
+   *   a new article, so a visit to the home page does not throw it away.
+   */
+  async function handleReadPage(why: 'asked' | 'clicked' | 'opened' | 'moved') {
     const request = ++latestRef.current;
-    setState({ status: 'reading' });
+    const before = latest.current.state;
+    if (why !== 'moved') setState({ status: 'reading' });
     try {
       const result = await readActivePage();
       if (request !== latestRef.current) return;
-      if (result.ok) {
-        setState({ status: 'ready', article: result.article });
+      if (result.ok && (!result.list || why === 'asked')) {
+        setState({ status: 'ready', article: rememberArticle(recentRef.current, result.article) });
         setPasteOpen(false);
+      } else if (result.ok) {
+        if (why !== 'moved' || before.status !== 'ready') setState({ status: 'list' });
+      } else if (why === 'moved') {
+        return;
+      } else if (why === 'opened' && result.error !== 'no-article') {
+        setState({ status: 'idle' });
       } else {
         setState({ status: 'error', error: result.error, detail: result.detail, page: result.page });
-        setPasteOpen(true);
+        setPasteOpen(why === 'asked');
       }
     } catch (error) {
       if (request !== latestRef.current) return;
+      if (why === 'moved') return;
       setState({
         status: 'error',
         error: 'failed',
@@ -188,7 +257,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         <button
           type="button"
           className="button"
-          onClick={handleReadPage}
+          onClick={() => void handleReadPage('asked')}
           disabled={state.status === 'reading'}
         >
           {state.status === 'reading' ? 'Reading…' : 'Read this page'}
@@ -242,7 +311,15 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
 
       {state.status === 'idle' && !pasteOpen && (
         <p className="placeholder">
-          Open an article, then click “Read this page”. Its main text appears here, without menus or ads.
+          Open an article, then click the ReadDial button in the toolbar. Its main text appears here, without menus or
+          ads.
+        </p>
+      )}
+
+      {state.status === 'list' && (
+        <p className="placeholder" role="status">
+          This looks like a list of articles. Open one of them in this tab and ReadDial reads it by itself. To read the
+          list, click “Read this page”.
         </p>
       )}
 
@@ -254,6 +331,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           originals={originals}
           phraseHelp={phraseHelp}
           pageCards={pageCards}
+          setupComplete={setupComplete}
           askCloud={askCloud}
           cloudBlocked={cloudBlocked}
           textLanguage={textLanguage}
@@ -318,8 +396,10 @@ function ArticleView({
   wrongLanguage,
   onSimplifyAnyway,
   onAllowPaste,
+  setupComplete,
 }: {
   article: Article;
+  setupComplete: boolean;
   settings: Settings;
   simplification: Simplification;
   originals: Originals;
@@ -401,7 +481,9 @@ function ArticleView({
             Show all originals
           </label>
         )}
-        {pageCards.available && <PageCardsControl pageCards={pageCards} />}
+        {pageCards.available && setupComplete && !wrongLanguage && (
+          <PageCardsControl pageCards={pageCards} enabled={settings.pageHelp} />
+        )}
         {phraseHelp.available && (
           <p className="hint">
             Click a word to see what it means in this sentence.
@@ -488,8 +570,8 @@ function useOnScreen(
   }, [bodyRef, article]);
 }
 
-/** Experiment: the simplified paragraph in a card on the page itself. */
-function PageCardsControl({ pageCards }: { pageCards: PageCards }) {
+/** The simplified paragraph in a card on the page itself. On and off are remembered for all pages. */
+function PageCardsControl({ pageCards, enabled }: { pageCards: PageCards; enabled: boolean }) {
   const { status, start, stop } = pageCards;
   if (status.kind === 'on') {
     return (
@@ -499,7 +581,14 @@ function PageCardsControl({ pageCards }: { pageCards: PageCards }) {
           : status.found === 0
             ? 'ReadDial found none of these paragraphs on the page itself, but you can click any other text there.'
             : `Click a paragraph on the page to see it simplified there (${status.found} of ${status.total} found). Other text works too, such as the title.`}{' '}
-        <button type="button" className="link-button" onClick={stop}>
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => {
+            stop();
+            void updateSettings({ pageHelp: false });
+          }}
+        >
           Turn off
         </button>
       </p>
@@ -507,8 +596,14 @@ function PageCardsControl({ pageCards }: { pageCards: PageCards }) {
   }
   return (
     <div className="page-cards">
-      <button type="button" className="link-button" onClick={start} disabled={status.kind === 'starting'}>
-        {status.kind === 'starting' ? 'Adding help to the page…' : 'Help on the page (experiment)'}
+      <button
+        type="button"
+        className="link-button"
+        // Turning it on starts it on this page too; when it was on already, this page is tried again.
+        onClick={() => (enabled ? start() : void updateSettings({ pageHelp: true }))}
+        disabled={status.kind === 'starting'}
+      >
+        {status.kind === 'starting' ? 'Adding help to the page…' : 'Turn on help on the page'}
       </button>
       {status.kind === 'error' && (
         <p className="hint" role="alert">
@@ -534,8 +629,8 @@ function CloudConsent({ site, settings, paragraphs }: { site: string; settings: 
         </button>
       </div>
       <p className="hint">
-        ReadDial will not ask again for {label}. Settings → Privacy lists the
-        sites you allowed. Until then you read the original text.
+        ReadDial will not ask again for {label}: the next articles you open there while this panel is open can be
+        sent by themselves. Settings → Privacy lists the sites you allowed. Until then you read the original text.
       </p>
     </div>
   );
@@ -580,7 +675,7 @@ function SiteAccess({ url }: { url: string }) {
   if (granted) {
     return (
       <p className="hint">
-        ReadDial can read pages on {host} without a click on its toolbar button.{' '}
+        While this panel is open, ReadDial reads and simplifies articles you open on {host} by itself.{' '}
         <button type="button" className="link-button" onClick={() => void removeSiteAccess(url).then((removed) => removed && setGranted(false))}>
           Remove
         </button>
@@ -598,7 +693,7 @@ function SiteAccess({ url }: { url: string }) {
       >
         Always allow on {host}
       </button>{' '}
-      so other pages there can be read without the toolbar button.
+      so articles you open there are read and simplified by themselves while this panel is open.
     </p>
   );
 }

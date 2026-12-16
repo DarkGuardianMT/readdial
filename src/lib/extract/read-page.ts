@@ -4,6 +4,7 @@
 // permanent access to all websites.
 
 import { browser } from 'wxt/browser';
+import { isListPage } from './auto-read';
 import { cleanBlocks, countParagraphs, type Block } from './paragraphs';
 import type { Article, PageExtractResult, ReadPageError, ReadPageResult } from './types';
 
@@ -93,7 +94,8 @@ export async function readActivePage(): Promise<ReadPageResult> {
   if (countParagraphs(blocks) === 0) {
     return { ok: false, error: 'no-article', page: toArticle(result, [], tab.id, tab.title) };
   }
-  return { ok: true, article: toArticle(result, blocks, tab.id, tab.title) };
+  const list = isListPage(new DOMParser().parseFromString(result.html, 'text/html').body);
+  return { ok: true, article: toArticle(result, blocks, tab.id, tab.title), list };
 }
 
 function toArticle(
