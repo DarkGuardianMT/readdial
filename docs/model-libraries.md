@@ -66,5 +66,27 @@ source revisions of that version. Then:
    release tag in `scripts/fetch-model-libs.ts`.
 4. Copy the `.wasm` files to `public/model-libs/`, try both models in Chrome and
    run the evaluation.
-5. Publish a GitHub release with that tag and attach the `.wasm` files, **before**
+5. Update the licenses of the other code (below).
+6. Publish a GitHub release with that tag and attach the `.wasm` files, **before**
    pushing the code: `npm run build` downloads them from there.
+
+## The licenses of the other code
+
+[`public/THIRD_PARTY_NOTICES.txt`](../public/THIRD_PARTY_NOTICES.txt) has the
+licenses of the npm packages in the extension, and of two programs that are
+embedded in WebLLM: a tokenizer and XGrammar. A test fails when a package that
+ships has another version than the file says. Then run, on Linux or in WSL:
+
+```sh
+bash scripts/third-party-notices/build.sh
+```
+
+A package that is new in the extension also has to be added to `NPM` in
+`compose.py`.
+
+The authors of the tokenizer did not publish which Rust packages are in it
+([question](https://github.com/mlc-ai/web-llm/issues/869)). The program itself
+names 23 of them with their versions, and its compiler. The rest of the list
+follows from the source code and those versions. So the list of packages should
+be complete, but the versions of the others are not known; the file leaves them
+out. `compose.py` stops when the program names a package that is not in the list.
