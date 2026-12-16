@@ -43,8 +43,8 @@ function stopIfUsing(model: LocalModelId): void {
 
 /** Whether a cached file belongs to this model: its weights and configuration, or its compiled library. */
 function belongsTo(model: LocalModelId, url: string): boolean {
-  const { weightsUrl, lib } = getLocalModel(model);
-  return url.startsWith(weightsUrl) || url.endsWith(`/model-libs/${lib.file}`);
+  // By model name, not file name: a library from an older version of ReadDial counts too.
+  return url.startsWith(getLocalModel(model).weightsUrl) || url.includes(`/model-libs/${model.replace(/-MLC$/, '_')}`);
 }
 
 async function* cachedFiles(model: LocalModelId): AsyncGenerator<{ cache: Cache; request: Request }> {

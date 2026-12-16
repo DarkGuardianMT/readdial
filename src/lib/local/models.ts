@@ -16,7 +16,8 @@ export interface LocalModel {
   /**
    * The compiled library (WebAssembly) that runs the model. It is code, and the
    * Chrome Web Store does not allow code from the network, so it ships inside
-   * the extension (see scripts/fetch-model-libs.ts).
+   * the extension (see scripts/fetch-model-libs.ts). WebLLM caches it by its
+   * address, so a changed library needs a new file name.
    */
   lib: { file: string; sha256: string };
   /** Qwen "thinks" before it answers unless an empty thinking block is added. */
@@ -40,8 +41,8 @@ export const LOCAL_MODELS = [
     weightsUrl:
       'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/44b42469f9e192814bfd90440e3b377d89ba7a13/',
     lib: {
-      file: 'Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
-      sha256: '678b0de0a58403011036d32eae82c8b81a10a87f6abb9622ee97db45df96464b',
+      file: 'Qwen3.5-4B-q4f16_1_cs1k-webgpu-readdial1.wasm',
+      sha256: '5df9166731efab9ae9e26da69a30744febb1fb089fbcb3962aa3d7d91a66e105',
     },
     skipThinking: true,
   },
@@ -54,8 +55,8 @@ export const LOCAL_MODELS = [
     weightsUrl:
       'https://huggingface.co/mlc-ai/Qwen3.5-2B-q4f16_1-MLC/resolve/dd74e9c8a20c4546df85c844103bff87b6dcacad/',
     lib: {
-      file: 'Qwen3.5-2B-q4f16_1_cs1k-webgpu.wasm',
-      sha256: 'f3b3c89c5040e600982320307bf15431d6db3f2b719f1d42240df808a1803fd3',
+      file: 'Qwen3.5-2B-q4f16_1_cs1k-webgpu-readdial1.wasm',
+      sha256: '05cd8cfe5a601553afb9dc0b3133c355f7025260244c9c494165707d31f94867',
     },
     skipThinking: true,
   },

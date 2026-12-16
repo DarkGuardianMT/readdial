@@ -150,4 +150,6 @@ help, and the Chrome Web Store.
 
 The code is [MIT](LICENSE). The evaluation texts keep their own licenses
 ([eval/data/SOURCES.md](eval/data/SOURCES.md)). The local models (Qwen3.5)
-are Apache 2.0.
+are Apache 2.0. The files that run them are our own build of Apache TVM and
+MLC LLM ([docs/model-libraries.md](docs/model-libraries.md)); their licenses are
+in [MODEL_LIBRARY_NOTICES.txt](public/MODEL_LIBRARY_NOTICES.txt).

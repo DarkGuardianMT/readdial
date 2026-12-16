@@ -500,6 +500,15 @@ describe('local models', () => {
     expect(formatGigabytes(1_080_000_000)).toBe('1.1 GB');
   });
 
+  it('ships only libraries that ReadDial built itself', () => {
+    // The ready-made ones have no license that allows this (docs/model-libraries.md).
+    for (const { lib } of LOCAL_MODELS) expect(lib.file).toMatch(/-readdial\d+\.wasm$/);
+  });
+
+  it('names a library after its model, so Remove finds older ones too', () => {
+    for (const { id, lib } of ALL_LOCAL_MODELS) expect(lib.file.startsWith(id.replace(/-MLC$/, '_'))).toBe(true);
+  });
+
   it('can run a candidate but does not offer it to readers', () => {
     for (const { id } of CANDIDATE_MODELS) {
       expect(getLocalModel(id).id).toBe(id);
