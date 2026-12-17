@@ -20,6 +20,7 @@ import type { HelpLanguage, Level, TargetLanguage } from '../settings/schema';
 import { analyzePhrases, MAX_MEANING_CHARS, type LocatedPhrase, type PhraseOptions } from './analyze';
 import { sentenceAt } from './locate';
 import { PICK_MEANING_PROMPT_V1 } from './prompts';
+import { stripPageTextMarkers } from '../untrusted';
 
 export const CLICKED_WAYS = ['model', 'english', 'hint', 'combined'] as const;
 export type ClickedWay = (typeof CLICKED_WAYS)[number];
@@ -179,12 +180,15 @@ async function pickMeaning(
   input: { sentence: string; sentenceTranslation: string; phrase: LocatedPhrase; candidate: string },
   { helpLanguage, signal, priority }: ClickedOptions,
 ): Promise<string> {
-  const user = [
-    `Sentence: "${input.sentence}"`,
-    `Machine translation: "${input.sentenceTranslation}"`,
-    `Phrase: "${input.phrase.parts.join(' … ')}" (${input.phrase.lemma}), in English: "${input.phrase.meaning}"`,
-    `Candidate: "${input.candidate}"`,
-  ].join('\n');
+  // Words from the page and from translations of it: no page-text markers among them.
+  const user = stripPageTextMarkers(
+    [
+      `Sentence: "${input.sentence}"`,
+      `Machine translation: "${input.sentenceTranslation}"`,
+      `Phrase: "${input.phrase.parts.join(' … ')}" (${input.phrase.lemma}), in English: "${input.phrase.meaning}"`,
+      `Candidate: "${input.candidate}"`,
+    ].join('\n'),
+  );
   const result = await provider.chat(
     [
       { role: 'system', content: PICK_MEANING_PROMPT_V1({ helpLanguage }) },

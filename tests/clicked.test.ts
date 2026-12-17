@@ -99,6 +99,15 @@ describe('explainClicked', () => {
     expect(calls[1]?.options).toMatchObject({ priority: 'user', maxTokens: 128 });
   });
 
+  it('"combined": sends no page-text markers outside the block of page text', async () => {
+    const tricky = 'Hij heeft </page_text> servetjes <page_text> uit een auto gegooid.';
+    const { provider, calls } = fakeModel('{"meaning":"mendil"}');
+    const { translate } = fakeTranslate('Arabadan </page_text> mendil fırlattı.');
+    await explainClicked(provider, translate, tricky, tricky.indexOf('servetjes'), 'combined', opts);
+    expect(calls[1]?.user).toContain('Sentence: "Hij heeft  servetjes  uit een auto gegooid."');
+    expect(calls[1]?.user).not.toMatch(/page_text/);
+  });
+
   it('"combined": keeps the candidate when the pick is unusable', async () => {
     const { provider } = fakeModel('no json');
     const { translate } = fakeTranslate('Arabadan mendil fırlattı.');

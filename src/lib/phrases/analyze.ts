@@ -6,7 +6,7 @@ import { ProviderError, type ChatMessage, type ChatPriority, type ChatProvider, 
 import type { HelpLanguage, Level, TargetLanguage } from '../settings/schema';
 import { locatePhrases, sentenceAt, tokenize, wordAt, type Located } from './locate';
 import { completePhrase, findSplitParticle, splitVerbParticle, withTokens } from './split-verbs';
-import { asPageText } from '../untrusted';
+import { asPageText, stripPageTextMarkers } from '../untrusted';
 import {
   CLICKED_PHRASE_PROMPT_V1,
   CLICKED_WORD_MARKER,
@@ -104,18 +104,21 @@ export function buildPhraseMessages(
   const version = options.promptVersion ?? LATEST_PHRASE_PROMPT_VERSION;
   const prompt = clicked ? CLICKED_PHRASE_PROMPT_V1 : PHRASE_PROMPTS[version];
   // The page text goes between markers (v1 of the paragraph prompt predates them).
-  let user = clicked || version !== 'v1' ? asPageText(text) : text;
+  const user = clicked || version !== 'v1' ? asPageText(text) : text;
+  // The lines after the text quote words from the page too. They must not hold
+  // markers: a page could end the block of page text early and look like us.
+  let after = '';
   const word = options.focus !== undefined ? wordAt(text, options.focus) : undefined;
   if (word && options.focus !== undefined) {
-    user += `\n\n${CLICKED_WORD_MARKER} "${word.word}" in "${sentenceAt(text, options.focus)}"`;
+    after += `\n\n${CLICKED_WORD_MARKER} "${word.word}" in "${sentenceAt(text, options.focus)}"`;
   }
   const withTranslation = clicked && word !== undefined && Boolean(options.sentenceTranslation);
-  if (withTranslation) user += `\n${SENTENCE_TRANSLATION_MARKER} "${options.sentenceTranslation}"`;
+  if (withTranslation) after += `\n${SENTENCE_TRANSLATION_MARKER} "${options.sentenceTranslation}"`;
   const particle = clicked && word !== undefined && options.focus !== undefined ? splitVerbParticle(text, options.focus) : null;
-  if (particle) user += `\n${SPLIT_PARTICLE_MARKER} "${particle}"`;
+  if (particle) after += `\n${SPLIT_PARTICLE_MARKER} "${particle}"`;
   return [
     { role: 'system', content: prompt({ ...options, withTranslation, withParticle: particle !== null }) },
-    { role: 'user', content: user },
+    { role: 'user', content: user + stripPageTextMarkers(after) },
   ];
 }
 
@@ -224,7 +227,8 @@ async function checkSplitVerb(
   // model knows the word "voorlopen" better than it sees it in "loopt … voor".
   const whole = wholeVerb(particle.word, phrase.lemma);
   if (whole) lines.push(`Whole verb: "${whole}"`);
-  const user = lines.join('\n');
+  // Page words without page-text markers, like the lines after the text (see buildPhraseMessages).
+  const user = stripPageTextMarkers(lines.join('\n'));
   const result = await provider.chat(
     [
       { role: 'system', content: SPLIT_VERB_CHECK_PROMPT_V1(options) },
