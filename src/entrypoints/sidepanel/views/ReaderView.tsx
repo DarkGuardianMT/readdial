@@ -745,7 +745,7 @@ function SimplifyStatus({ simplification, settings }: { simplification: Simplifi
   );
 }
 
-function SimplifiedParagraph({
+export function SimplifiedParagraph({
   original,
   state,
   lang,
@@ -770,6 +770,49 @@ function SimplifiedParagraph({
   onStartNow: () => void;
 }) {
   const originalId = useId();
+  // While the reader has phrase help open on the original, the simplified
+  // text (or an error) waits: replacing the original would close the card.
+  const [helpOpen, setHelpOpen] = useState(false);
+  const pending = state.status === 'waiting' || state.status === 'working';
+  if (pending || helpOpen) {
+    // The original is readable at once; the simplified paragraph replaces it
+    // when it is ready. A click on a waiting paragraph (also on a word, which
+    // opens phrase help first) simplifies it before the others.
+    return (
+      <div
+        className="pending-paragraph"
+        aria-busy={pending}
+        onClick={state.status === 'waiting' ? onStartNow : undefined}
+      >
+        <ReadableText
+          text={original}
+          lang={originalLang}
+          helpLanguage={helpLanguage}
+          phraseHelp={phraseHelp}
+          onHelpOpenChange={setHelpOpen}
+          actions={
+            state.status === 'working' ? (
+              <span className="pending-label working">Original · simplifying…</span>
+            ) : state.status === 'waiting' ? (
+              <span className="pending-label">
+                Original · waiting{' '}
+                <button type="button" className="link-button" onClick={onStartNow}>
+                  Simplify now
+                </button>
+              </span>
+            ) : (
+              <span className="pending-label" role="status">
+                Original · {state.status === 'done' ? 'Simplified text ready' : 'Could not be simplified'}{' '}
+                <button type="button" className="link-button" onClick={() => setHelpOpen(false)}>
+                  {state.status === 'done' ? 'Show it' : 'Show why'}
+                </button>
+              </span>
+            )
+          }
+        />
+      </div>
+    );
+  }
   switch (state.status) {
     case 'done': {
       return (
@@ -811,37 +854,6 @@ function SimplifiedParagraph({
         </div>
       );
     }
-    case 'waiting':
-    case 'working':
-      // The original is readable at once; the simplified paragraph replaces it
-      // when it is ready. A click on a waiting paragraph (also on a word, which
-      // opens phrase help first) simplifies it before the others.
-      return (
-        <div
-          className="pending-paragraph"
-          aria-busy="true"
-          onClick={state.status === 'waiting' ? onStartNow : undefined}
-        >
-          <ReadableText
-            text={original}
-            lang={originalLang}
-            helpLanguage={helpLanguage}
-            phraseHelp={phraseHelp}
-            actions={
-              state.status === 'working' ? (
-                <span className="pending-label working">Original · simplifying…</span>
-              ) : (
-                <span className="pending-label">
-                  Original · waiting{' '}
-                  <button type="button" className="link-button" onClick={onStartNow}>
-                    Simplify now
-                  </button>
-                </span>
-              )
-            }
-          />
-        </div>
-      );
     case 'error':
       return (
         <div className="paragraph-error">

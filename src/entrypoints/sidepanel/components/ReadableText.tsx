@@ -15,6 +15,8 @@ interface ReadableTextProps {
   className?: string;
   /** Extra buttons for the row under the paragraph (for example "Original"). */
   actions?: ReactNode;
+  /** Told when the reader opens phrase help here (a card, or a word being looked up) and when it closes. */
+  onHelpOpenChange?: (open: boolean) => void;
 }
 
 interface PendingClick {
@@ -34,7 +36,7 @@ interface PendingClick {
  * Next to a local model the card also translates the sentence. That is there
  * at once, while the model takes several seconds to find the phrases.
  */
-export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, actions }: ReadableTextProps) {
+export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, actions, onHelpOpenChange }: ReadableTextProps) {
   const state = phraseHelp.available ? phraseHelp.get(text) : undefined;
   const phrases = state?.phrases ?? [];
   const [active, setActive] = useState<number | null>(null);
@@ -162,6 +164,9 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [cardOpen]);
+
+  const helpOpen = cardOpen || pending !== null;
+  useEffect(() => onHelpOpenChange?.(helpOpen), [helpOpen]);
 
   const showExplain = phraseHelp.available && (state === undefined || state.status === 'error');
 
