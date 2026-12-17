@@ -1,0 +1,156 @@
+import { useEffect, useState } from 'react';
+import { browser, type Browser } from 'wxt/browser';
+import { formatUsd } from '@/lib/budget/format';
+import { isRestrictedUrl } from '@/lib/extract/read-page';
+import { pageCardsOn, siteOf, startPageCards, stopPageCards } from '@/lib/page-cards/background-cards';
+import { allowCloudSite, cloudSiteLabel } from '@/lib/settings/cloud-sites';
+import { LEVELS, type Settings } from '@/lib/settings/schema';
+import { updateSettings } from '@/lib/settings/storage';
+import { useCloudSites } from '../sidepanel/hooks/useCloudSites';
+import { useSettings } from '../sidepanel/hooks/useSettings';
+import { useSpend } from '../sidepanel/hooks/useSpend';
+
+type Tab = Browser.tabs.Tab;
+
+/**
+ * The small window of the toolbar button, with a cloud model (see
+ * src/entrypoints/background.ts). Opening it gives access to the tab, like a
+ * click that opens the side panel. It only starts things: it closes as soon as
+ * the reader clicks the page, so the work is done by the background script
+ * (src/lib/page-cards/background-cards.ts) or by the side panel.
+ */
+export function Launcher() {
+  const state = useSettings();
+  const sites = useCloudSites();
+  const [tab, setTab] = useState<Tab | null>(null);
+  const [on, setOn] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void browser.tabs.query({ active: true, currentWindow: true }).then(async ([active]) => {
+      setTab(active ?? null);
+      setOn(active?.id !== undefined ? (await pageCardsOn(active.id, active.url)) !== null : false);
+    });
+  }, []);
+
+  if (state.status !== 'ready' || sites === null || on === null) return null;
+  const { settings } = state;
+  const url = tab?.url;
+  const site = siteOf(url);
+  const tabId = tab?.id;
+  const readable = tabId !== undefined && url !== undefined && site !== null && !isRestrictedUrl(url);
+
+  /** Must run straight from the click: Chrome opens the side panel only then. */
+  function openPanel() {
+    if (tab?.windowId === undefined) return;
+    const opening = browser.sidePanel.open({ windowId: tab.windowId });
+    // The panel shows its own help on the page.
+    const stopping = on && tabId !== undefined ? stopPageCards(tabId) : Promise.resolve();
+    void Promise.allSettled([opening, stopping]).then(() => window.close());
+  }
+
+  async function start(allowFirst: boolean) {
+    if (tabId === undefined || !url || !site) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (allowFirst) await allowCloudSite(site);
+      await startPageCards(tabId, url);
+      window.close();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      setBusy(false);
+    }
+  }
+
+  async function stop() {
+    if (tabId === undefined) return;
+    await stopPageCards(tabId);
+    window.close();
+  }
+
+  let body;
+  if (!readable || site === null) {
+    body = <p className="hint">ReadDial cannot read this page. Open an article on a website and click the button again.</p>;
+  } else if (on) {
+    body = (
+      <>
+        <p className="hint">Click a paragraph, the title or other text on the page to see it simplified.</p>
+        <button type="button" className="button secondary" onClick={() => void stop()}>
+          Stop on this page
+        </button>
+      </>
+    );
+  } else if (sites.includes(site)) {
+    body = (
+      <>
+        <p className="site">{cloudSiteLabel(site)}</p>
+        <button type="button" className="button" disabled={busy} onClick={() => void start(false)}>
+          Read on this page
+        </button>
+        <p className="hint">Only the texts you click are simplified, right under them on the page.</p>
+      </>
+    );
+  } else {
+    body = (
+      <div className="notice cloud-consent" role="region" aria-label="Send text to the cloud">
+        <p>
+          Texts you click on {cloudSiteLabel(site)} will be sent to OpenRouter, which passes them to the model{' '}
+          <strong>{settings.model}</strong>.
+        </p>
+        <button type="button" className="button" disabled={busy} onClick={() => void start(true)}>
+          Allow and read on this page
+        </button>
+        <p className="hint">
+          ReadDial will not ask again for {cloudSiteLabel(site)}. Settings → Privacy lists the sites you allowed.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <main className="launcher">
+      <h1>ReadDial</h1>
+      <LevelButtons settings={settings} />
+      {body}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="button" className="button secondary" onClick={openPanel}>
+        Open side panel
+      </button>
+      <Footer settings={settings} />
+    </main>
+  );
+}
+
+function LevelButtons({ settings }: { settings: Settings }) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label="Level">
+      {LEVELS.map((level) => (
+        <label key={level} className="segment">
+          <input
+            type="radio"
+            name="level"
+            value={level}
+            checked={settings.level === level}
+            onChange={() => void updateSettings({ level })}
+          />
+          <span>{level}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function Footer({ settings }: { settings: Settings }) {
+  const spend = useSpend();
+  return (
+    <p className="hint launcher-footer">
+      Cloud{spend ? ` · $${formatUsd(spend.costUsd)} of $${formatUsd(settings.limits.monthlyBudgetUsd)} this month` : ''}
+    </p>
+  );
+}

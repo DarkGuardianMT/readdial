@@ -26,6 +26,9 @@ export type ProviderId = (typeof PROVIDERS)[number]['id'];
 /** Cloud model after "Connect OpenRouter" (measured 2026-12-09: faithful and cheap). */
 export const DEFAULT_CLOUD_MODEL = 'google/gemma-4-31b-it';
 
+export const TOOLBAR_OPENS = ['window', 'panel'] as const;
+export type ToolbarOpens = (typeof TOOLBAR_OPENS)[number];
+
 export interface Limits {
   /** Hard stop for cloud spending per calendar month, in US dollars. */
   monthlyBudgetUsd: number;
@@ -46,6 +49,12 @@ export interface Settings {
   model: string;
   /** Click a paragraph on the page itself to see it simplified there. */
   pageHelp: boolean;
+  /**
+   * What the toolbar button opens with a cloud model: a small window (help on
+   * the page without the side panel) or the side panel. A local model and an
+   * unfinished setup always open the side panel.
+   */
+  toolbarOpens: ToolbarOpens;
   limits: Limits;
 }
 
@@ -58,6 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   localModel: LOCAL_MODELS[0].id,
   model: '',
   pageHelp: true,
+  toolbarOpens: 'window',
   limits: {
     monthlyBudgetUsd: 2,
     maxCharsPerRequest: 2000,
@@ -131,6 +141,18 @@ export function withDefaults(stored: Partial<Settings> | null | undefined): Sett
     ...stored,
     // A model that a later version no longer offers.
     localModel: isLocalModelId(stored?.localModel) ? stored.localModel : DEFAULT_SETTINGS.localModel,
+    toolbarOpens: TOOLBAR_OPENS.includes(stored?.toolbarOpens as ToolbarOpens)
+      ? (stored?.toolbarOpens as ToolbarOpens)
+      : DEFAULT_SETTINGS.toolbarOpens,
     limits: { ...DEFAULT_SETTINGS.limits, ...stored?.limits },
   };
+}
+
+/**
+ * Whether the toolbar button opens the small window. Only with a cloud model
+ * that is set up: a local model works in the side panel only, and setup
+ * happens there.
+ */
+export function toolbarOpensWindow(settings: Settings, setupComplete: boolean): boolean {
+  return setupComplete && settings.provider === 'openrouter' && settings.toolbarOpens === 'window';
 }

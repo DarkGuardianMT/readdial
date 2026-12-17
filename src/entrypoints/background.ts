@@ -1,6 +1,38 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { ACTION_CLICKED, type ActionClickedMessage } from '@/lib/extract/messages';
+import {
+  hostPageCards,
+  onCloudSitesChanged,
+  onTabLoaded,
+  onTabRemoved,
+  watchForPageCards,
+} from '@/lib/page-cards/background-cards';
+import { watchCloudSites } from '@/lib/settings/cloud-sites';
+import { isSetupComplete, toolbarOpensWindow } from '@/lib/settings/schema';
+import {
+  loadApiKey,
+  loadLocalModels,
+  loadSettings,
+  watchApiKey,
+  watchLocalModels,
+  watchSettings,
+} from '@/lib/settings/storage';
+
+/** The small window the toolbar button opens with a cloud model (src/entrypoints/launcher). */
+const LAUNCHER = 'launcher.html';
+
+/**
+ * With a cloud model, the toolbar button opens the small window; otherwise
+ * (local model, setup not done, or the reader chose so) the side panel.
+ * Chrome does not keep this when it restarts, so it is set again every time
+ * this script starts.
+ */
+async function applyToolbar(): Promise<void> {
+  const [settings, apiKey, localModels] = await Promise.all([loadSettings(), loadApiKey(), loadLocalModels()]);
+  const small = toolbarOpensWindow(settings, isSetupComplete(settings, apiKey, localModels));
+  await browser.action.setPopup({ popup: small ? LAUNCHER : '' });
+}
 
 export default defineBackground(() => {
   // We open the side panel ourselves instead of letting Chrome do it
@@ -10,6 +42,13 @@ export default defineBackground(() => {
     .setPanelBehavior({ openPanelOnActionClick: false })
     .catch((error: unknown) => console.error('Could not set side panel behavior', error));
 
+  const toolbar = () => void applyToolbar().catch((error: unknown) => console.error('Could not set the toolbar button', error));
+  toolbar();
+  watchSettings(toolbar);
+  watchApiKey(toolbar);
+  watchLocalModels(toolbar);
+
+  // Only when the toolbar button has no small window.
   browser.action.onClicked.addListener((tab) => {
     // Must run straight away, while Chrome still counts it as the user's click.
     browser.sidePanel
@@ -24,4 +63,13 @@ export default defineBackground(() => {
       });
     }
   });
+
+  // Help on the page without the side panel (src/lib/page-cards/background-cards.ts).
+  watchForPageCards();
+  watchCloudSites((sites) => void onCloudSitesChanged(sites));
+  browser.runtime.onConnect.addListener((port) => hostPageCards(port));
+  browser.tabs.onUpdated.addListener((tabId, change, tab) => {
+    if (change.status === 'complete') void onTabLoaded(tabId, tab);
+  });
+  browser.tabs.onRemoved.addListener((tabId) => void onTabRemoved(tabId));
 });

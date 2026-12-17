@@ -1,0 +1,179 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import type { Browser } from 'wxt/browser';
+import {
+  afterNavigation,
+  answerKey,
+  answersOfSites,
+  hostPageCards,
+  rememberAnswer,
+  siteOf,
+  type HostOptions,
+} from '@/lib/page-cards/background-cards';
+import { PAGE_CARDS_BACKGROUND_PORT, isBackgroundCardsCommand, type PanelToPage } from '@/lib/page-cards/protocol';
+import { allowCloudSite } from '@/lib/settings/cloud-sites';
+import { DEFAULT_SETTINGS, toolbarOpensWindow, withDefaults, type Settings } from '@/lib/settings/schema';
+import { saveApiKey, updateSettings } from '@/lib/settings/storage';
+
+const DUTCH =
+  'De gemeente wil dat meer mensen met de fiets naar het werk gaan, omdat dat goed is voor de gezondheid en het milieu.';
+const cloud: Settings = { ...DEFAULT_SETTINGS, provider: 'openrouter', model: 'google/gemma-4-31b-it' };
+
+describe('toolbarOpensWindow', () => {
+  it('opens the small window only for a cloud model that is set up', () => {
+    expect(toolbarOpensWindow(cloud, true)).toBe(true);
+    expect(toolbarOpensWindow(cloud, false)).toBe(false);
+    expect(toolbarOpensWindow({ ...cloud, provider: 'webllm' }, true)).toBe(false);
+    expect(toolbarOpensWindow({ ...cloud, toolbarOpens: 'panel' }, true)).toBe(false);
+  });
+
+  it('defaults to the small window, also for settings saved before it existed', () => {
+    expect(withDefaults({ level: 'A2' }).toolbarOpens).toBe('window');
+    expect(withDefaults({ toolbarOpens: 'panel' }).toolbarOpens).toBe('panel');
+    expect(withDefaults({ toolbarOpens: 'popup' as never }).toolbarOpens).toBe('window');
+  });
+});
+
+describe('background card helpers', () => {
+  it('names a page by the site the cloud consent uses', () => {
+    expect(siteOf('https://www.nos.nl/artikel/1?x=2#top')).toBe('https://www.nos.nl');
+    expect(siteOf('chrome://extensions')).toBeNull();
+    expect(siteOf(undefined)).toBeNull();
+  });
+
+  it('keeps the help on within one site and turns it off elsewhere or without an address', () => {
+    const state = { url: 'https://www.nos.nl/artikel/1', site: 'https://www.nos.nl', picks: [] };
+    expect(afterNavigation(undefined, 'https://www.nos.nl/artikel/2')).toBe('nothing');
+    expect(afterNavigation(state, 'https://www.nos.nl/artikel/2')).toBe('restart');
+    expect(afterNavigation(state, 'https://nos.nl/artikel/2')).toBe('stop');
+    expect(afterNavigation(state, undefined)).toBe('stop');
+  });
+
+  it('keys answers by level, model, site and text', () => {
+    const key = answerKey(cloud, 'https://www.nos.nl', ' Een  tekst ');
+    expect(key).toBe(answerKey(cloud, 'https://www.nos.nl', 'Een tekst'));
+    expect(key).not.toBe(answerKey({ ...cloud, level: 'A2' }, 'https://www.nos.nl', 'Een tekst'));
+    expect(key).not.toBe(answerKey(cloud, 'https://nos.nl', 'Een tekst'));
+  });
+
+  it('keeps the newest answers only, and drops those of forgotten sites', () => {
+    let answers: [string, string][] = [];
+    answers = rememberAnswer(answers, 'a\nhttps://a.nl\nx', '1', 2);
+    answers = rememberAnswer(answers, 'b\nhttps://b.nl\nx', '2', 2);
+    answers = rememberAnswer(answers, 'a\nhttps://a.nl\nx', '3', 2);
+    answers = rememberAnswer(answers, 'c\nhttps://a.nl\nx', '4', 2);
+    expect(answers).toEqual([
+      ['a\nhttps://a.nl\nx', '3'],
+      ['c\nhttps://a.nl\nx', '4'],
+    ]);
+    expect(answersOfSites(answers, ['https://b.nl'])).toEqual([]);
+  });
+
+  it('only takes the stop command as a command', () => {
+    expect(isBackgroundCardsCommand({ type: 'readdial/cards-stop' })).toBe(true);
+    expect(isBackgroundCardsCommand({ type: 'readdial/cards-start', url: 'x' })).toBe(false);
+  });
+});
+
+/** A connection as the page opens it, with what the background script sends back. */
+function fakePort(url: string, tabId = 7) {
+  const sent: PanelToPage[] = [];
+  let onMessage: (message: unknown) => void = () => {};
+  const port = {
+    name: PAGE_CARDS_BACKGROUND_PORT,
+    sender: { tab: { id: tabId }, url, frameId: 0 },
+    postMessage: (message: PanelToPage) => sent.push(message),
+    onMessage: { addListener: (listener: typeof onMessage) => (onMessage = listener) },
+    onDisconnect: { addListener: () => {} },
+    disconnect: vi.fn(),
+  };
+  return { port: port as unknown as Browser.runtime.Port, sent, send: (message: unknown) => onMessage(message) };
+}
+
+async function turnOn(tabId: number, url: string) {
+  // What startPageCards stores; the page script itself is not in these tests.
+  await fakeBrowser.storage.session.set({
+    pageCards: { [tabId]: { url, site: new URL(url).origin, picks: [] } },
+  });
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('hostPageCards', () => {
+  const page = 'https://www.nos.nl/artikel/1';
+  let simplify: ReturnType<typeof vi.fn>;
+  let options: HostOptions;
+
+  beforeEach(async () => {
+    fakeBrowser.reset();
+    simplify = vi.fn(async () => ({ text: 'Sade tekst.', model: 'm', promptVersion: 'v4' }));
+    options = { simplify: simplify as never, createProvider: (() => ({})) as never };
+    await updateSettings({ provider: 'openrouter', model: 'google/gemma-4-31b-it' });
+    await saveApiKey('sk-test');
+    await allowCloudSite('https://www.nos.nl');
+  });
+
+  it('simplifies a clicked text once and remembers the answer', async () => {
+    await turnOn(7, page);
+    const { port, sent, send } = fakePort(page);
+    hostPageCards(port, options);
+    send({ type: 'pick', text: DUTCH });
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ type: 'card', content: { kind: 'done' } }));
+    expect(sent.map((message) => message.type)).toEqual(['picked', 'card', 'card']);
+    expect(sent[0]).toEqual({ type: 'picked', text: DUTCH, index: 0 });
+    expect(sent[1]).toMatchObject({ index: 0, content: { kind: 'waiting' }, label: 'ReadDial · B1 · cloud' });
+
+    send({ type: 'pick', text: DUTCH });
+    await vi.waitFor(() => expect(sent).toHaveLength(5));
+    expect(sent[4]).toMatchObject({ content: { kind: 'done', text: 'Sade tekst.' } });
+    expect(simplify).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing for a site that is not allowed', async () => {
+    const other = 'https://www.ad.nl/nieuws/1';
+    await turnOn(7, other);
+    const { port, sent, send } = fakePort(other);
+    hostPageCards(port, options);
+    send({ type: 'pick', text: DUTCH });
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'not-simplified' } }));
+    expect(simplify).not.toHaveBeenCalled();
+  });
+
+  it('turns the page off when the help is not on for this tab or this site', async () => {
+    await turnOn(7, 'https://www.ad.nl/nieuws/1');
+    const { port, sent, send } = fakePort(page);
+    hostPageCards(port, options);
+    send({ type: 'pick', text: DUTCH });
+    await vi.waitFor(() => expect(sent).toEqual([{ type: 'off' }]));
+    expect(simplify).not.toHaveBeenCalled();
+  });
+
+  it('works with the cloud model only', async () => {
+    await updateSettings({ provider: 'webllm' });
+    await turnOn(7, page);
+    const { port, sent, send } = fakePort(page);
+    hostPageCards(port, options);
+    send({ type: 'pick', text: DUTCH });
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'not-simplified' } }));
+    expect(simplify).not.toHaveBeenCalled();
+  });
+
+  it('does not send text that is clearly not Dutch', async () => {
+    await turnOn(7, page);
+    const { port, sent, send } = fakePort(page);
+    hostPageCards(port, options);
+    send({ type: 'pick', text: 'The council wants more people to cycle to work, because it is good for their health and for the environment, and it also wants to build safer roads with more space for bikes.' });
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'not-simplified' } }));
+    expect(simplify).not.toHaveBeenCalled();
+  });
+
+  it('refuses connections that are not from a page tab', async () => {
+    const { port, send, sent } = fakePort(page);
+    (port.sender as { frameId: number }).frameId = 3;
+    hostPageCards(port, options);
+    send({ type: 'pick', text: DUTCH });
+    await settle();
+    expect(port.disconnect).toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+});

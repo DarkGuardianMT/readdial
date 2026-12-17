@@ -4,6 +4,24 @@
 
 export const PAGE_CARDS_PORT = 'readdial-page-cards';
 
+// Without the side panel ("Read on this page" in the small window), the page
+// script talks to the background script instead. Chrome ends an idle
+// background script after 30 seconds, and with it every connection, so here
+// the page opens the connection itself, again after each break, when the
+// reader clicks a text.
+export const PAGE_CARDS_BACKGROUND_PORT = 'readdial-page-cards-background';
+
+/**
+ * Sent to the page script (tabs.sendMessage) to turn the help off without the
+ * panel. It is turned on with a direct call instead (startPageCards), which
+ * also tells whether it worked.
+ */
+export type BackgroundCardsCommand = { type: 'readdial/cards-stop' };
+
+export function isBackgroundCardsCommand(value: unknown): value is BackgroundCardsCommand {
+  return hasType(value) && value.type === 'readdial/cards-stop';
+}
+
 /** Phrase help for the simplified text in the card; worked out by the panel. */
 export interface CardHelp {
   helpLanguage: string;

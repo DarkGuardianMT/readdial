@@ -23,7 +23,9 @@ OpenRouter account.
   paragraph shows what it really said, and a paragraph whose numbers changed
   says so.
 - **Helps on the page itself.** Click a paragraph, the title or other text on the
-  page and its simplified version appears right under it.
+  page and its simplified version appears right under it. With a cloud model,
+  the toolbar button opens a small window: **Read on this page** does this
+  without the side panel, for the texts you click only.
 - **Explains phrases.** Click a word to see what the phrase means in that
   sentence. With a local model, Chrome also translates the whole sentence.
 - **Runs locally or in the cloud.** The local model is free and private but
@@ -73,7 +75,7 @@ ReadDial has no server. What it keeps stays in your browser
 | A paragraph or sentence you open in Google Translate | To Google, only when you click that link. It is part of the address, so it can stay in your browser history. |
 | Your OpenRouter key | Kept in this browser, sent only to OpenRouter. |
 | Settings, spending, allowed sites | This browser only. |
-| The pages you read and the answers | ReadDial keeps them in memory only, until the panel closes. |
+| The pages you read and the answers | ReadDial keeps them in memory only: until the panel closes, or for help without the panel until Chrome closes. |
 
 ReadDial reads a page when you click its toolbar button. While its panel stays
 open, it also reads the next articles you open in that tab on the same site, and

@@ -1,10 +1,12 @@
 // Help on the page itself. Injected into the current tab only together with an
-// article the panel read there (the reader can turn it off in the panel); never
-// registered as a content script. It marks the paragraphs the panel read and, on a click, shows a card
+// article the panel read there (the reader can turn it off in the panel), or by
+// "Read on this page" in the small window; never registered as a content
+// script. It marks the paragraphs the panel read and, on a click, shows a card
 // under the paragraph with its simplified text. Other text on the page can be
 // clicked too; the panel then simplifies it under the same rules. The model,
-// consent and budget all stay in the side panel; this script only shows what
-// the panel sends.
+// consent and budget all stay in the side panel, or without the panel in the
+// background script (src/lib/page-cards/background-cards.ts); this script only
+// shows what they send.
 // The page's own text is never changed, and the card lives in a shadow root so
 // the site's styles cannot reach it.
 
@@ -13,7 +15,15 @@ import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 import { INTERACTIVE, pickableElement, pickedText, textElements } from '@/lib/page-cards/elements';
 import { googleTranslateTitle, googleTranslateUrl } from '@/lib/translate/google-link';
 import { matchBlocks } from '@/lib/page-cards/match';
-import { PAGE_CARDS_PORT, isPanelToPage, type CardContent, type CardHelp, type PageToPanel } from '@/lib/page-cards/protocol';
+import {
+  PAGE_CARDS_BACKGROUND_PORT,
+  PAGE_CARDS_PORT,
+  isBackgroundCardsCommand,
+  isPanelToPage,
+  type CardContent,
+  type CardHelp,
+  type PageToPanel,
+} from '@/lib/page-cards/protocol';
 import { tokenize } from '@/lib/phrases/locate';
 
 const MARK = 'data-readdial-block';
@@ -23,6 +33,8 @@ const PICK = 'data-readdial-pick';
 
 interface Instance {
   stop(): void;
+  /** Turns the help on without the side panel, if this is still the page at `url`. */
+  startBackground(url: string): boolean;
 }
 
 declare global {
@@ -35,10 +47,15 @@ export default defineUnlistedScript(() => {
   // Injected again (the reader turned it off and on): start clean.
   window.__readdialPageCards?.stop();
   let port: Browser.runtime.Port | null = null;
+  /** Working without the side panel, with the background script. */
+  let background = false;
+  let backgroundPort: Browser.runtime.Port | null = null;
 
   const onConnect = (incoming: Browser.runtime.Port) => {
     if (incoming.name !== PAGE_CARDS_PORT) return;
     port?.disconnect();
+    // The side panel takes over from the background script.
+    stopBackground();
     cleanUp();
     port = incoming;
     incoming.onMessage.addListener(handle);
@@ -51,7 +68,51 @@ export default defineUnlistedScript(() => {
   };
   browser.runtime.onConnect.addListener(onConnect);
 
-  const send = (message: PageToPanel) => port?.postMessage(message);
+  const send = (message: PageToPanel) => {
+    if (!background) {
+      port?.postMessage(message);
+      return;
+    }
+    // The background script keeps no open card: it only answers texts to simplify.
+    if (message.type !== 'pick' && message.type !== 'retry') return;
+    try {
+      backgroundConnection().postMessage(message);
+    } catch {
+      // Chrome ended the background script a moment ago: connect again.
+      backgroundPort = null;
+      backgroundConnection().postMessage(message);
+    }
+  };
+
+  /** Chrome ends an idle background script, and its connections, so a new click connects again. */
+  function backgroundConnection(): Browser.runtime.Port {
+    if (backgroundPort) return backgroundPort;
+    const opened = browser.runtime.connect({ name: PAGE_CARDS_BACKGROUND_PORT });
+    backgroundPort = opened;
+    opened.onMessage.addListener(handle);
+    opened.onDisconnect.addListener(() => {
+      if (backgroundPort !== opened) return;
+      backgroundPort = null;
+      // A card still waiting gets no answer on this connection any more.
+      if (background && openElement && shown === 'waiting') {
+        render({ kind: 'error', message: 'ReadDial stopped before the answer came.' });
+      }
+    });
+    return opened;
+  }
+
+  function stopBackground() {
+    if (!background) return;
+    background = false;
+    backgroundPort?.disconnect();
+    backgroundPort = null;
+    cleanUp();
+  }
+
+  const onCommand = (message: unknown) => {
+    if (isBackgroundCardsCommand(message)) stopBackground();
+  };
+  browser.runtime.onMessage.addListener(onCommand);
 
   // --- Marks on the page ----------------------------------------------------
 
@@ -179,6 +240,8 @@ export default defineUnlistedScript(() => {
   let openElement: Element | null = null;
   /** The picked text whose index the panel has not sent yet. */
   let pickedWaiting: string | null = null;
+  /** What the open card shows. */
+  let shown: CardContent['kind'] | null = null;
 
   /** `what`: the index of one of the panel's paragraphs, or the text the reader picked. */
   function openCard(element: Element, what: number | string) {
@@ -220,6 +283,7 @@ export default defineUnlistedScript(() => {
   function render(content: CardContent) {
     // New content replaces the text; a reader moving through it by keyboard keeps the focus.
     const textHadFocus = shadow.activeElement instanceof HTMLElement && shadow.activeElement.classList.contains('text');
+    shown = content.kind;
     body.replaceChildren();
     const paragraph = (text: string, className: string) => {
       const element = document.createElement('p');
@@ -244,7 +308,11 @@ export default defineUnlistedScript(() => {
         retry.type = 'button';
         retry.className = 'retry';
         retry.textContent = 'Retry';
-        retry.addEventListener('click', () => openIndex !== null && send({ type: 'retry', index: openIndex }));
+        retry.addEventListener('click', () => {
+          if (openIndex !== null) send({ type: 'retry', index: openIndex });
+          // The answer with its index never came: ask for the text again.
+          else if (pickedWaiting !== null) send({ type: 'pick', text: pickedWaiting });
+        });
         body.append(retry);
         break;
       }
@@ -436,11 +504,7 @@ export default defineUnlistedScript(() => {
           send({ type: 'stale' });
           return;
         }
-        send({ type: 'ready', found: mark(message.blocks) });
-        document.addEventListener('click', onClick, true);
-        document.addEventListener('mouseover', onOver, true);
-        document.addEventListener('keydown', onKey, true);
-        window.addEventListener('resize', onResize);
+        send({ type: 'ready', found: activate(message.blocks) });
         break;
       case 'picked':
         // The reader may have opened or closed another card in the meantime.
@@ -455,11 +519,25 @@ export default defineUnlistedScript(() => {
         place();
         break;
       case 'off':
+        if (background) {
+          stopBackground();
+          break;
+        }
         cleanUp();
         port?.disconnect();
         port = null;
         break;
     }
+  }
+
+  /** Marks the panel's paragraphs and starts listening to the reader; returns how many were found. */
+  function activate(blocks: { index: number; text: string }[]): number {
+    const found = mark(blocks);
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('mouseover', onOver, true);
+    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', onResize);
+    return found;
   }
 
   function cleanUp() {
@@ -473,10 +551,23 @@ export default defineUnlistedScript(() => {
 
   window.__readdialPageCards = {
     stop() {
+      stopBackground();
       cleanUp();
       port?.disconnect();
       port = null;
       browser.runtime.onConnect.removeListener(onConnect);
+      browser.runtime.onMessage.removeListener(onCommand);
+    },
+    startBackground(url) {
+      if (normalizeUrl(url) !== normalizeUrl(location.href)) return false;
+      // The panel's help, if any, makes way; the panel itself shows it is off.
+      port?.disconnect();
+      port = null;
+      cleanUp();
+      background = true;
+      // No article was read: every text on the page can be picked.
+      activate([]);
+      return true;
     },
   };
 });

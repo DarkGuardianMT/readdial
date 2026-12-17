@@ -10,6 +10,7 @@ import {
   DEFAULT_CLOUD_MODEL,
   type Limits,
   type Settings,
+  type ToolbarOpens,
 } from '@/lib/settings/schema';
 import { LOCAL_MODELS, formatGigabytes, type LocalModelId } from '@/lib/local/models';
 import { saveApiKey, updateSettings } from '@/lib/settings/storage';
@@ -30,6 +31,11 @@ interface SettingsViewProps {
 }
 
 type SaveStatus = { kind: 'idle' } | { kind: 'saved' } | { kind: 'error'; message: string };
+
+const TOOLBAR_CHOICES: { value: ToolbarOpens; label: string }[] = [
+  { value: 'window', label: 'Small window' },
+  { value: 'panel', label: 'Side panel' },
+];
 
 const LIMIT_FIELDS: { key: keyof Limits; label: string; hint: string }[] = [
   {
@@ -200,6 +206,30 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
               </label>
             ))}
           </div>
+        </div>
+
+        <div className="field" role="radiogroup" aria-labelledby={`${id}-toolbar`}>
+          <span className="field-label" id={`${id}-toolbar`}>
+            Toolbar button opens
+          </span>
+          <div className="segmented">
+            {TOOLBAR_CHOICES.map(({ value, label }) => (
+              <label key={value} className="segment">
+                <input
+                  type="radio"
+                  name="toolbarOpens"
+                  value={value}
+                  checked={draft.toolbarOpens === value}
+                  onChange={() => update({ toolbarOpens: value })}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+          <p className="hint">
+            With the cloud model, the small window lets you simplify the texts you click on a page without this panel.
+            With a local model, the button always opens this panel.
+          </p>
         </div>
       </fieldset>
 
