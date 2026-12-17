@@ -33,6 +33,27 @@ describe('classifyScriptError', () => {
   });
 });
 
+describe('countTables', () => {
+  it('counts the tables with rows of text, not a table inside another one', async () => {
+    const { parseHTML } = await import('linkedom');
+    const { vi } = await import('vitest');
+    const { countTables } = await import('@/lib/extract/read-page');
+    vi.stubGlobal(
+      'DOMParser',
+      class {
+        parseFromString(html: string) {
+          return parseHTML(`<html><body>${html}</body></html>`).document;
+        }
+      },
+    );
+    const rows = '<tr><td>Inkomen</td><td>Toeslag</td></tr><tr><td>€ 20.000</td><td>€ 150</td></tr>';
+    expect(countTables(`<p>Tekst</p><table>${rows}</table>`)).toBe(1);
+    expect(countTables(`<table><tr><td><table>${rows}</table></td></tr><tr><td>x</td></tr></table>`)).toBe(1);
+    expect(countTables('<table><tr><td> </td></tr><tr><td></td></tr></table><table><tr><td>Een rij</td></tr></table>')).toBe(0);
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('readActivePage', () => {
   it('takes the address from the page that was read, not from the tab', async () => {
     const { fakeBrowser } = await import('wxt/testing/fake-browser');
@@ -49,7 +70,7 @@ describe('readActivePage', () => {
       'DOMParser',
       class {
         parseFromString() {
-          return { querySelectorAll: () => [], body: { querySelectorAll: () => [paragraph] } };
+          return { querySelectorAll: () => [], body: { querySelectorAll: (selector: string) => (selector === 'table' ? [] : [paragraph]) } };
         }
       },
     );

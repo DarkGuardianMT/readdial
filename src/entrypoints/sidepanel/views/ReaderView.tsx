@@ -457,6 +457,13 @@ function ArticleView({
         {provider && paragraphs > limit && (
           <p className="hint">Long page: only the first {limit} paragraphs are simplified.</p>
         )}
+        {article.tables !== undefined && article.tables > 0 && (
+          <p className="hint">
+            {article.tables === 1 ? 'This page has a table' : `This page has ${article.tables} tables`} that ReadDial does
+            not show here. Read {article.tables === 1 ? 'it' : 'them'} on the page
+            {pageCards.status.kind === 'on' ? '; click a cell there to see it simplified.' : '.'}
+          </p>
+        )}
         {article.source === 'page' && article.url && <SiteAccess url={article.url} />}
         {askCloud?.kind === 'site' && (
           <CloudConsent site={askCloud.site} settings={settings} paragraphs={Math.min(paragraphs, limit)} />

@@ -3,6 +3,7 @@
 // Pure module: no browser or React APIs, so it is unit-tested directly.
 
 import { BudgetError } from '../budget/guard';
+import { isSimplifiable } from '../extract/paragraphs';
 import { describeProviderError } from '../providers/errors';
 import { ProviderError, type ChatPriority } from '../providers/types';
 
@@ -51,11 +52,14 @@ export function describeSimplifyError(error: unknown): QueueError | null {
   return { message: `Something went wrong: ${detail}`, stopAll: false };
 }
 
-/** Indices of the paragraphs to simplify: paragraphs only (not headings), the first `max`. */
-export function simplifiableIndices(blocks: readonly { kind: string }[], max: number): number[] {
+/**
+ * Indices of the paragraphs to simplify: the first `max` paragraphs (not
+ * headings) that are long enough to need it (see isSimplifiable).
+ */
+export function simplifiableIndices(blocks: readonly { kind: string; text: string }[], max: number): number[] {
   const indices: number[] = [];
   blocks.forEach((block, index) => {
-    if (block.kind === 'paragraph' && indices.length < max) indices.push(index);
+    if (isSimplifiable(block) && indices.length < max) indices.push(index);
   });
   return indices;
 }

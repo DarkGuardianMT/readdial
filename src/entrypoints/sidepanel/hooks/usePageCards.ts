@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browser, type Browser } from 'wxt/browser';
+import { isSimplifiable } from '@/lib/extract/paragraphs';
 import { classifyScriptError } from '@/lib/extract/read-page';
 import type { Article } from '@/lib/extract/types';
 import { PAGE_CARDS_PORT, isPageToPanel, type CardContent, type CardHelp, type PanelToPage } from '@/lib/page-cards/protocol';
@@ -142,7 +143,8 @@ export function usePageCards(
       lastSentRef.current = '';
       const paragraphs = current.blocks
         .map((block, index) => ({ index, kind: block.kind, text: block.text }))
-        .filter((block) => block.kind === 'paragraph')
+        // A short sentence is not simplified; on the page it stays as it is.
+        .filter(isSimplifiable)
         .map(({ index, text }) => ({ index, text }));
 
       port.onMessage.addListener((message: unknown) => {

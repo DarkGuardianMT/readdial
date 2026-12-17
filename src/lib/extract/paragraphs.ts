@@ -10,7 +10,11 @@ export interface Block {
   text: string;
 }
 
-/** Paragraphs with fewer words than this are usually captions, bylines or buttons. */
+/**
+ * Paragraphs with fewer words than this are usually captions, bylines or
+ * buttons; the ones that are a sentence (see isShortSentence) are kept but
+ * not simplified: there is nothing to make simpler.
+ */
 export const MIN_PARAGRAPH_WORDS = 4;
 
 /** Collapse runs of whitespace (including non-breaking spaces) into single spaces. */
@@ -24,7 +28,22 @@ export function countWords(text: string): number {
 }
 
 /**
- * Clean blocks: normalize whitespace, drop empty and very short paragraphs,
+ * A short paragraph that is a sentence of its own ("U hoeft niet."), not a
+ * caption, a byline or a button: two words or more, from a capital letter to
+ * a full stop, question mark or exclamation mark ("Literatuur (o.a.)" is not one).
+ */
+export function isShortSentence(text: string): boolean {
+  return countWords(text) >= 2 && /^["“‘'(]?[\p{Lu}\p{N}]/u.test(text) && /[.!?]["”’']?$/.test(text);
+}
+
+/** A paragraph long enough to simplify; shorter ones are shown as they are. */
+export function isSimplifiable(block: { kind: string; text: string }): boolean {
+  return block.kind === 'paragraph' && countWords(block.text) >= MIN_PARAGRAPH_WORDS;
+}
+
+/**
+ * Clean blocks: normalize whitespace, drop empty and very short paragraphs
+ * (but keep short sentences),
  * drop exact repeats (sites often repeat a lead paragraph), drop the site's
  * own lines (dates, calls to action, lists of other articles; see
  * boilerplate.ts), and drop a heading that has no paragraph after it.
@@ -48,7 +67,8 @@ export function cleanBlocks(blocks: Block[]): Block[] {
       if (block.kind === 'paragraph' && isListLine(text)) continue;
       inSiteList = false;
     }
-    if (block.kind === 'paragraph' && (countWords(text) < MIN_PARAGRAPH_WORDS || isBoilerplate(text))) continue;
+    if (block.kind === 'paragraph' && isBoilerplate(text)) continue;
+    if (block.kind === 'paragraph' && countWords(text) < MIN_PARAGRAPH_WORDS && !isShortSentence(text)) continue;
 
     const key = `${block.kind}:${text}`;
     if (seen.has(key)) continue;

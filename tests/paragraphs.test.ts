@@ -34,6 +34,18 @@ describe('cleanBlocks', () => {
     expect(blocks).toEqual([p('De nieuwe wet treedt op 1 januari 2027 in werking.')]);
   });
 
+  it('keeps a short sentence of its own, such as a short answer', () => {
+    const blocks = cleanBlocks([
+      p('Moet ik mij opnieuw aanmelden?'),
+      p('U hoeft niet.'),
+      p('Nee.'),
+      p('Foto: ANP'),
+      p('Door Jan Vries'),
+      p('Literatuur (o.a.)'),
+    ]);
+    expect(blocks).toEqual([p('Moet ik mij opnieuw aanmelden?'), p('U hoeft niet.')]);
+  });
+
   it('removes exact repeats', () => {
     const lead = 'Het kabinet wil dat huurders minder gaan betalen.';
     expect(cleanBlocks([p(lead), p(lead)])).toEqual([p(lead)]);

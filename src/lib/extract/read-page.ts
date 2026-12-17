@@ -65,6 +65,19 @@ export function htmlToBlocks(html: string): Block[] {
     }));
 }
 
+/**
+ * Tables in Readability's HTML with at least two rows of text. Their text is
+ * not shown in the panel (see SKIP_INSIDE), so the panel says that they exist.
+ */
+export function countTables(html: string): number {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return Array.from(doc.body.querySelectorAll('table')).filter(
+    (table) =>
+      table.parentElement?.closest('table') == null &&
+      Array.from(table.querySelectorAll('tr')).filter((row) => (row.textContent ?? '').trim() !== '').length >= 2,
+  ).length;
+}
+
 export async function readActivePage(): Promise<ReadPageResult> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (tab?.id === undefined) return { ok: false, error: 'failed', detail: 'No active tab.' };
@@ -95,7 +108,9 @@ export async function readActivePage(): Promise<ReadPageResult> {
     return { ok: false, error: 'no-article', page: toArticle(result, [], tab.id, tab.title) };
   }
   const list = isListPage(new DOMParser().parseFromString(result.html, 'text/html').body);
-  return { ok: true, article: toArticle(result, blocks, tab.id, tab.title), list };
+  const tables = countTables(result.html);
+  const article = toArticle(result, blocks, tab.id, tab.title);
+  return { ok: true, article: tables > 0 ? { ...article, tables } : article, list };
 }
 
 function toArticle(

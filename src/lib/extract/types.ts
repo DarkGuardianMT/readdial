@@ -27,6 +27,8 @@ export interface Article {
   siteName: string | null;
   lang: string;
   blocks: Block[];
+  /** Tables on the page that the panel does not show; only for source "page". */
+  tables?: number;
   /** The tab the page was read from; only for source "page". */
   tabId?: number;
   /**

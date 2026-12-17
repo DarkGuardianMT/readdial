@@ -137,10 +137,18 @@ describe('reading order', () => {
 });
 
 describe('simplifiableIndices', () => {
+  const paragraph = { kind: 'paragraph', text: 'De gemeente sluit de weg af.' };
+  const heading = { kind: 'heading', text: 'Werk aan de weg' };
+
   it('takes paragraphs only, up to the per-page limit', () => {
-    const blocks = [{ kind: 'heading' }, { kind: 'paragraph' }, { kind: 'paragraph' }, { kind: 'heading' }, { kind: 'paragraph' }];
+    const blocks = [heading, paragraph, paragraph, heading, paragraph];
     expect(simplifiableIndices(blocks, 10)).toEqual([1, 2, 4]);
     expect(simplifiableIndices(blocks, 2)).toEqual([1, 2]);
+  });
+
+  it('leaves out sentences too short to need it, without counting them', () => {
+    const blocks = [paragraph, { kind: 'paragraph', text: 'U hoeft niet.' }, paragraph];
+    expect(simplifiableIndices(blocks, 2)).toEqual([0, 2]);
   });
 });
 
