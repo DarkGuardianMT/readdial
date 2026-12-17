@@ -103,13 +103,15 @@ export interface SimplifyQueue {
   moveToFront(index: number): void;
   /**
    * The reader asked for this paragraph: if it is still waiting, it starts at
-   * once, beyond the usual number at a time, as a "user" request.
+   * once, as a "user" request. One such request may run beyond the usual
+   * number at a time; more clicks wait, ahead of everything else, in the order
+   * they came.
    */
   startNow(index: number): void;
   /**
    * Simplifies a text that was not on the list: one the reader picked on the
-   * page. It starts at once, as a "user" request. Asking again for an index
-   * that is still busy changes nothing.
+   * page, like startNow. Asking again for an index that is still busy changes
+   * nothing.
    */
   add(index: number, text: string): void;
   /** Stops everything; results that still arrive are ignored. */
@@ -124,6 +126,8 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
   const pending: number[] = [];
   const busy = new Set<number>(); // waiting or working
   const failed = new Set<number>();
+  /** Waiting paragraphs the reader asked for: at the front of `pending`, in the order asked. */
+  const asked = new Set<number>();
   let running = 0;
 
   const report = (index: number, state: ParagraphState) => {
@@ -144,10 +148,24 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
     report(index, { status: 'error', message });
   }
 
+  // The reader's own requests get one place more, so a click does not wait for
+  // the paragraphs ahead of time, while fast clicks still cannot send many at once.
+  const limitFor = (index: number) => (asked.has(index) ? concurrency + 1 : concurrency);
+
   function pump() {
-    while (!controller.signal.aborted && running < concurrency && pending.length > 0) {
-      start(pending.shift() as number, 'background');
+    while (!controller.signal.aborted && pending.length > 0 && running < limitFor(pending[0] as number)) {
+      const index = pending.shift() as number;
+      start(index, asked.delete(index) ? 'user' : 'background');
     }
+  }
+
+  /** Puts a waiting paragraph after the others the reader asked for, and starts it if there is room. */
+  function askFor(index: number) {
+    const position = pending.indexOf(index);
+    if (position >= 0) pending.splice(position, 1);
+    pending.splice(asked.size, 0, index);
+    asked.add(index);
+    pump();
   }
 
   function start(index: number, priority: ChatPriority) {
@@ -166,7 +184,12 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
           if (!described) return;
           fail(index, described.message);
           // The rest would fail the same way: stop instead of spending more requests.
-          if (described.stopAll) for (const next of pending.splice(0)) fail(next, described.message);
+          if (described.stopAll) {
+            for (const next of pending.splice(0)) {
+            asked.delete(next);
+            fail(next, described.message);
+            }
+          }
         },
       )
       .finally(() => {
@@ -190,27 +213,27 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
       pump();
     },
     prioritize(indices) {
-      pending.splice(0, pending.length, ...readingOrder(pending, indices));
+      const first = pending.filter((index) => asked.has(index));
+      const rest = pending.filter((index) => !asked.has(index));
+      pending.splice(0, pending.length, ...first, ...readingOrder(rest, indices));
     },
     moveToFront(index) {
+      // Behind the paragraphs the reader asked for, which go first.
       const position = pending.indexOf(index);
-      if (position > 0) {
+      if (position > asked.size && !asked.has(index)) {
         pending.splice(position, 1);
-        pending.unshift(index);
+        pending.splice(asked.size, 0, index);
       }
     },
     startNow(index) {
-      const position = pending.indexOf(index);
-      if (controller.signal.aborted || position < 0) return;
-      pending.splice(position, 1);
-      start(index, 'user');
+      if (controller.signal.aborted || !pending.includes(index) || asked.has(index)) return;
+      askFor(index);
     },
     add(index, text) {
       if (controller.signal.aborted || busy.has(index)) return;
       texts[index] = text;
-      failed.delete(index);
-      busy.add(index);
-      start(index, 'user');
+      enqueue(index);
+      askFor(index);
     },
     cancel() {
       controller.abort();

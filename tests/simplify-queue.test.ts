@@ -189,6 +189,44 @@ describe('streaming', () => {
   });
 });
 
+describe('paragraphs the reader asks for', () => {
+  const eight = ['Een.', 'Twee.', 'Drie.', 'Vier.', 'Vijf.', 'Zes.', 'Zeven.', 'Acht.'];
+
+  it('take one request more than usual at most, however fast the clicks come', async () => {
+    const { run, calls } = controllableRun();
+    const queue = startSimplifyQueue({ texts: eight, indices: [0, 1, 2, 3, 4, 5, 6, 7], run, onChange: () => {} });
+    for (const index of [4, 5, 6, 7]) queue.startNow(index);
+    queue.add(8, 'De titel.');
+    expect(calls.map((c) => c.text)).toEqual(['Een.', 'Twee.', 'Vijf.']);
+
+    // The next to start are the ones asked for, in the order of the clicks.
+    for (const [finished, expected] of ['Zes.', 'Zeven.', 'Acht.', 'De titel.'].entries()) {
+      calls[finished]?.resolve('klaar');
+      await flush();
+      expect(calls.at(-1)?.text).toBe(expected);
+      expect(calls.length - (finished + 1)).toBe(3);
+    }
+    // The rest of the page goes on at the usual two at a time.
+    calls[4]?.resolve('klaar');
+    await flush();
+    expect(calls).toHaveLength(7);
+    calls[5]?.resolve('klaar');
+    await flush();
+    expect(calls.at(-1)?.text).toBe('Drie.');
+  });
+
+  it('go first also when the paragraphs on screen change', async () => {
+    const { run, calls } = controllableRun();
+    const queue = startSimplifyQueue({ texts: eight, indices: [0, 1, 2, 3, 4, 5, 6, 7], run, onChange: () => {} });
+    queue.startNow(6);
+    queue.startNow(7);
+    queue.prioritize([2, 3]);
+    calls[0]?.resolve('klaar');
+    await flush();
+    expect(calls.map((c) => c.text)).toEqual(['Een.', 'Twee.', 'Zeven.', 'Acht.']);
+  });
+});
+
 describe('add', () => {
   it('starts a picked text at once and lets it be tried again', async () => {
     const { run, calls } = controllableRun();
