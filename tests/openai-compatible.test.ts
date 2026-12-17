@@ -105,6 +105,54 @@ describe('OpenAI-compatible provider', () => {
     await expect(pending).rejects.toMatchObject({ kind: 'aborted' });
   });
 
+  describe('when the answer stops halfway', () => {
+    /** Sends the status line at once; the body stops when the request does. */
+    const halfAnswer: typeof fetch = async (_input, init) =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"choices":'));
+            init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+          },
+        }),
+      );
+
+    it('reports a cancelled request, not an unreadable answer', async () => {
+      const controller = new AbortController();
+      const provider = createOpenRouterProvider({ apiKey: 'k', model: 'm', fetch: halfAnswer });
+      const pending = provider.chat([{ role: 'user', content: 'Hoi' }], { signal: controller.signal });
+      setTimeout(() => controller.abort(), 5);
+      await expect(pending).rejects.toMatchObject({ kind: 'aborted' });
+    });
+
+    it('reports a timeout', async () => {
+      const provider = createOpenAICompatibleProvider({
+        id: 'x',
+        label: 'X',
+        baseUrl: 'https://example.test/v1',
+        model: 'm',
+        sendsTextOffDevice: true,
+        timeoutMs: 5,
+        fetch: halfAnswer,
+      });
+      await expect(provider.chat([{ role: 'user', content: 'Hoi' }])).rejects.toMatchObject({ kind: 'timeout' });
+    });
+
+    it('reports a lost connection, but keeps the status of a refusal', async () => {
+      const chat = (status: number) =>
+        createOpenRouterProvider({
+          apiKey: 'k',
+          model: 'm',
+          fetch: async () =>
+            new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError('network error')) }), {
+              status,
+            }),
+        }).chat([{ role: 'user', content: 'Hoi' }]);
+      await expect(chat(200)).rejects.toMatchObject({ kind: 'network' });
+      await expect(chat(429)).rejects.toMatchObject({ kind: 'rate-limit' });
+    });
+  });
+
   it('rejects a reply without choices', async () => {
     const provider = createOpenRouterProvider({ apiKey: 'k', model: 'm', fetch: async () => jsonResponse(200, {}) });
     await expect(provider.chat([{ role: 'user', content: 'Hoi' }])).rejects.toMatchObject({ kind: 'bad-response' });

@@ -37,10 +37,15 @@ export interface PhraseHelp {
  * Phrase help for any paragraph on the panel (simplified or original). Results
  * are kept per text, model, help language and level, so a paragraph is
  * analysed once and every phrase in it then opens without a new request.
- * Requests still on their way are cancelled when the article, the model or
- * the permission to use it changes.
+ * Requests still on their way are cancelled when the article, the model, its
+ * key, the permission to use it, the level or the help language changes.
  */
-export function usePhraseHelp(provider: ChatProvider | null, settings: Settings, article: Article | null): PhraseHelp {
+export function usePhraseHelp(
+  provider: ChatProvider | null,
+  settings: Settings,
+  article: Article | null,
+  apiKey: string,
+): PhraseHelp {
   const cacheRef = useRef(new Map<string, PhraseState>());
   /** Paragraphs whose whole lookup is done or on its way. */
   const wholeRef = useRef(new Set<string>());
@@ -109,11 +114,13 @@ export function usePhraseHelp(provider: ChatProvider | null, settings: Settings,
   };
 
   const available = provider !== null;
+  // A local model has no key.
+  const usedApiKey = settings.provider === 'webllm' ? '' : apiKey;
   useEffect(() => {
     const controller = new AbortController();
     controllerRef.current = controller;
     return () => controller.abort();
-  }, [article, model, available]);
+  }, [article, model, usedApiKey, available, level, helpLanguage]);
 
   return {
     available,
@@ -152,8 +159,8 @@ export function usePhraseHelp(provider: ChatProvider | null, settings: Settings,
           else wholeRef.current.add(key);
         })
         .catch((error: unknown) => {
-          // Cancelled because the article, model or permission changed: forget
-          // the attempt, so a later click asks again.
+          // Cancelled because the article or a setting changed (see above):
+          // forget the attempt, so a later click asks again.
           if (signal.aborted) {
             if (before) set(key, before);
             else {

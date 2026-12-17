@@ -48,6 +48,13 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
       // Models without JSON mode ignore this on OpenRouter; the answer is still checked.
       if (options.responseFormat === 'json') body.response_format = { type: 'json_object' };
 
+      /** Why the request ended early: the fetch, or reading its answer, failed. */
+      const stopped = (): ProviderError => {
+        if (timeout.aborted) return new ProviderError('timeout', 'The model took too long to answer.');
+        if (options.signal?.aborted) return new ProviderError('aborted', 'The request was cancelled.');
+        return new ProviderError('network', `Could not reach ${config.label}. Check your internet connection.`);
+      };
+
       let response: Response;
       try {
         response = await fetchFn(`${config.baseUrl}/chat/completions`, {
@@ -60,13 +67,18 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
           body: JSON.stringify(body),
           signal,
         });
-      } catch (error) {
-        if (timeout.aborted) throw new ProviderError('timeout', 'The model took too long to answer.');
-        if (options.signal?.aborted) throw new ProviderError('aborted', 'The request was cancelled.');
-        throw new ProviderError('network', `Could not reach ${config.label}. Check your internet connection.`);
+      } catch {
+        throw stopped();
       }
 
-      const json = await response.json().catch(() => null);
+      // The answer arrives after the status line, so it can still be cancelled,
+      // time out or lose the connection here. That is not an unreadable answer.
+      let json: unknown = null;
+      try {
+        json = parseJson(await response.text());
+      } catch {
+        if (response.ok || signal.aborted) throw stopped();
+      }
 
       if (!response.ok) throw errorFromResponse(response.status, json);
       // Some errors arrive with HTTP 200 and an "error" object in the body.
@@ -78,6 +90,14 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
       return parseCompletion(json, config.model);
     },
   };
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 function parseCompletion(json: unknown, requestedModel: string): ChatResult {

@@ -76,13 +76,14 @@ export function useSimplification(
         : previous,
     );
 
-  // Read again right before each request leaves the device: a Forget or a
-  // provider change stops requests that are already on their way.
-  const sendingRef = useRef({ enabled, article, model: activeModelKey(settings) });
-  sendingRef.current = { enabled, article, model: activeModelKey(settings) };
-  const mayStillSend = (forArticle: Article | null, model: string) => () => {
+  // Read again right before each request leaves the device: a Forget, or
+  // another provider or key, stops requests that are already on their way.
+  const sending = { enabled, article, model: activeModelKey(settings), apiKey, limits: settings.limits };
+  const sendingRef = useRef(sending);
+  sendingRef.current = sending;
+  const mayStillSend = () => {
     const now = sendingRef.current;
-    return now.enabled && now.article === forArticle && now.model === model;
+    return now.enabled && now.article === article && now.model === sending.model && now.apiKey === apiKey;
   };
 
   const source = article ? cloudSource(article) : null;
@@ -91,7 +92,9 @@ export function useSimplification(
   const provider = enabled
     ? createGuardedProvider(settings, apiKey, {
         onSend: countSent,
-        mayStillSend: mayStillSend(article, activeModelKey(settings)),
+        mayStillSend,
+        // A paragraph can take a second request: a limit changed in between counts for it.
+        getLimits: () => sendingRef.current.limits,
         site: source?.kind === 'site' ? source.site : undefined,
       })
     : null;
@@ -108,6 +111,9 @@ export function useSimplification(
   const runKey = enabled ? `${level}|${activeModelKey(settings)}|${promptVersion}` : null;
   // A local model writes one answer at a time, so a second request would only wait.
   const concurrency = settings.provider === 'webllm' ? 1 : SIMPLIFY_CONCURRENCY;
+  // Another key starts over what is not finished: requests with the old key
+  // stop, and paragraphs that key could not do get a new try. A local model has no key.
+  const runApiKey = settings.provider === 'webllm' ? '' : apiKey;
 
   const picksOf = (forArticle: Article): string[] => {
     let picks = picksRef.current.get(forArticle);
@@ -186,7 +192,7 @@ export function useSimplification(
     // Another level or model while a picked text's card is open: that one again, the other picks when opened.
     if (focusRef.current.article === article && focusRef.current.index !== null) simplifyPick(focusRef.current.index);
     return () => queue.cancel();
-  }, [article, runKey, indices, level, targetLanguage, concurrency, promptVersion]);
+  }, [article, runKey, runApiKey, indices, level, targetLanguage, concurrency, promptVersion]);
 
   return {
     states,

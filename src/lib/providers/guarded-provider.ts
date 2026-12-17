@@ -4,7 +4,7 @@
 import { withBudgetGuard } from '../budget/guard';
 import { browserSpendStore } from '../budget/spend-storage';
 import { sendIfSiteAllowed } from '../settings/cloud-sites';
-import type { Settings } from '../settings/schema';
+import type { Limits, Settings } from '../settings/schema';
 import { createProvider } from './create-provider';
 import { withSendCounter, type SentText } from './counting-provider';
 import type { ChatProvider, ChatResult } from './types';
@@ -24,6 +24,8 @@ export interface GuardedProviderOptions {
    * window counts at once, also before this panel has heard of it.
    */
   site?: string;
+  /** The limits as they are now; by default those of `settings`. */
+  getLimits?: () => Limits;
 }
 
 export function createGuardedProvider(settings: Settings, apiKey: string, options: GuardedProviderOptions = {}): ChatProvider {
@@ -33,7 +35,7 @@ export function createGuardedProvider(settings: Settings, apiKey: string, option
     provider = withSendGate(provider, options.mayStillSend ?? (() => true), options.site);
   }
   return withBudgetGuard(provider, {
-    getLimits: () => settings.limits,
+    getLimits: options.getLimits ?? (() => settings.limits),
     store: browserSpendStore,
   });
 }

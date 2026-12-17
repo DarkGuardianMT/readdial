@@ -78,7 +78,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   const cloudBlocked = setupComplete && !wrongLanguage && permission === 'never';
   const simplification = useSimplification(article, settings, apiKey, setupComplete && cloudAllowed && !wrongLanguage, article !== null && anyway === article);
   const originals = useOriginals(article);
-  const phraseHelp = usePhraseHelp(simplification.provider, settings, article);
+  const phraseHelp = usePhraseHelp(simplification.provider, settings, article, apiKey);
   const pageCards = usePageCards(
     article,
     simplification,
