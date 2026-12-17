@@ -40,7 +40,7 @@ const LIMIT_FIELDS: { key: keyof Limits; label: string; hint: string }[] = [
   {
     key: 'maxCharsPerRequest',
     label: 'Max characters per request',
-    hint: 'Longer text is never sent in a single request.',
+    hint: 'A longer paragraph is not simplified or explained, so it is never sent. Only the paragraph counts, not the instructions sent with it.',
   },
   {
     key: 'maxParagraphsPerPage',

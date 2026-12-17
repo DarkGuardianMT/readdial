@@ -10,6 +10,7 @@ import {
   withBudgetGuard,
   type SpendStore,
 } from '@/lib/budget/guard';
+import { buildPhraseMessages } from '@/lib/phrases/analyze';
 import { ProviderError, type ChatProvider, type ChatResult } from '@/lib/providers/types';
 import { DEFAULT_SETTINGS, type Limits } from '@/lib/settings/schema';
 
@@ -69,6 +70,17 @@ describe('withBudgetGuard', () => {
     expect(error).toBeInstanceOf(BudgetError);
     expect((error as BudgetError).kind).toBe('too-long');
     expect(provider.chat).not.toHaveBeenCalled();
+  });
+
+  it('counts the paragraph itself, not the markers or the clicked sentence sent with it', async () => {
+    const guarded = withBudgetGuard(fakeProvider(), { getLimits: () => limits, store: createMemorySpendStore(), now: december });
+    // 100 characters: exactly the limit.
+    const paragraph = 'Het kabinet wil dat huurders minder betalen. ' + 'De wet komt in 2027 en geldt voor iedereen.'.padEnd(55, '.');
+    expect(paragraph).toHaveLength(100);
+    const ask = (text: string) =>
+      guarded.chat(buildPhraseMessages(text, { level: 'B1', language: 'nl', helpLanguage: 'tr', focus: text.indexOf('kabinet') }));
+    await expect(ask(paragraph)).resolves.toBeDefined();
+    await expect(ask(`${paragraph}x`)).rejects.toMatchObject({ kind: 'too-long' });
   });
 
   it('counts only user text against the limit, not our own system prompt', async () => {

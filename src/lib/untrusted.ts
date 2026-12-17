@@ -16,6 +16,18 @@ export function asPageText(text: string): string {
   return `${PAGE_TEXT_OPEN}\n${stripPageTextMarkers(text)}\n${PAGE_TEXT_CLOSE}`;
 }
 
+/**
+ * Length of the page text in a message: what is between the markers when it
+ * has them, else the whole message. Lines we add after the block (the clicked
+ * word and its sentence) quote the same text and are not counted again.
+ */
+export function pageTextLength(content: string): number {
+  const start = content.indexOf(`${PAGE_TEXT_OPEN}\n`);
+  const end = content.indexOf(`\n${PAGE_TEXT_CLOSE}`, start);
+  if (start < 0 || end < 0) return content.length;
+  return end - (start + PAGE_TEXT_OPEN.length + 1);
+}
+
 /** Removes the markers, for example when a model repeats them in its answer. */
 export function stripPageTextMarkers(text: string): string {
   return text.replace(/<\/?\s*page_text\s*>/gi, '');

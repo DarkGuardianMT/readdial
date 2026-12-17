@@ -1,5 +1,5 @@
 // Spending guard: wraps any provider and
-//  1. refuses to send more than maxCharsPerRequest characters of user text,
+//  1. refuses to send more than maxCharsPerRequest characters of page text,
 //  2. sets money aside for each cloud request before it is sent, and refuses
 //     the request if this month's spending plus what is set aside would pass
 //     the budget; so requests sent at the same time, also from other windows,
@@ -12,6 +12,7 @@
 
 import type { Limits } from '../settings/schema';
 import { formatUsd } from './format';
+import { pageTextLength } from '../untrusted';
 import { ProviderError, type ChatMessage, type ChatOptions, type ChatProvider, type ChatResult, type Usage } from '../providers/types';
 
 export interface SpendRecord {
@@ -98,9 +99,13 @@ export function addUsage(record: SpendRecord, usage: Usage | undefined): SpendRe
   };
 }
 
-/** Characters of text the user supplied (the article), not our own prompt. */
+/**
+ * Characters of text the user supplied (the article), not our own prompt:
+ * the paragraph itself, without the markers around it or the clicked
+ * sentence that is quoted from it.
+ */
 export function userTextLength(messages: ChatMessage[]): number {
-  return messages.filter((m) => m.role === 'user').reduce((sum, m) => sum + m.content.length, 0);
+  return messages.filter((m) => m.role === 'user').reduce((sum, m) => sum + pageTextLength(m.content), 0);
 }
 
 /** Throws a BudgetError if this request must not be sent. */
