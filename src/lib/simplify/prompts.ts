@@ -30,6 +30,28 @@ export const LEVEL_DESCRIPTORS_V1: Record<Level, string> = {
   ].join('\n'),
 };
 
+/**
+ * Version 5: A2 is about clear sentences, not short ones (2026-12-18,
+ * reports/2026-12-18-a2-haiku-ve-yeni-a2-tanimi-denemesi.md). The V1 text
+ * ("at most about 10 words, one idea per sentence") made models chop
+ * sentences and drop the parts that limit them: "vermoed", "or" between two
+ * licences, the purpose of a letter. With this text the cloud model's heavy
+ * A2 errors went from 3 to 1 in Dutch and from 3 to 1 in English. B1 and B2
+ * are unchanged.
+ */
+export const LEVEL_DESCRIPTORS_V5: Record<Level, string> = {
+  ...LEVEL_DESCRIPTORS_V1,
+  A2: [
+    'Level A2 (basic):',
+    '- Simplifying is not shortening: keep every piece of information. The text may be as long as the original, or longer.',
+    '- Replace every rare, formal, official or technical word with a common word or a few common words that mean exactly the same in this sentence. Do not keep the hard word with an explanation next to it.',
+    '- Split a long sentence that carries two or more ideas into short sentences of about 8 to 12 words, one idea each. Keep a short sentence with one idea as it is.',
+    '- When you split, keep the link between the sentences with a simple word ("because", "but", "so", "then", "if"), and say again who or what the new sentence is about.',
+    '- The parts that limit the meaning stay: which people or things are meant, "or" and "and" between conditions, and why something is done.',
+    '- Use common tenses. Use active sentences where that keeps the meaning.',
+  ].join('\n'),
+};
+
 function languageName(code: PageLanguage): string {
   return PAGE_LANGUAGES.find((language) => language.code === code)?.label ?? code;
 }
@@ -52,6 +74,8 @@ interface KeepRuleWords {
   condition: string;
   /** v3, v4: the words that make a statement uncertain. */
   uncertainty: string;
+  /** v5, when it differs from `uncertainty`. */
+  uncertaintyV5?: string;
   /** v4: how a part starts that says which people or things are meant. */
   whichPart: string[];
   /** v3, v4: how to split a sentence with a condition. */
@@ -93,6 +117,9 @@ const KEEP_RULE_WORDS: Record<PageLanguage, KeepRuleWords> = {
     not: 'not, no, never, nobody, nothing, and words like "unable", "insufficient" or "without"',
     condition: 'if, unless, only if, as long as, provided that',
     uncertainty: 'may, might, could, probably, possibly, likely, allegedly, expected to',
+    // "expected to" left out: in official texts it often means "must" (en-012:
+    // "the BBC will be expected to transform …" became "will probably change").
+    uncertaintyV5: 'may, might, could, probably, possibly, likely, allegedly',
     whichPart: ['who …', 'that …', 'which …'],
     splitCondition: 'To split a sentence with a condition, start the new sentence with "If"; "unless" may become "if … not".',
     examplesV3: [
@@ -184,12 +211,12 @@ export function SIMPLIFY_PROMPT_V3(level: Level, language: PageLanguage): string
  * form only. A part that says which people or things are meant ("die …") must
  * stay: v3 still dropped one, and its "niet" with it.
  */
-function keepRuleV4(language: PageLanguage): string {
+function keepRuleV4(language: PageLanguage, uncertainty = KEEP_RULE_WORDS[language].uncertainty): string {
   const words = KEEP_RULE_WORDS[language];
   return `4. You may split sentences, change the word order and replace conjunctions, but three kinds of meaning must stay in the text:
    - "not": ${words.not};
    - a condition: ${words.condition};
-   - uncertainty: ${words.uncertainty}.
+   - uncertainty: ${uncertainty}.
    A condition stays a condition and uncertainty stays uncertainty; never turn them into a plain fact. A part that says which people or things are meant (${quoted(words.whichPart)}) must stay too; make it a sentence of its own if needed. ${words.splitCondition}
    The examples below only show the form. Use the words, facts and topic of the paragraph itself; never take words, numbers or topics from the examples.
 ${exampleLines(words.examplesV4)}`;
@@ -198,6 +225,18 @@ ${exampleLines(words.examplesV4)}`;
 /** Version 4: version 3 with examples that cannot be mistaken for content (2026-12-12). */
 export function SIMPLIFY_PROMPT_V4(level: Level, language: PageLanguage): string {
   return withRule4(SIMPLIFY_PROMPT_V2(level, language), language, keepRuleV4(language));
+}
+
+/**
+ * Version 5: version 4 with the A2 text of LEVEL_DESCRIPTORS_V5, and for
+ * English an uncertainty list without "expected to". Dutch B1 and B2 are
+ * the same as in version 4.
+ */
+export function SIMPLIFY_PROMPT_V5(level: Level, language: PageLanguage): string {
+  const words = KEEP_RULE_WORDS[language];
+  const v4 = withRule4(SIMPLIFY_PROMPT_V2(level, language), language, keepRuleV4(language, words.uncertaintyV5 ?? words.uncertainty));
+  if (!v4.includes(LEVEL_DESCRIPTORS_V1[level])) throw new Error('Prompt v4 changed: level text not found.');
+  return v4.replace(LEVEL_DESCRIPTORS_V1[level], () => LEVEL_DESCRIPTORS_V5[level]);
 }
 
 /** Version 2 with its rule 4 replaced by another one. */
@@ -212,6 +251,7 @@ export const SIMPLIFY_PROMPTS = {
   v2: SIMPLIFY_PROMPT_V2,
   v3: SIMPLIFY_PROMPT_V3,
   v4: SIMPLIFY_PROMPT_V4,
+  v5: SIMPLIFY_PROMPT_V5,
 } as const;
 
 /** Versions whose paragraph goes between page-text markers. */
@@ -222,7 +262,7 @@ export function marksPageText(version: PromptVersion): boolean {
 export type PromptVersion = keyof typeof SIMPLIFY_PROMPTS;
 export const PROMPT_VERSIONS = Object.keys(SIMPLIFY_PROMPTS) as PromptVersion[];
 /** The newest version: used with cloud models. */
-export const LATEST_PROMPT_VERSION: PromptVersion = 'v4';
+export const LATEST_PROMPT_VERSION: PromptVersion = 'v5';
 
 /**
  * Local models stay on v2 (2026-12-12, reports/2026-12-12-prompt-v3-comparison.md).

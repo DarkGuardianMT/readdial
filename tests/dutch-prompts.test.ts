@@ -19,10 +19,17 @@ const section = (title: string, prompt: string) => `===== ${title} =====\n${prom
 
 describe('Dutch prompts', () => {
   it('simplification prompts are unchanged', async () => {
-    const all = PROMPT_VERSIONS.flatMap((version) =>
+    // The versions in the stored copy; a newer version gets a copy of its own.
+    const all = (['v1', 'v2', 'v3', 'v4'] as const).flatMap((version) =>
       LEVELS.map((level) => section(`simplify ${version} ${level}`, SIMPLIFY_PROMPTS[version](level, 'nl'))),
     );
     await expect(all.join('\n')).toMatchFileSnapshot('./__snapshots__/dutch-simplify-prompts.txt');
+  });
+
+  it('version 5 changes only A2, and is unchanged', async () => {
+    expect(PROMPT_VERSIONS).toEqual(['v1', 'v2', 'v3', 'v4', 'v5']);
+    for (const level of ['B1', 'B2'] as const) expect(SIMPLIFY_PROMPTS.v5(level, 'nl')).toBe(SIMPLIFY_PROMPTS.v4(level, 'nl'));
+    await expect(section('simplify v5 A2', SIMPLIFY_PROMPTS.v5('A2', 'nl'))).toMatchFileSnapshot('./__snapshots__/dutch-simplify-prompt-v5.txt');
   });
 
   it('phrase prompts are unchanged', async () => {

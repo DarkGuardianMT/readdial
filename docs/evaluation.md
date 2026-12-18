@@ -43,6 +43,18 @@ on its own gave only 10, because the translator does not see the sentence
 ("opzetten" became "to wear"). That is why the extension shows the sentence
 translation next to a local model.
 
+**A2 (cloud, 2026-12-18):** the A2 text of prompt v4 asked for sentences of at
+most about 10 words, one idea each. Read strictly (would a reader now answer a
+question wrongly?), Gemma 4 31B made heavy errors in 3 of 23 Dutch and 3 of 22
+English paragraphs. In one, "vermoed" (suspected) was dropped. In another, "or"
+between two licences became "and". In a third, a condition became an order.
+Prompt v5 says that simplifying is not shortening. It asks the model to replace
+hard words where they stand, to split only sentences with two or more ideas,
+and to keep the parts that limit the meaning. With v5, Gemma made 1 heavy error
+in each language, and sentences grew from about 8 to 9–12 words. Claude Haiku
+5.5 made none with v5, run through the Claude CLI rather than OpenRouter. Each
+was one run. The English set is described in [eval/README.md](../eval/README.md#english-set).
+
 **Tried and left out:** Mistral Small 3.2 and Gemini 3.1 Flash Lite (cloud,
 meaning errors); Qwen3 4B (local, simplified little and changed digits);
 Ministral 3 3B (local, garbled output with WebLLM 0.2.89).
@@ -58,8 +70,8 @@ Ministral 3 3B (local, garbled output with WebLLM 0.2.89).
   words with the dev split, so a test result is weaker evidence than it looks.
   On the test split Gemma 4 31B also turned a possibility into a fact twice
   (nl-009, nl-026). A new test set split by article is planned.
-- **Only B1 and Turkish** were measured. A2, B2 and English help work the same
-  way but have no scores.
+- **Mostly B1 and Turkish:** A2 was measured once for the cloud model (above).
+  B2 and English help work the same way but have no scores.
 - **Not the full product:** each paragraph and sentence was sent on its own,
   without the clicked position or the rest of the page.
 

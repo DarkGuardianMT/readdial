@@ -35,6 +35,21 @@ describe('English simplification prompts', () => {
     );
     await expect(all.join('\n')).toMatchFileSnapshot('./__snapshots__/english-simplify-prompts.txt');
   });
+
+  it('version 5 drops "expected to" from uncertainty and has the new A2 text, and is unchanged', async () => {
+    for (const level of LEVELS) {
+      const v5 = SIMPLIFY_PROMPTS.v5(level, 'en');
+      expect(v5).toContain('uncertainty: may, might, could, probably, possibly, likely, allegedly.');
+      expect(v5).not.toContain('expected to');
+    }
+    for (const level of ['B1', 'B2'] as const) {
+      const withExpected = SIMPLIFY_PROMPTS.v5(level, 'en').replace(', allegedly.', ', allegedly, expected to.');
+      expect(withExpected).toBe(SIMPLIFY_PROMPTS.v4(level, 'en'));
+    }
+    expect(SIMPLIFY_PROMPTS.v5('A2', 'en')).toContain('Simplifying is not shortening');
+    const all = LEVELS.map((level) => section(`simplify v5 ${level}`, SIMPLIFY_PROMPTS.v5(level, 'en')));
+    await expect(all.join('\n')).toMatchFileSnapshot('./__snapshots__/english-simplify-prompt-v5.txt');
+  });
 });
 
 describe('English phrase prompts', () => {
