@@ -205,7 +205,7 @@ export default defineUnlistedScript(() => {
       .lemma { color: #59636e; font-weight: 400; }
       .meaning { font-size: 15px; }
       .explanation { font-size: 14px; }
-      .sentence-label { margin-top: 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #59636e; }
+      .sentence-label { margin-top: 8px; font-size: 12px; color: #59636e; }
       .translation { font-size: 15px; padding-left: 8px; border-left: 3px solid rgba(9, 105, 218, 0.35); }
       .sentence { background: rgba(9, 105, 218, 0.08); border-radius: 2px; }
       .hint { font-size: 12px; color: #59636e; margin: 6px 0 0; }
