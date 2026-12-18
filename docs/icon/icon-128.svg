@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <!-- For the 48 and 128 px icons: 96x96 art with 16 px of transparent space around it (Chrome Web Store). -->
-  <rect x="16" y="16" width="96" height="96" rx="20" fill="#0969da"/>
+  <rect x="16" y="16" width="96" height="96" rx="20" fill="#5b5bd6"/>
   <rect x="34" y="34" width="60" height="14" rx="7" fill="#fff"/>
   <rect x="34" y="57" width="42" height="14" rx="7" fill="#fff"/>
   <rect x="34" y="80" width="24" height="14" rx="7" fill="#fff"/>
