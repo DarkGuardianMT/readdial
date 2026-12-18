@@ -153,10 +153,9 @@ export function withDefaults(stored: Partial<Settings> | null | undefined): Sett
 }
 
 /**
- * Whether the toolbar button opens the small window. Only with a cloud model
- * that is set up: a local model works in the side panel only, and setup
- * happens there.
+ * Whether the toolbar button opens the small window. Only once a model is set
+ * up (a downloaded local model, or a cloud key): setup happens in the side panel.
  */
 export function toolbarOpensWindow(settings: Settings, setupComplete: boolean): boolean {
-  return setupComplete && settings.provider === 'openrouter' && settings.toolbarOpens === 'window';
+  return setupComplete && settings.toolbarOpens === 'window';
 }

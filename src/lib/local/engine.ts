@@ -150,6 +150,15 @@ export class LocalEngine {
     return this.start(model, true, takeOver).ready;
   }
 
+  /**
+   * Loads a model that is on this device, ahead of the first request, without
+   * downloading anything. Resolves when it is ready; fails like a request would.
+   */
+  prepare(model: LocalModelId): Promise<void> {
+    if (this.session?.model === model) return this.session.ready;
+    return this.start(model, false).ready;
+  }
+
   /** Stops a download or frees the graphics memory. */
   stop(): void {
     this.end(stopped());

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { browser, type Browser } from 'wxt/browser';
 import { formatUsd } from '@/lib/budget/format';
 import { isRestrictedUrl } from '@/lib/extract/read-page';
+import { getLocalModel } from '@/lib/local/models';
 import { pageCardsOn, siteOf, startPageCards, stopPageCards } from '@/lib/page-cards/background-cards';
+import { LOCAL_READ, LOCAL_WARM, type LocalReadMessage } from '@/lib/page-cards/protocol';
 import { allowCloudSite, cloudSiteLabel } from '@/lib/settings/cloud-sites';
 import { LEVELS, type Settings } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
@@ -14,7 +16,7 @@ import { UiTextProvider, useUiText } from '../sidepanel/ui-text';
 type Tab = Browser.tabs.Tab;
 
 /**
- * The small window of the toolbar button, with a cloud model (see
+ * The small window of the toolbar button, once a model is set up (see
  * src/entrypoints/background.ts). Opening it gives access to the tab, like a
  * click that opens the side panel. It only starts things: it closes as soon as
  * the reader clicks the page, so the work is done by the background script
@@ -38,6 +40,12 @@ function LauncherBody({ settings }: { settings: Settings }) {
   const [on, setOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const local = settings.provider === 'webllm';
+
+  // A local model starts loading now, while the reader looks at this window (a few seconds).
+  useEffect(() => {
+    if (local) void browser.runtime.sendMessage({ type: LOCAL_WARM }).catch(() => {});
+  }, [local]);
 
   useEffect(() => {
     void browser.tabs.query({ active: true, currentWindow: true }).then(async ([active]) => {
@@ -68,6 +76,11 @@ function LauncherBody({ settings }: { settings: Settings }) {
     try {
       if (allowFirst) await allowCloudSite(site);
       await startPageCards(tabId, url);
+      if (local) {
+        // The background script reads the article and works through it.
+        const read: LocalReadMessage = { type: LOCAL_READ, tabId };
+        await browser.runtime.sendMessage(read);
+      }
       window.close();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -93,14 +106,15 @@ function LauncherBody({ settings }: { settings: Settings }) {
         </button>
       </>
     );
-  } else if (sites.includes(site)) {
+  } else if (local || sites.includes(site)) {
+    // The local model needs no consent: the text stays on this computer.
     body = (
       <>
         <p className="site">{cloudSiteLabel(site)}</p>
         <button type="button" className="button" disabled={busy} onClick={() => void start(false)}>
           {t.launcher.read}
         </button>
-        <p className="hint">{t.launcher.readHint}</p>
+        <p className="hint">{local ? t.launcher.readHintLocal : t.launcher.readHint}</p>
       </>
     );
   } else {
@@ -160,6 +174,18 @@ function LevelButtons({ settings }: { settings: Settings }) {
 function Footer({ settings, onOpenPanel }: { settings: Settings; onOpenPanel: () => void }) {
   const t = useUiText();
   const spend = useSpend();
+  if (settings.provider === 'webllm') {
+    return (
+      <div className="launcher-footer">
+        <button type="button" className="link-button" onClick={onOpenPanel}>
+          {t.launcher.openPanel}
+        </button>
+        <div className="launcher-spend">
+          <p className="hint">{t.launcher.local(getLocalModel(settings.localModel).label)}</p>
+        </div>
+      </div>
+    );
+  }
   const budget = settings.limits.monthlyBudgetUsd;
   const share = spend && budget > 0 ? Math.min(1, spend.costUsd / budget) : spend ? 1 : 0;
   return (

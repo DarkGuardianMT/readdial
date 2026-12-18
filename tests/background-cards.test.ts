@@ -2,8 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { Browser } from 'wxt/browser';
 import {
+  AUTO_FIRST_PARAGRAPHS,
+  aheadParagraphs,
   afterNavigation,
   answerKey,
+  nextAhead,
+  onCloudSitesChanged,
+  textAt,
   answersOfSites,
   hostPageCards,
   phrasesKey,
@@ -22,10 +27,10 @@ const DUTCH =
 const cloud: Settings = { ...DEFAULT_SETTINGS, provider: 'openrouter', model: 'google/gemma-4-31b-it' };
 
 describe('toolbarOpensWindow', () => {
-  it('opens the small window only for a cloud model that is set up', () => {
+  it('opens the small window once a model is set up, cloud or local', () => {
     expect(toolbarOpensWindow(cloud, true)).toBe(true);
     expect(toolbarOpensWindow(cloud, false)).toBe(false);
-    expect(toolbarOpensWindow({ ...cloud, provider: 'webllm' }, true)).toBe(false);
+    expect(toolbarOpensWindow({ ...cloud, provider: 'webllm' }, true)).toBe(true);
     expect(toolbarOpensWindow({ ...cloud, toolbarOpens: 'panel' }, true)).toBe(false);
   });
 
@@ -151,13 +156,13 @@ describe('hostPageCards', () => {
     expect(simplify).not.toHaveBeenCalled();
   });
 
-  it('works with the cloud model only', async () => {
+  it('turns the page off when another model was chosen since the help was turned on', async () => {
     await updateSettings({ provider: 'webllm' });
     await turnOn(7, page);
     const { port, sent, send } = fakePort(page);
     hostPageCards(port, options);
     send({ type: 'pick', text: DUTCH });
-    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'not-simplified' } }));
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual({ type: 'off' }));
     expect(simplify).not.toHaveBeenCalled();
   });
 
@@ -270,5 +275,75 @@ describe('hostPageCards', () => {
     expect(key).not.toBe(phrasesKey({ ...cloud, helpLanguage: 'en' }, 'https://www.nos.nl', 'Een tekst.'));
     expect(answersOfSites([[key, []]], ['https://www.nos.nl'])).toHaveLength(1);
     expect(answersOfSites([[key, []]], [])).toHaveLength(0);
+  });
+});
+
+describe('the local model ahead of the reader', () => {
+  const paragraph = (n: number) =>
+    `De gemeente wil dat meer mensen met de fiets naar het werk gaan, en dat is stap ${n} van het plan voor de stad.`;
+  const limits = { ...DEFAULT_SETTINGS.limits, maxParagraphsPerPage: 4 };
+
+  it('takes the article paragraphs worth simplifying, up to the page limit', () => {
+    const blocks = [
+      { kind: 'heading' as const, text: 'Meer fietsen' },
+      ...[1, 2, 3, 4, 5].map((n) => ({ kind: 'paragraph' as const, text: paragraph(n) })),
+      { kind: 'paragraph' as const, text: 'Kort.' },
+    ];
+    expect(aheadParagraphs(blocks, false, { targetLanguage: 'nl', limits })).toEqual([1, 2, 3, 4].map(paragraph));
+    expect(aheadParagraphs(blocks, true, { targetLanguage: 'nl', limits })).toEqual([]);
+    const english = [{ kind: 'paragraph' as const, text: 'The council wants more people to cycle to work, because it is good for their health and for the environment.' }];
+    expect(aheadParagraphs(english, false, { targetLanguage: 'nl', limits })).toEqual([]);
+  });
+
+  it('numbers picked texts after the article paragraphs', () => {
+    const state = { url: 'u', site: 's', blocks: ['a', 'b'], picks: ['c'] };
+    expect([0, 1, 2, 3].map((index) => textAt(state, index))).toEqual(['a', 'b', 'c', undefined]);
+    expect(textAt({ url: 'u', site: 's', picks: ['c'] }, 0)).toBe('c');
+  });
+
+  it('does the first paragraphs only until the reader starts, then the rest in order', () => {
+    const blocks = ['a', 'b', 'c', 'd', 'e'];
+    const done = new Set<string>();
+    const first = { url: 'u', site: 's', picks: [], blocks, auto: 'first' as const };
+    const order: number[] = [];
+    for (let next = nextAhead(first, (text) => done.has(text), new Set()); next >= 0; next = nextAhead(first, (text) => done.has(text), new Set())) {
+      order.push(next);
+      done.add(blocks[next] as string);
+    }
+    expect(order).toEqual([0, 1, 2].slice(0, AUTO_FIRST_PARAGRAPHS));
+    expect(nextAhead({ ...first, auto: 'all' }, (text) => done.has(text), new Set())).toBe(3);
+    expect(nextAhead({ ...first, auto: 'all' }, (text) => done.has(text), new Set([3]))).toBe(4);
+    expect(nextAhead({ ...first, auto: undefined }, () => false, new Set())).toBe(-1);
+  });
+
+  it('keeps what the local model simplified when the cloud consent of a site is forgotten', async () => {
+    fakeBrowser.reset();
+    const localKey = answerKey({ ...cloud, provider: 'webllm' }, 'https://www.nos.nl', 'Een tekst.');
+    const cloudKey = answerKey(cloud, 'https://www.nos.nl', 'Een tekst.');
+    await fakeBrowser.storage.session.set({ pageCardAnswers: [[localKey, 'lokaal'], [cloudKey, 'bulut']] });
+    await onCloudSitesChanged([]);
+    const { pageCardAnswers } = await fakeBrowser.storage.session.get('pageCardAnswers');
+    expect(pageCardAnswers).toEqual([[localKey, 'lokaal']]);
+  });
+
+  it('simplifies a marked paragraph with the local model, without consent or budget', async () => {
+    fakeBrowser.reset();
+    const page = 'https://www.ad.nl/nieuws/1';
+    await updateSettings({ provider: 'webllm' });
+    await fakeBrowser.storage.local.set({ downloadedModels: [DEFAULT_SETTINGS.localModel] });
+    await fakeBrowser.storage.session.set({
+      pageCards: { 7: { url: page, site: 'https://www.ad.nl', picks: [], blocks: [DUTCH], provider: 'webllm', auto: 'all' } },
+    });
+    const simplify = vi.fn(async () => ({ text: 'Sade tekst.', model: 'm', promptVersion: 'v2' }));
+    const createLocalProvider = vi.fn(() => ({}));
+    const createProvider = vi.fn(() => ({}));
+    const { port, sent, send } = fakePort(page);
+    hostPageCards(port, { simplify: simplify as never, createLocalProvider: createLocalProvider as never, createProvider: createProvider as never });
+    send({ type: 'open', index: 0 });
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'done', text: 'Sade tekst.', help: null } }));
+    expect(sent.at(-1)).toMatchObject({ label: 'ReadDial · B1 · bu bilgisayarda' });
+    expect(createLocalProvider).toHaveBeenCalledWith(DEFAULT_SETTINGS.localModel, 'tr');
+    expect(createProvider).not.toHaveBeenCalled();
+    expect((simplify.mock.calls[0] as unknown[])[2]).toMatchObject({ priority: 'user', promptVersion: 'v2' });
   });
 });

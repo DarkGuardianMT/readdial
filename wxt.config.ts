@@ -21,8 +21,10 @@ export default defineConfig({
     // identity: "Connect OpenRouter" opens OpenRouter's sign-in in a Chrome
     // window and gets the key back (src/lib/providers/openrouter-connect.ts).
     // It does not give access to the reader's Google account.
+    // offscreen: a hidden page that runs the local model while the side panel
+    // is closed (src/entrypoints/offscreen); Chrome shows no warning for it.
     // (sidePanel is added automatically because a sidepanel entrypoint exists.)
-    permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'identity'],
+    permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'identity', 'offscreen'],
     // The local model runs as WebAssembly, which Chrome blocks by default.
     // Scripts and WebAssembly still only come from the extension itself.
     content_security_policy: {

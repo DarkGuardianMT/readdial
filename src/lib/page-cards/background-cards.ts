@@ -1,9 +1,17 @@
 // Help on the page without the side panel. "Read on this page" in the small
 // window turns it on for one tab; then the background script does what the
 // side panel does otherwise, for the texts the reader clicks: it simplifies
-// them with the cloud model, and explains a word clicked in the card, under the same rules (the site's cloud consent,
-// read again right before each request; the monthly budget; Forget).
-// Only the cloud model: a local model needs a page that stays open.
+// them, and with the cloud model explains a word clicked in the card, under
+// the same rules (the site's cloud consent, read again right before each
+// request; the monthly budget; Forget).
+//
+// With the cloud model only clicked texts are simplified. The local model runs
+// in a hidden page (src/lib/local/offscreen-client.ts) and costs nothing, so
+// it also works through the article ahead of the reader, one paragraph at a
+// time: "Read on this page" starts the whole article; the next article of the
+// same site, where the help comes back by itself, gets its first
+// AUTO_FIRST_PARAGRAPHS, and the rest once the reader clicks a paragraph
+// there (the reader's choice, 18 Dec 2026). A clicked paragraph goes first.
 //
 // Which tabs have it on, the answers and the explained phrases, are kept in storage.session: in
 // memory, never written to disk, gone when Chrome closes. The background
@@ -11,15 +19,19 @@
 
 import { browser, type Browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
-import { normalizeWhitespace } from '../extract/paragraphs';
+import { otherLanguage } from '../extract/language';
+import { isSimplifiable, normalizeWhitespace, type Block } from '../extract/paragraphs';
+import type { PageExtractResult } from '../extract/types';
+import { articleBlocks, createOffscreenProvider } from '../local/offscreen-client';
 import { analyzePhrases, type LocatedPhrase } from '../phrases/analyze';
 import { mergePhrases, wordAt } from '../phrases/locate';
 import { LATEST_PHRASE_PROMPT_VERSION } from '../phrases/prompts';
 import { createGuardedProvider } from '../providers/guarded-provider';
 import { atomically } from '../settings/atomic';
 import { cloudSource, loadCloudSites } from '../settings/cloud-sites';
-import { activeModelKey, type Settings } from '../settings/schema';
-import { loadApiKey, loadSettings, watchApiKey, watchSettings } from '../settings/storage';
+import { activeModelKey, type ProviderId, type Settings } from '../settings/schema';
+import { loadApiKey, loadLocalModels, loadSettings, watchApiKey, watchSettings } from '../settings/storage';
+import type { ChatPriority, ChatProvider } from '../providers/types';
 import { setUiLanguage, uiText } from '../i18n';
 import { promptVersionFor } from '../simplify/prompts';
 import { describeSimplifyError } from '../simplify/queue';
@@ -40,9 +52,21 @@ export interface TabCards {
   url: string;
   /** The site, as the cloud consent names it ("https://www.nos.nl"). */
   site: string;
-  /** Texts the reader clicked on this page; a text's place in the list is its index. */
+  /**
+   * The article's paragraphs the local model simplifies ahead of the reader;
+   * a paragraph's place in the list is its index. Empty with the cloud model.
+   */
+  blocks?: string[];
+  /** Texts the reader clicked on this page; their indices follow the blocks'. */
   picks: string[];
+  /** The model it was turned on with: another one turns it off. Missing: the cloud (before 18 Dec 2026). */
+  provider?: ProviderId;
+  /** How far the local model works ahead: the whole article, or only its first paragraphs until the reader clicks one. */
+  auto?: 'all' | 'first';
 }
+
+/** Paragraphs simplified ahead on the next article of a site, before the reader clicks one. */
+export const AUTO_FIRST_PARAGRAPHS = 3;
 
 type CardsByTab = Record<string, TabCards>;
 
@@ -89,6 +113,39 @@ export function answersOfSites<T>(answers: [string, T][], sites: readonly string
   return answers.filter(([key]) => sites.includes(key.split('\n')[1] ?? ''));
 }
 
+/** The text at `index`: an article paragraph, or after them a text the reader picked. */
+export function textAt(state: TabCards, index: number): string | undefined {
+  const blocks = state.blocks ?? [];
+  return index < blocks.length ? blocks[index] : state.picks[index - blocks.length];
+}
+
+/** The article's paragraphs to simplify ahead: none on a list page or in another language. */
+export function aheadParagraphs(
+  blocks: Block[],
+  list: boolean,
+  settings: Pick<Settings, 'targetLanguage' | 'limits'>,
+): string[] {
+  if (list) return [];
+  const texts = blocks.filter(isSimplifiable).map((block) => block.text);
+  if (texts.length === 0 || otherLanguage(texts.join(' '), settings.targetLanguage)) return [];
+  return texts.slice(0, settings.limits.maxParagraphsPerPage);
+}
+
+/** The next paragraph to simplify ahead, or -1: not done, not on its way, not failed. */
+export function nextAhead(
+  state: TabCards,
+  done: (text: string) => boolean,
+  failed: ReadonlySet<number>,
+): number {
+  const blocks = state.blocks ?? [];
+  if (!state.auto) return -1;
+  const limit = state.auto === 'all' ? blocks.length : Math.min(AUTO_FIRST_PARAGRAPHS, blocks.length);
+  for (let index = 0; index < limit; index++) {
+    if (!failed.has(index) && !done(blocks[index] as string)) return index;
+  }
+  return -1;
+}
+
 /** What to do when a tab with the help on finished loading a page. */
 export function afterNavigation(state: TabCards | undefined, url: string | undefined): 'restart' | 'stop' | 'nothing' {
   if (!state) return 'nothing';
@@ -115,8 +172,10 @@ export async function pageCardsOn(tabId: number, url: string | undefined): Promi
 export async function startPageCards(tabId: number, url: string): Promise<void> {
   const site = siteOf(url);
   if (!site) throw new Error(uiText().card.unknownSite);
+  const { provider } = await loadSettings();
+  ahead.get(tabId)?.abort();
   await browser.scripting.executeScript({ target: { tabId }, files: ['/page-cards.js'] });
-  await changeTabs((tabs) => ({ ...tabs, [tabId]: { url, site, picks: [] } }));
+  await changeTabs((tabs) => ({ ...tabs, [tabId]: { url, site, picks: [], provider } }));
   // In the page script's own world, where it left its handle (src/entrypoints/page-cards.ts).
   const [result] = await browser.scripting.executeScript({
     target: { tabId },
@@ -131,6 +190,7 @@ export async function startPageCards(tabId: number, url: string): Promise<void> 
 
 /** Turns the help off in a tab; the page goes back to normal. */
 export async function stopPageCards(tabId: number): Promise<void> {
+  ahead.get(tabId)?.abort();
   await changeTabs(({ [tabId]: _removed, ...others }) => others);
   const command: BackgroundCardsCommand = { type: 'readdial/cards-stop' };
   await browser.tabs.sendMessage(tabId, command).catch(() => {
@@ -170,25 +230,172 @@ export async function onTabLoaded(tabId: number, tab: Browser.tabs.Tab): Promise
     await startPageCards(tabId, tab.url);
   } catch {
     await changeTabs(({ [tabId]: _removed, ...others }) => others);
+    return;
   }
+  // Came back by itself: the local model does the first paragraphs only, until the reader starts.
+  if (state?.provider === 'webllm') await readArticle(tabId, 'first');
 }
 
 export function onTabRemoved(tabId: number): Promise<void> {
+  ahead.get(tabId)?.abort();
   return changeTabs(({ [tabId]: _removed, ...others }) => others);
 }
 
-/** After a Forget: the help goes off on that site, and what was simplified there is dropped. */
+/**
+ * After a Forget: the cloud help goes off on that site, and what the cloud
+ * simplified there is dropped. The local model's work never left the computer.
+ */
 export async function onCloudSitesChanged(sites: string[]): Promise<void> {
-  await stopPageCardsWhere((state) => !sites.includes(state.site));
+  const cloud = (key: string) => key.includes('|openrouter:');
+  const keep = <T>(answers: [string, T][]) => {
+    const allowed = answersOfSites(answers, sites);
+    return answers.filter((entry) => !cloud(entry[0]) || allowed.includes(entry));
+  };
+  await stopPageCardsWhere((state) => (state.provider ?? 'openrouter') === 'openrouter' && !sites.includes(state.site));
   await atomically('pageCardAnswers', async () => {
-    await answersItem.setValue(answersOfSites(await answersItem.getValue(), sites));
-    await phrasesItem.setValue(answersOfSites(await phrasesItem.getValue(), sites));
+    await answersItem.setValue(keep(await answersItem.getValue()));
+    await phrasesItem.setValue(keep(await phrasesItem.getValue()));
   });
 }
 
-/** Another provider: the help without the panel works with the cloud model only. */
+/** Another model: the help goes off where it was turned on with the other one. */
 export async function onSettingsChanged(settings: Settings): Promise<void> {
-  if (settings.provider !== 'openrouter') await stopPageCardsWhere(() => true);
+  await stopPageCardsWhere((state) => (state.provider ?? 'openrouter') !== settings.provider);
+}
+
+// --- The local model, ahead of the reader -----------------------------------
+
+/** Tabs where the local model works ahead, to stop it there. */
+const ahead = new Map<number, AbortController>();
+
+/**
+ * Reads the article in a tab whose help is on, marks its paragraphs on the
+ * page and starts simplifying them ahead with the local model. Does nothing
+ * with the cloud model, on a list page or in another language.
+ */
+export async function readArticle(tabId: number, mode: 'all' | 'first', options: HostOptions = {}): Promise<void> {
+  const settings = await loadSettings();
+  if (settings.provider !== 'webllm') return;
+  let page: PageExtractResult | undefined;
+  try {
+    const [injection] = await browser.scripting.executeScript({ target: { tabId }, files: ['/extract-article.js'] });
+    page = injection?.result as PageExtractResult | undefined;
+  } catch {
+    return; // The tab moved on, or ReadDial may not read it any more.
+  }
+  if (!page?.ok) return;
+  const { blocks, list } = await (options.articleBlocks ?? articleBlocks)(page.html);
+  const texts = aheadParagraphs(blocks, list, settings);
+  if (texts.length === 0) return;
+  const site = siteOf(page.url);
+  const stored = await atomically('pageCards', async () => {
+    const tabs = await tabsItem.getValue();
+    const state = tabs[tabId];
+    // Still the page it was read from, and nothing picked yet (picked indices would move).
+    if (!state || state.site !== site || state.picks.length > 0) return false;
+    await tabsItem.setValue({ ...tabs, [tabId]: { ...state, blocks: texts, auto: mode } });
+    return true;
+  });
+  if (!stored) return;
+  await browser.scripting
+    .executeScript({
+      target: { tabId },
+      func: (paragraphs: { index: number; text: string }[]) => window.__readdialPageCards?.markBackground(paragraphs) ?? 0,
+      args: [texts.map((text, index) => ({ index, text }))],
+    })
+    .catch(() => {});
+  void whileBusy(runAhead(tabId, options));
+}
+
+/** The reader clicked on the page: from now on the whole article is done ahead. */
+async function readerStarted(tabId: number, options: HostOptions): Promise<void> {
+  const changed = await atomically('pageCards', async () => {
+    const tabs = await tabsItem.getValue();
+    const state = tabs[tabId];
+    if (state?.auto !== 'first') return false;
+    await tabsItem.setValue({ ...tabs, [tabId]: { ...state, auto: 'all' } });
+    return true;
+  });
+  if (changed) void whileBusy(runAhead(tabId, options));
+}
+
+/** Simplifies the article's paragraphs ahead, one at a time, as a "background" request. */
+async function runAhead(tabId: number, options: HostOptions): Promise<void> {
+  if (ahead.has(tabId)) return; // Already working: it reads the tab's state again before each paragraph.
+  const controller = new AbortController();
+  ahead.set(tabId, controller);
+  const failed = new Set<number>();
+  try {
+    for (;;) {
+      const [state, settings, answers] = await Promise.all([
+        tabsItem.getValue().then((tabs) => tabs[tabId]),
+        loadSettings(),
+        answersItem.getValue(),
+      ]);
+      if (controller.signal.aborted || !state || state.provider !== 'webllm' || settings.provider !== 'webllm') return;
+      const done = (text: string) => {
+        const key = answerKey(settings, state.site, text);
+        return answers.some(([entry]) => entry === key) || answering.has(key);
+      };
+      const index = nextAhead(state, done, failed);
+      if (index < 0) return;
+      try {
+        await answerText(settings, '', state.site, state.blocks?.[index] as string, 'background', controller.signal, options);
+      } catch {
+        if (controller.signal.aborted) return;
+        failed.add(index); // Shown with Retry when the reader opens it.
+      }
+    }
+  } finally {
+    if (ahead.get(tabId) === controller) ahead.delete(tabId);
+  }
+}
+
+/** Simplifications on their way, by answerKey: a click on a paragraph being done ahead waits for it. */
+const answering = new Map<string, Promise<string>>();
+
+/**
+ * The simplified text: from the answers kept, from a request already on its
+ * way, or from a new one. The caller has checked consent and the model.
+ */
+async function answerText(
+  settings: Settings,
+  apiKey: string,
+  site: string,
+  text: string,
+  priority: ChatPriority,
+  signal: AbortSignal,
+  options: HostOptions,
+  mayStillSend: () => boolean = () => !signal.aborted,
+): Promise<string> {
+  const key = answerKey(settings, site, text);
+  const known = (await answersItem.getValue()).find(([entry]) => entry === key);
+  if (known) return known[1];
+  const running = answering.get(key);
+  if (running) return running;
+  const provider: ChatProvider =
+    settings.provider === 'webllm'
+      ? (options.createLocalProvider ?? createOffscreenProvider)(settings.localModel, settings.helpLanguage)
+      : (options.createProvider ?? createGuardedProvider)(settings, apiKey, { site, mayStillSend });
+  const work = (async () => {
+    const result = await (options.simplify ?? simplifyParagraph)(provider, text, {
+      level: settings.level,
+      language: settings.targetLanguage,
+      promptVersion: promptVersionFor(settings.provider),
+      signal,
+      priority,
+    });
+    await atomically('pageCardAnswers', async () =>
+      answersItem.setValue(rememberAnswer(await answersItem.getValue(), key, result.text)),
+    );
+    return result.text;
+  })();
+  answering.set(key, work);
+  void work.then(
+    () => answering.delete(key),
+    () => answering.delete(key),
+  );
+  return work;
 }
 
 // --- Answering the page -----------------------------------------------------
@@ -231,6 +438,8 @@ export interface HostOptions {
   simplify?: typeof simplifyParagraph;
   analyze?: typeof analyzePhrases;
   createProvider?: typeof createGuardedProvider;
+  createLocalProvider?: typeof createOffscreenProvider;
+  articleBlocks?: typeof articleBlocks;
 }
 
 
@@ -257,6 +466,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
   port.onMessage.addListener((message: unknown) => {
     if (!isPageToPanel(message)) return;
     if (message.type === 'pick') void whileBusy(pick(message.text));
+    else if (message.type === 'open') void whileBusy(open(message.index));
     else if (message.type === 'retry') void whileBusy(simplify(message.index));
     else if (message.type === 'word') void whileBusy(explain(message.index, message.offset));
   });
@@ -273,7 +483,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
       post({ type: 'off' });
       return null;
     }
-    const text = state.picks[index];
+    const text = textAt(state, index);
     if (text === undefined) return null;
     const [settings, apiKey, sites] = await Promise.all([loadSettings(), loadApiKey(), loadCloudSites()]);
     setUiLanguage(settings.helpLanguage);
@@ -286,7 +496,8 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
       const state = tabs[tabId as number];
       if (!state || siteOf(url) !== state.site) return -1;
       const picks = [...state.picks];
-      const found = pickIndex([], [], picks, text);
+      const blocks = (state.blocks ?? []).map((block): Block => ({ kind: 'paragraph', text: block }));
+      const found = pickIndex(blocks, blocks.map((_block, at) => at), picks, text);
       await tabsItem.setValue({ ...tabs, [tabId as number]: { ...state, picks } });
       return found;
     });
@@ -296,6 +507,13 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     }
     // First the index, so the page knows that the card after it is for this text.
     post({ type: 'picked', text, index });
+    void readerStarted(tabId as number, options);
+    await simplify(index);
+  }
+
+  /** A click on one of the article's paragraphs that the local model works through. */
+  async function open(index: number): Promise<void> {
+    void readerStarted(tabId as number, options);
     await simplify(index);
   }
 
@@ -304,22 +522,37 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     const now = await current(index);
     if (!now) return;
     const { state, text, settings, apiKey, sites } = now;
+    const local = settings.provider === 'webllm';
+    const t = uiText();
     const card = (content: CardContent) =>
-      post({ type: 'card', index, label: uiText().card.label(settings.level, uiText().card.cloud), content });
+      post({ type: 'card', index, label: t.card.label(settings.level, local ? t.card.onThisComputer : t.card.cloud), content });
 
-    if (settings.provider !== 'openrouter' || apiKey === '' || settings.model === '') {
-      card({ kind: 'not-simplified', reason: uiText().card.cloudOnly });
+    if ((state.provider ?? 'openrouter') !== settings.provider) {
+      post({ type: 'off' });
       return;
     }
-    if (!sites.includes(state.site)) {
-      card({ kind: 'not-simplified', reason: uiText().card.siteNotAllowed });
+    if (local) {
+      if (!(await loadLocalModels()).includes(settings.localModel)) {
+        card({ kind: 'not-simplified', reason: t.card.localMissing });
+        return;
+      }
+    } else if (apiKey === '' || settings.model === '') {
+      card({ kind: 'not-simplified', reason: t.card.cloudOnly });
+      return;
+    } else if (!sites.includes(state.site)) {
+      card({ kind: 'not-simplified', reason: t.card.siteNotAllowed });
       return;
     }
-    const refusal = pickRefusal(text, index, {
-      targetLanguage: settings.targetLanguage,
-      maxPerPage: settings.limits.maxParagraphsPerPage,
-      anyLanguage: false,
-    });
+    const article = state.blocks?.length ?? 0;
+    // The article's paragraphs were checked when it was read; a picked text is checked now.
+    const refusal =
+      index < article
+        ? null
+        : pickRefusal(text, index - article, {
+            targetLanguage: settings.targetLanguage,
+            maxPerPage: settings.limits.maxParagraphsPerPage,
+            anyLanguage: false,
+          });
     if (refusal) {
       card({ kind: 'not-simplified', reason: refusal });
       return;
@@ -333,34 +566,25 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     }
 
     card({ kind: 'waiting' });
-    const provider = (options.createProvider ?? createGuardedProvider)(settings, apiKey, {
-      site: state.site,
-      mayStillSend: () => !controller.signal.aborted && settingsVersion === version,
-    });
     try {
-      const result = await (options.simplify ?? simplifyParagraph)(provider, text, {
-        level: settings.level,
-        language: settings.targetLanguage,
-        promptVersion: promptVersionFor(settings.provider),
-        signal: controller.signal,
-        priority: 'user',
-      });
-      await atomically('pageCardAnswers', async () =>
-        answersItem.setValue(rememberAnswer(await answersItem.getValue(), key, result.text)),
+      const simplified = await answerText(settings, apiKey, state.site, text, 'user', controller.signal, options, () =>
+        !controller.signal.aborted && settingsVersion === version,
       );
-      card(await done(settings, state.site, result.text));
+      card(await done(settings, state.site, simplified));
     } catch (error) {
       if (controller.signal.aborted) return;
       const described = describeSimplifyError(error);
       card({
         kind: 'error',
-        message: described?.message ?? uiText().card.settingsChangedText,
+        message: described?.message ?? t.card.settingsChangedText,
       });
     }
   }
 
   /** A simplified text in the card; every word in it can be clicked for help. */
   async function done(settings: Settings, site: string, text: string): Promise<CardContent> {
+    // Word help without the panel is the cloud model's only (the local model needs Chrome's translator, see usePhraseHelp).
+    if (settings.provider === 'webllm') return { kind: 'done', text, lang: settings.targetLanguage, help: null };
     const phrases = await knownPhrases(phrasesKey(settings, site, text));
     return {
       kind: 'done',

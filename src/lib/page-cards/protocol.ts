@@ -18,6 +18,21 @@ export const PAGE_CARDS_BACKGROUND_PORT = 'readdial-page-cards-background';
  */
 export type BackgroundCardsCommand = { type: 'readdial/cards-stop' };
 
+/** From the small window to the background script: it opened, with a local model to load. */
+export const LOCAL_WARM = 'readdial/local-warm';
+
+/** From the small window: "Read on this page" was clicked, and the local model is to work through the article. */
+export const LOCAL_READ = 'readdial/local-read';
+
+export interface LocalReadMessage {
+  type: typeof LOCAL_READ;
+  tabId: number;
+}
+
+export function isLocalReadMessage(value: unknown): value is LocalReadMessage {
+  return hasType(value) && value.type === LOCAL_READ && typeof (value as { tabId?: unknown }).tabId === 'number';
+}
+
 export function isBackgroundCardsCommand(value: unknown): value is BackgroundCardsCommand {
   return hasType(value) && value.type === 'readdial/cards-stop';
 }

@@ -4,10 +4,14 @@ import { ACTION_CLICKED, type ActionClickedMessage } from '@/lib/extract/message
 import {
   hostPageCards,
   onCloudSitesChanged,
+  readArticle,
   onTabLoaded,
   onTabRemoved,
   watchForPageCards,
 } from '@/lib/page-cards/background-cards';
+import { closeOffscreen, warmLocalModel } from '@/lib/local/offscreen-client';
+import { OFFSCREEN_IDLE } from '@/lib/local/offscreen-protocol';
+import { LOCAL_READ, LOCAL_WARM, isLocalReadMessage } from '@/lib/page-cards/protocol';
 import { watchCloudSites } from '@/lib/settings/cloud-sites';
 import { isSetupComplete, toolbarOpensWindow } from '@/lib/settings/schema';
 import {
@@ -19,12 +23,12 @@ import {
   watchSettings,
 } from '@/lib/settings/storage';
 
-/** The small window the toolbar button opens with a cloud model (src/entrypoints/launcher). */
+/** The small window the toolbar button opens (src/entrypoints/launcher). */
 const LAUNCHER = 'launcher.html';
 
 /**
- * With a cloud model, the toolbar button opens the small window; otherwise
- * (local model, setup not done, or the reader chose so) the side panel.
+ * Once a model is set up, the toolbar button opens the small window; otherwise
+ * (setup not done, or the reader chose so) the side panel.
  * Chrome does not keep this when it restarts, so it is set again every time
  * this script starts.
  */
@@ -72,4 +76,22 @@ export default defineBackground(() => {
     if (change.status === 'complete') void onTabLoaded(tabId, tab);
   });
   browser.tabs.onRemoved.addListener((tabId) => void onTabRemoved(tabId));
+
+  // The local model without the panel (src/lib/local/offscreen-client.ts).
+  browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse: (answer: true) => void) => {
+    const type = (message as { type?: unknown } | null)?.type;
+    if (type === LOCAL_WARM) {
+      // The small window opened: start loading the model while the reader looks at it.
+      void loadSettings().then((settings) =>
+        settings.provider === 'webllm' ? warmLocalModel(settings.localModel, settings.helpLanguage).catch(() => {}) : undefined,
+      );
+    } else if (type === OFFSCREEN_IDLE) {
+      void closeOffscreen();
+    } else if (isLocalReadMessage(message)) {
+      // "Read on this page": the whole article. Answered at once: the small window closes.
+      sendResponse(true);
+      void readArticle(message.tabId, 'all');
+    }
+    return undefined;
+  });
 });

@@ -37,6 +37,8 @@ interface Instance {
   stop(): void;
   /** Turns the help on without the side panel, if this is still the page at `url`. */
   startBackground(url: string): boolean;
+  /** Without the side panel: marks the article's paragraphs the local model works through; returns how many were found. */
+  markBackground(blocks: { index: number; text: string }[]): number;
 }
 
 declare global {
@@ -79,7 +81,7 @@ export default defineUnlistedScript(() => {
       return;
     }
     // The background script keeps no open card: it only answers texts to simplify and words to explain.
-    if (message.type !== 'pick' && message.type !== 'retry' && message.type !== 'word') return;
+    if (message.type !== 'pick' && message.type !== 'open' && message.type !== 'retry' && message.type !== 'word') return;
     try {
       backgroundConnection().postMessage(message);
     } catch {
@@ -618,6 +620,10 @@ export default defineUnlistedScript(() => {
       // No article was read: every text on the page can be picked.
       activate([]);
       return true;
+    },
+    markBackground(blocks) {
+      if (!background) return 0;
+      return mark(blocks);
     },
   };
 });
