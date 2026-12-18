@@ -3,7 +3,7 @@
 // Pure module: the side panel and the eval script call the same function.
 
 import { ProviderError, type ChatMessage, type ChatPriority, type ChatProvider, type Usage } from '../providers/types';
-import type { HelpLanguage, Level, TargetLanguage } from '../settings/schema';
+import type { HelpLanguage, Level, PageLanguage } from '../settings/schema';
 import { locatePhrases, sentenceAt, tokenize, wordAt, type Located } from './locate';
 import { completePhrase, findSplitParticle, splitVerbParticle, withTokens } from './split-verbs';
 import { asPageText, stripPageTextMarkers } from '../untrusted';
@@ -34,7 +34,7 @@ export type LocatedPhrase = Located<Phrase>;
 
 export interface PhraseOptions {
   level: Level;
-  language: TargetLanguage;
+  language: PageLanguage;
   helpLanguage: HelpLanguage;
   /** Character offset of the word the reader clicked, if any. */
   focus?: number;
@@ -259,7 +259,7 @@ async function checkSplitVerb(
 }
 
 /** The particle written before a one-word dictionary form, unless it is already there. */
-export function wholeVerb(particle: string, lemma: string, language: TargetLanguage): string | null {
+export function wholeVerb(particle: string, lemma: string, language: PageLanguage): string | null {
   const words = lemma.trim().toLocaleLowerCase(language).split(/\s+/);
   const verb = words[0];
   const lower = particle.toLocaleLowerCase(language);

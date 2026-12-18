@@ -4,7 +4,7 @@ import { formatUsd } from '../src/lib/budget/format';
 import { describeLoss } from './meaning-loss';
 import type { Usage } from '../src/lib/providers/types';
 import type { ParagraphChecks } from './checks';
-import type { EvalItem, Split } from './items';
+import type { EvalItem, EvalLanguage, Split } from './items';
 
 export interface ItemResult {
   item: EvalItem;
@@ -24,10 +24,19 @@ export interface RunInfo {
   promptVersion: string;
   requestedModel: string;
   providerLabel: string;
+  /** The language of the paragraphs (default: nl). */
+  language?: EvalLanguage;
   /** Extra rows for the table at the top. */
   facts?: [string, string][];
   results: ItemResult[];
 }
+
+const LANGUAGE_NAMES: Record<EvalLanguage, string> = { nl: 'Dutch', en: 'English' };
+
+const SOURCES_NOTE: Record<EvalLanguage, string> = {
+  nl: 'Paragraphs from Rijksoverheid.nl are CC0 1.0; paragraphs from Wikipedia are CC BY-SA 4.0 (see `eval/data/SOURCES.md`). Simplified versions of Wikipedia paragraphs are adaptations under the same license.',
+  en: 'Paragraphs from GOV.UK are under the Open Government Licence v3.0; paragraphs from Wikinews are CC BY 4.0; paragraphs from Wikipedia are CC BY-SA 4.0 (see `eval/data/SOURCES.md`). Simplified versions are adaptations under the same licenses.',
+};
 
 const fixed = (n: number, digits = 1) => n.toFixed(digits);
 const percent = (n: number) => `${Math.round(n * 100)}%`;
@@ -67,9 +76,9 @@ function countChange(before: number, after: number): string {
   return before === after ? String(after) : `**${before} → ${after}**`;
 }
 
-function notes(checks: ParagraphChecks): string[] {
+function notes(checks: ParagraphChecks, language: EvalLanguage): string[] {
   const list: string[] = [];
-  if (!checks.language.looksDutch) list.push('not recognised as Dutch');
+  if (!checks.language.looksExpected) list.push(`not recognised as ${LANGUAGE_NAMES[language]}`);
   list.push(...checks.format);
   if (checks.lengthRatio > 1.6) list.push(`much longer (${percent(checks.lengthRatio)})`);
   if (checks.lengthRatio < 0.5) list.push(`much shorter (${percent(checks.lengthRatio)})`);
@@ -77,6 +86,8 @@ function notes(checks: ParagraphChecks): string[] {
 }
 
 export function renderReport(run: RunInfo): string {
+  const language = run.language ?? 'nl';
+  const languageName = LANGUAGE_NAMES[language];
   const answered = run.results.filter((r) => r.checks !== undefined && r.output !== undefined);
   const failed = run.results.filter((r) => r.error !== undefined);
   const checks = answered.map((r) => r.checks as ParagraphChecks);
@@ -87,18 +98,19 @@ export function renderReport(run: RunInfo): string {
   const numbersDropped = answered.filter((r) => r.checks?.numbers.score === 1).map((r) => r.item.id);
   const numbersChanged = answered.filter((r) => r.checks?.numbers.score === 0).map((r) => r.item.id);
   const meaningFlags = answered.filter((r) => r.checks?.meaning.changed).map((r) => r.item.id);
-  const notDutch = answered.filter((r) => !r.checks?.language.looksDutch).map((r) => r.item.id);
+  const notExpected = answered.filter((r) => !r.checks?.language.looksExpected).map((r) => r.item.id);
   const formatFlags = answered.filter((r) => (r.checks?.format.length ?? 0) > 0).map((r) => r.item.id);
   const ids = (list: string[]) => (list.length === 0 ? '' : ` (${list.join(', ')})`);
 
   const lines: string[] = [];
-  lines.push(`# Prompt ${run.promptVersion} · ${run.split} split · level ${run.level}`, '');
+  lines.push(`# ${language === 'nl' ? '' : `${languageName} · `}Prompt ${run.promptVersion} · ${run.split} split · level ${run.level}`, '');
   lines.push('| | |', '| --- | --- |');
   lines.push(`| Date | ${localTimestamp(run.startedAt)} |`);
   lines.push(`| Provider | ${run.providerLabel} |`);
   lines.push(`| Model | \`${run.requestedModel}\`${reportedModels.length > 0 && reportedModels.join() !== run.requestedModel ? ` (answered as ${reportedModels.map((m) => `\`${m}\``).join(', ')})` : ''} |`);
   lines.push(`| Prompt | ${run.promptVersion} |`);
   lines.push(`| Level | ${run.level} |`);
+  lines.push(`| Language | ${languageName} |`);
   lines.push(`| Split | ${run.split} (${run.results.length} paragraphs) |`);
   lines.push(`| Answered | ${answered.length} of ${run.results.length}${failed.length > 0 ? ` (${failed.length} failed)` : ''} |`);
   lines.push(`| Cost | $${formatUsd(cost)} |`);
@@ -112,7 +124,7 @@ export function renderReport(run: RunInfo): string {
   lines.push(`- **Negation or condition count changed (question 4):** ${meaningFlags.length}${ids(meaningFlags)}. Read these closely.`);
   const lostFlags = answered.filter((r) => (r.checks?.meaning.lost ?? []).length > 0).map((r) => r.item.id);
   lines.push(`- **Meaning words lost (refined check, fewer false alarms):** ${lostFlags.length}${ids(lostFlags)}.`);
-  lines.push(`- **Not recognised as Dutch:** ${notDutch.length}${ids(notDutch)}.`);
+  lines.push(`- **Not recognised as ${languageName}:** ${notExpected.length}${ids(notExpected)}.`);
   lines.push(`- **Format problems** (introduction, Markdown, several paragraphs): ${formatFlags.length}${ids(formatFlags)}.`);
   if (checks.length > 0) {
     lines.push(`- **Words per sentence:** ${fixed(average(checks.map((c) => c.before.wordsPerSentence)))} → ${fixed(average(checks.map((c) => c.after.wordsPerSentence)))}.`);
@@ -137,14 +149,14 @@ export function renderReport(run: RunInfo): string {
     }
     const c = r.checks;
     lines.push(
-      `| ${r.item.id} | ${r.item.tags.join(', ')} | ${fixed(c.before.wordsPerSentence)} → ${fixed(c.after.wordsPerSentence)} | ${cell(numbersSummary(c))} | ${countChange(c.meaning.negations.original, c.meaning.negations.output)} | ${countChange(c.meaning.conditions.original, c.meaning.conditions.output)} | ${cell(notes(c).join('; '))} |`,
+      `| ${r.item.id} | ${r.item.tags.join(', ')} | ${fixed(c.before.wordsPerSentence)} → ${fixed(c.after.wordsPerSentence)} | ${cell(numbersSummary(c))} | ${countChange(c.meaning.negations.original, c.meaning.negations.output)} | ${countChange(c.meaning.conditions.original, c.meaning.conditions.output)} | ${cell(notes(c, language).join('; '))} |`,
     );
   }
   lines.push('');
 
   lines.push('## Manual scoring', '');
   lines.push('Fill in 0, 1 or 2 after reading each paragraph below. Q3 starts with the automatic hint; correct it if needed. A 0 on Q3 or Q4 is a meaning error.', '');
-  lines.push('| ID | Q1 easier | Q2 natural Dutch | Q3 numbers kept | Q4 negation/condition kept | Comment |');
+  lines.push(`| ID | Q1 easier | Q2 natural ${languageName} | Q3 numbers kept | Q4 negation/condition kept | Comment |`);
   lines.push('| --- | --- | --- | --- | --- | --- |');
   for (const r of run.results) {
     lines.push(`| ${r.item.id} | | | ${r.checks ? `${r.checks.numbers.score}?` : ''} | | |`);
@@ -168,13 +180,13 @@ export function renderReport(run: RunInfo): string {
     const negWords = (counts: Record<string, number>) =>
       Object.entries(counts).map(([word, n]) => (n > 1 ? `${word} ×${n}` : word)).join(', ') || 'none';
     lines.push(`- Negations: ${c.meaning.negations.original} → ${c.meaning.negations.output} (${negWords(c.meaning.negations.originalWords)} → ${negWords(c.meaning.negations.outputWords)}). Conditions: ${c.meaning.conditions.original} → ${c.meaning.conditions.output}.${c.meaning.lost.length > 0 ? ` Lost: ${describeLoss(c.meaning.lost)}.` : ''}`);
-    const n = notes(c);
+    const n = notes(c, language);
     if (n.length > 0) lines.push(`- Notes: ${n.join('; ')}.`);
     lines.push('');
   }
 
   lines.push('---', '');
-  lines.push('Paragraphs from Rijksoverheid.nl are CC0 1.0; paragraphs from Wikipedia are CC BY-SA 4.0 (see `eval/data/SOURCES.md`). Simplified versions of Wikipedia paragraphs are adaptations under the same license.');
+  lines.push(SOURCES_NOTE[language]);
   return `${lines.join('\n')}\n`;
 }
 

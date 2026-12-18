@@ -3,6 +3,7 @@
 // reviewer (see CHECKLIST.md), not final scores: only a person decides
 // whether the meaning changed.
 
+import type { EvalLanguage } from './items';
 import { lostMeaning, type MeaningLoss } from './meaning-loss';
 
 export type Score = 0 | 1 | 2;
@@ -61,20 +62,31 @@ const NUMBER_WORDS: Record<string, number> = {
   vijftig: 50, zestig: 60, zeventig: 70, tachtig: 80, negentig: 90, honderd: 100,
   duizend: 1000,
 };
+// "one" is left out like "een": "one of", "the one", "a" → "one" say little.
+const ENGLISH_NUMBER_WORDS: Record<string, number> = {
+  two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+  seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40,
+  fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100,
+  thousand: 1000,
+};
+const NUMBER_WORDS_BY_LANGUAGE: Record<EvalLanguage, Record<string, number>> = { nl: NUMBER_WORDS, en: ENGLISH_NUMBER_WORDS };
 
 /**
  * Every number in the text, normalised so that the same value written in a
  * slightly different way still matches: "03.00" and "3:00" both become "3.00",
  * and "vijftien" becomes "15".
  */
-export function extractNumbers(text: string): string[] {
+export function extractNumbers(text: string, language: EvalLanguage = 'nl'): string[] {
   const found: string[] = [];
   for (const match of text.matchAll(/\d+(?:[.,:]\d+)*/g)) {
+    // English thousands separator: "10,930" is 10930.
+    const raw = language === 'en' && /^\d{1,3}(?:,\d{3})+$/.test(match[0]) ? match[0].replace(/,/g, '') : match[0];
     // Drop leading zeros of the first part only ("03.00" → "3.00").
-    found.push(match[0].replace(/:/g, '.').replace(/^0+(?=\d)/, ''));
+    found.push(raw.replace(/:/g, '.').replace(/^0+(?=\d)/, ''));
   }
   for (const word of words(text.toLowerCase())) {
-    const value = NUMBER_WORDS[word];
+    const value = NUMBER_WORDS_BY_LANGUAGE[language][word];
     if (value !== undefined) found.push(String(value));
   }
   return found.sort();
@@ -106,9 +118,9 @@ export interface NumberCheck {
   score: Score;
 }
 
-export function checkNumbers(original: string, output: string): NumberCheck {
-  const a = extractNumbers(original);
-  const b = extractNumbers(output);
+export function checkNumbers(original: string, output: string, language: EvalLanguage = 'nl'): NumberCheck {
+  const a = extractNumbers(original, language);
+  const b = extractNumbers(output, language);
   const missing = multisetMinus(a, b);
   const added = multisetMinus(b, a);
   const score: Score = added.length > 0 ? 0 : missing.length > 0 ? 1 : 2;
@@ -120,10 +132,17 @@ export function checkNumbers(original: string, output: string): NumberCheck {
 
 const NEGATION_WORDS = new Set(['niet', 'geen', 'nooit', 'niemand', 'niets', 'nergens', 'noch']);
 const CONDITION_WORDS = new Set(['als', 'tenzij', 'indien', 'mits', 'zolang', 'ingeval', 'wanneer']);
+// "n't" counts as "not": "don't" and "do not" are the same negation.
+const ENGLISH_NEGATION_WORDS = new Set(['not', 'no', 'never', 'nobody', 'nothing', 'none', 'nowhere', 'neither', 'nor', 'cannot']);
+const ENGLISH_CONDITION_WORDS = new Set(['if', 'unless', 'provided', 'providing']);
 
-function countWords(text: string, set: Set<string>): Record<string, number> {
+const NEGATIONS_BY_LANGUAGE: Record<EvalLanguage, Set<string>> = { nl: NEGATION_WORDS, en: ENGLISH_NEGATION_WORDS };
+const CONDITIONS_BY_LANGUAGE: Record<EvalLanguage, Set<string>> = { nl: CONDITION_WORDS, en: ENGLISH_CONDITION_WORDS };
+
+function countWords(text: string, set: Set<string>, language: EvalLanguage = 'nl'): Record<string, number> {
   const counts: Record<string, number> = {};
-  for (const word of words(text.toLowerCase())) {
+  for (const raw of words(text.toLowerCase())) {
+    const word = language === 'en' && /n['’]t$/.test(raw) ? 'not' : raw;
     if (set.has(word)) counts[word] = (counts[word] ?? 0) + 1;
   }
   return counts;
@@ -137,7 +156,11 @@ function total(counts: Record<string, number>): number {
  * Counts conditions: condition words, plus the question form
  * "Heeft u …? Dan …" that Dutch government texts use a lot.
  */
-export function countConditions(text: string): number {
+export function countConditions(text: string, language: EvalLanguage = 'nl'): number {
+  if (language === 'en') {
+    const phrases = (text.match(/\bas long as\b|\?\s+Then\b/gi) ?? []).length;
+    return total(countWords(text, ENGLISH_CONDITION_WORDS, language)) + phrases;
+  }
   const questionThen = text.match(/\?\s+Dan\b/g)?.length ?? 0;
   return total(countWords(text, CONDITION_WORDS)) + questionThen;
 }
@@ -151,21 +174,21 @@ export interface MeaningCheck {
   lost: MeaningLoss[];
 }
 
-export function checkNegationsAndConditions(original: string, output: string): MeaningCheck {
-  const originalWords = countWords(original, NEGATION_WORDS);
-  const outputWords = countWords(output, NEGATION_WORDS);
+export function checkNegationsAndConditions(original: string, output: string, language: EvalLanguage = 'nl'): MeaningCheck {
+  const originalWords = countWords(original, NEGATIONS_BY_LANGUAGE[language], language);
+  const outputWords = countWords(output, NEGATIONS_BY_LANGUAGE[language], language);
   const negations = {
     original: total(originalWords),
     output: total(outputWords),
     originalWords,
     outputWords,
   };
-  const conditions = { original: countConditions(original), output: countConditions(output) };
+  const conditions = { original: countConditions(original, language), output: countConditions(output, language) };
   return {
     negations,
     conditions,
     changed: negations.original !== negations.output || conditions.original !== conditions.output,
-    lost: lostMeaning(original, output),
+    lost: lostMeaning(original, output, language),
   };
 }
 
@@ -184,19 +207,37 @@ const ENGLISH_WORDS = new Set([
   'from', 'they', 'not', 'be', 'have', 'has', 'which', 'their', 'will', 'can', 'here',
 ]);
 
+/**
+ * For looksEnglish only: a wider list, with words Dutch shares ("in", "is",
+ * "was"). ENGLISH_WORDS stays as it was, so the Dutch test does not change.
+ */
+const ENGLISH_COMMON_WORDS = new Set([
+  ...ENGLISH_WORDS,
+  'a', 'an', 'in', 'were', 'been', 'had', 'you', 'your', 'he', 'she', 'his', 'her', 'we', 'our', 'at', 'as', 'or',
+  'if', 'but', 'would', 'should', 'there', 'who', 'what', 'when', 'after', 'about', 'more', 'than', 'also', 'its',
+  'may', 'might', 'do', 'does', 'did', 'into', 'out', 'all', 'other', 'some', 'any', 'these', 'said',
+]);
+
 export interface LanguageCheck {
   /** Share of words that are common Dutch words, 0–1. */
   dutchShare: number;
   englishShare: number;
   looksDutch: boolean;
+  /** The same test the other way round. */
+  looksEnglish: boolean;
+  /** Looks like the language the paragraph should be in. */
+  looksExpected: boolean;
 }
 
-export function checkLanguage(text: string): LanguageCheck {
+export function checkLanguage(text: string, expected: EvalLanguage = 'nl'): LanguageCheck {
   const all = words(text.toLowerCase());
-  if (all.length === 0) return { dutchShare: 0, englishShare: 0, looksDutch: false };
+  if (all.length === 0) return { dutchShare: 0, englishShare: 0, looksDutch: false, looksEnglish: false, looksExpected: false };
   const dutch = all.filter((word) => DUTCH_WORDS.has(word)).length / all.length;
   const english = all.filter((word) => ENGLISH_WORDS.has(word)).length / all.length;
-  return { dutchShare: dutch, englishShare: english, looksDutch: dutch >= 0.15 && dutch > english * 2 };
+  const looksDutch = dutch >= 0.15 && dutch > english * 2;
+  const common = all.filter((word) => ENGLISH_COMMON_WORDS.has(word)).length / all.length;
+  const looksEnglish = common >= 0.2 && common > dutch * 2;
+  return { dutchShare: dutch, englishShare: english, looksDutch, looksEnglish, looksExpected: expected === 'en' ? looksEnglish : looksDutch };
 }
 
 /** Signs that the model added something around the paragraph. */
@@ -224,14 +265,14 @@ export interface ParagraphChecks {
   format: string[];
 }
 
-export function runChecks(original: string, output: string): ParagraphChecks {
+export function runChecks(original: string, output: string, language: EvalLanguage = 'nl'): ParagraphChecks {
   return {
     before: textStats(original),
     after: textStats(output),
     lengthRatio: original.length === 0 ? 0 : output.length / original.length,
-    numbers: checkNumbers(original, output),
-    meaning: checkNegationsAndConditions(original, output),
-    language: checkLanguage(output),
+    numbers: checkNumbers(original, output, language),
+    meaning: checkNegationsAndConditions(original, output, language),
+    language: checkLanguage(output, language),
     format: formatProblems(output),
   };
 }

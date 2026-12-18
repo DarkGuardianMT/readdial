@@ -4,6 +4,7 @@
 //   npm run eval -- --split dev
 //   npm run eval -- --split dev --level A2 --model vendor/model-name
 //   npm run eval -- --split test --final
+//   npm run eval -- --language en --split dev
 //   npm run eval -- --from-json ~/Downloads/readdial-local-eval.json
 //
 // The API key is read from OPENROUTER_API_KEY in repository/.env, which git
@@ -29,12 +30,13 @@ import {
   withRetries,
   writeReport,
 } from './common';
-import { SPLITS, loadSplit, type Split } from './data';
+import { EVAL_LANGUAGES, SPLITS, loadSplit, type EvalLanguage, type Split } from './data';
 import { writeLocalReports } from './local-report';
 import { renderReport, type ItemResult } from './report';
 
 const HELP = `Usage: npm run eval -- [options]
 
+  --language nl|en   Language of the paragraphs (default: nl; en reads eval/data/en-*.jsonl)
   --split dev|test   Which paragraphs to use (default: dev)
   --final            Required with --split test: the test split is only for final results
   --prompt v1        Prompt version (default: ${LATEST_PROMPT_VERSION}; known: ${PROMPT_VERSIONS.join(', ')})
@@ -65,6 +67,7 @@ function echoProvider(): ChatProvider {
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
+      language: { type: 'string', default: 'nl' },
       split: { type: 'string', default: 'dev' },
       final: { type: 'boolean', default: false },
       prompt: { type: 'string', default: LATEST_PROMPT_VERSION },
@@ -92,6 +95,8 @@ async function main(): Promise<void> {
     return;
   }
 
+  const language = values.language as EvalLanguage;
+  if (!EVAL_LANGUAGES.includes(language)) fail(`Unknown language "${values.language}". Use ${EVAL_LANGUAGES.join(' or ')}.`);
   const split = values.split as Split;
   if (!SPLITS.includes(split)) fail(`Unknown split "${values.split}". Use dev or test.`);
   if (split === 'test' && !values.final) {
@@ -103,7 +108,7 @@ async function main(): Promise<void> {
   if (!LEVELS.includes(level)) fail(`Unknown level "${values.level}". Use A2, B1 or B2.`);
   const budget = parseBudget(values.budget);
 
-  let items = loadSplit(split);
+  let items = loadSplit(split, language);
   if (values.ids) {
     const wanted = new Set(values.ids.split(',').map((id) => id.trim()));
     items = items.filter((item) => wanted.has(item.id));
@@ -115,7 +120,7 @@ async function main(): Promise<void> {
   const { provider: guarded, model } = createEvalProvider(values.model, budget, dryRun ? echoProvider() : null);
 
   console.log(
-    `ReadDial eval · prompt ${promptVersion} · ${split} (${items.length} paragraphs) · level ${level} · ${dryRun ? 'dry run' : model}`,
+    `ReadDial eval · ${language} · prompt ${promptVersion} · ${split} (${items.length} paragraphs) · level ${level} · ${dryRun ? 'dry run' : model}`,
   );
 
   const startedAt = new Date();
@@ -128,11 +133,11 @@ async function main(): Promise<void> {
       continue;
     }
     const start = Date.now();
-    const attempt = await withRetries(label, () => simplifyParagraph(guarded, item.text, { level, language: 'nl', promptVersion }));
+    const attempt = await withRetries(label, () => simplifyParagraph(guarded, item.text, { level, language, promptVersion }));
     const ms = Date.now() - start;
     if (attempt.ok) {
       const result = attempt.value;
-      results.push({ item, output: result.text, checks: runChecks(item.text, result.text), model: result.model, usage: result.usage, ms });
+      results.push({ item, output: result.text, checks: runChecks(item.text, result.text, language), model: result.model, usage: result.usage, ms });
       const cost = result.usage?.costUsd;
       console.log(`${label} ok  ${(ms / 1000).toFixed(1)} s${cost !== undefined ? `  $${formatUsd(cost)}` : ''}`);
     } else {
@@ -150,16 +155,18 @@ async function main(): Promise<void> {
     promptVersion,
     requestedModel: model,
     providerLabel: guarded.label,
+    language,
     results,
   });
 
-  // The model goes into the name, so reports from different models never mix up.
+  // The model goes into the name, so reports from different models never mix up;
+  // other languages than Dutch get a prefix ("en-prompt-v4-…").
   const modelSlug = dryRun ? 'dry-run' : modelFileName(model);
   const reportPath = writeReport(
     values.out ?? defaultReportDir(),
-    `${localDate(startedAt)}-prompt-${promptVersion}-${split}-${level}-${modelSlug}`,
+    `${localDate(startedAt)}-${language === 'nl' ? '' : `${language}-`}prompt-${promptVersion}-${split}-${level}-${modelSlug}`,
     report,
-    { startedAt, split, level, promptVersion, model, results },
+    { startedAt, language, split, level, promptVersion, model, results },
   );
 
   const failed = results.filter((r) => r.error).length;

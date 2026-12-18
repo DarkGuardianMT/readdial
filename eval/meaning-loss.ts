@@ -11,7 +11,8 @@
 // it were tried and dropped (2026-12-12), because simplifying, above all at A2,
 // means rewriting conjunctions, and a word count cannot tell a safe rewrite
 // ("als u werkt, …" → "Werkt u? Dan …") from a lost one often enough.
-// Dutch only. Pure module, unit-tested.
+// The measured lists are Dutch; English has simpler lists of its own
+// (lostMeaningEnglish), not measured yet. Pure module, unit-tested.
 
 export type MeaningKind = 'negation' | 'condition' | 'uncertainty';
 
@@ -102,11 +103,37 @@ function missing(before: Map<string, number>, after: Map<string, number>): strin
   return [...before].filter(([word, n]) => (after.get(word) ?? 0) < n).map(([word]) => word);
 }
 
+// English (2026-12-18): plain word lists, not measured for false alarms yet.
+// "could" and "can" are left out: in English they are mostly about ability.
+const EN_NEGATIONS = new Set(['not', 'no', 'never', 'nobody', 'nothing', 'none', 'nowhere', 'neither', 'nor', 'cannot', 'without', 'unable']);
+const EN_STRONG_NEGATIONS = new Set(['never', 'nobody', 'nothing', 'none', 'nowhere']);
+const EN_CONDITIONS = new Set(['if', 'unless', 'provided', 'providing']);
+const EN_UNCERTAINTY = new Set([
+  'may', 'might', 'perhaps', 'possibly', 'possible', 'probably', 'likely', 'unlikely', 'allegedly', 'reportedly',
+  'apparently', 'expected', 'appears', 'seems',
+]);
+
+function tallyEnglish(text: string, kind: MeaningKind): Map<string, number> {
+  let lower = text.toLowerCase().replace(/’/g, "'");
+  if (kind === 'negation') lower = lower.replace(/\bnot only\b(?=[\s\S]{0,200}\balso\b)/g, '');
+  const counts = new Map<string, number>();
+  const add = (word: string) => counts.set(word, (counts.get(word) ?? 0) + 1);
+  if (kind === 'condition') for (const _ of lower.matchAll(/\bas long as\b/g)) add('as long as');
+  for (const word of words(lower)) {
+    // "don't", "cannot" and "do not" are the same negation.
+    if (kind === 'negation' && (EN_NEGATIONS.has(word) || word.endsWith("n't"))) add(word.endsWith("n't") || word === 'cannot' ? 'not' : word);
+    if (kind === 'condition' && EN_CONDITIONS.has(word)) add(word);
+    if (kind === 'uncertainty' && EN_UNCERTAINTY.has(word)) add(word);
+  }
+  return counts;
+}
+
 /**
  * What the simplified text lost, or [] when nothing was. Only losses count:
  * a simpler text that adds "niet" usually explains something.
  */
-export function lostMeaning(original: string, simplified: string): MeaningLoss[] {
+export function lostMeaning(original: string, simplified: string, language: 'nl' | 'en' = 'nl'): MeaningLoss[] {
+  if (language === 'en') return lostMeaningEnglish(original, simplified);
   const losses: MeaningLoss[] = [];
 
   const negBefore = tally(original, 'negation');
@@ -127,6 +154,23 @@ export function lostMeaning(original: string, simplified: string): MeaningLoss[]
   const unsureAfter = tally(simplified, 'uncertainty');
   if (total(unsureAfter) < total(unsureBefore)) {
     losses.push({ kind: 'uncertainty', words: missing(unsureBefore, unsureAfter) });
+  }
+  return losses;
+}
+
+/** The English check: the same three kinds, plain word counts ("Is it …? Then …" counts as a condition). */
+function lostMeaningEnglish(original: string, simplified: string): MeaningLoss[] {
+  const losses: MeaningLoss[] = [];
+  const questionThen = (text: string) => (text.match(/\?\s+Then\b/g) ?? []).length;
+  const strong = (counts: Map<string, number>) =>
+    [...counts].filter(([word]) => EN_STRONG_NEGATIONS.has(word)).reduce((sum, [, n]) => sum + n, 0);
+  for (const kind of ['negation', 'condition', 'uncertainty'] as const) {
+    const before = tallyEnglish(original, kind);
+    const after = tallyEnglish(simplified, kind);
+    const extraBefore = kind === 'condition' ? questionThen(original) : 0;
+    const extraAfter = kind === 'condition' ? questionThen(simplified) : 0;
+    const weaker = kind === 'negation' && strong(after) < strong(before);
+    if (total(after) + extraAfter < total(before) + extraBefore || weaker) losses.push({ kind, words: missing(before, after) });
   }
   return losses;
 }

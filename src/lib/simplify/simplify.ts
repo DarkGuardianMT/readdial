@@ -2,7 +2,7 @@
 // Pure module: the side panel and the eval script call the same function.
 
 import { ProviderError, type ChatMessage, type ChatProvider, type Usage, type ChatPriority } from '../providers/types';
-import type { Level, TargetLanguage } from '../settings/schema';
+import type { Level, PageLanguage } from '../settings/schema';
 import { guessLanguage } from '../extract/language';
 import { asPageText, stripPageTextMarkers } from '../untrusted';
 import { numberProblem } from './numbers';
@@ -11,7 +11,7 @@ import { uiText } from '../i18n';
 
 export interface SimplifyOptions {
   level: Level;
-  language: TargetLanguage;
+  language: PageLanguage;
   promptVersion?: PromptVersion;
   /** Called with the text so far, when the provider can stream. */
   onText?: (text: string) => void;
@@ -127,7 +127,7 @@ const COMPLETENESS_NOTE =
   'Your last answer left out most of the paragraph. Simplify every sentence of it and keep every fact. Use as many short sentences as you need: the text may become as long as the original.';
 
 /** What to tell the model when its first answer is not good enough, or null when it is. */
-function secondTryNote(original: string, simplified: string, language: TargetLanguage): string | null {
+function secondTryNote(original: string, simplified: string, language: PageLanguage): string | null {
   if (leavesOutMost(original, simplified)) return COMPLETENESS_NOTE;
   // Only numbers and number words from the answer are quoted, no other text.
   const wrong = numberProblem(original, simplified, language);
@@ -178,7 +178,7 @@ const WEB_ADDRESS = /\bhttps?:\/\/\S+|\bwww\.\S+/gi;
  * the model went wrong on its own: either way the reader sees the original
  * and a Retry button instead. Pure, unit-tested.
  */
-export function answerProblem(original: string, simplified: string, language: TargetLanguage): string | null {
+export function answerProblem(original: string, simplified: string, language: PageLanguage): string | null {
   const from = guessLanguage(original);
   const to = guessLanguage(simplified);
   if (from && to && from.language !== to.language) {

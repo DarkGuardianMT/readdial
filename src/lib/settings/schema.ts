@@ -7,8 +7,19 @@ import { uiText } from '../i18n';
 export const LEVELS = ['A2', 'B1', 'B2'] as const;
 export type Level = (typeof LEVELS)[number];
 
+/**
+ * Languages the prompts and text checks know: a superset of TARGET_LANGUAGES.
+ * A language is here first, so it can be measured (eval/), and becomes a
+ * reading language in Settings once the product supports it.
+ */
+export const PAGE_LANGUAGES = [
+  { code: 'nl', label: 'Dutch' },
+  { code: 'en', label: 'English' },
+] as const;
+export type PageLanguage = (typeof PAGE_LANGUAGES)[number]['code'];
+
 /** Languages the user can read in (the text stays in this language). */
-export const TARGET_LANGUAGES = [{ code: 'nl', label: 'Dutch' }] as const;
+export const TARGET_LANGUAGES = [{ code: 'nl', label: 'Dutch' }] as const satisfies readonly (typeof PAGE_LANGUAGES)[number][];
 export type TargetLanguage = (typeof TARGET_LANGUAGES)[number]['code'];
 
 /** Languages used to explain words and phrases (the user's own language). */

@@ -3,12 +3,12 @@
 // Like the simplification prompts, a version never changes once measured.
 // Pure module: the side panel and the eval script use exactly this code.
 
-import { HELP_LANGUAGES, TARGET_LANGUAGES, type HelpLanguage, type Level, type TargetLanguage } from '../settings/schema';
+import { HELP_LANGUAGES, PAGE_LANGUAGES, type HelpLanguage, type Level, type PageLanguage } from '../settings/schema';
 import { PAGE_TEXT_RULE } from '../untrusted';
 
 export interface PhrasePromptInput {
   level: Level;
-  language: TargetLanguage;
+  language: PageLanguage;
   helpLanguage: HelpLanguage;
   /** The message also has a machine translation of the clicked sentence (clicked-word prompt only). */
   withTranslation?: boolean;
@@ -50,7 +50,7 @@ interface PhraseLanguageData {
   splitVerbCheck: string[];
 }
 
-const PHRASE_LANGUAGE_DATA: Record<TargetLanguage, PhraseLanguageData> = {
+const PHRASE_LANGUAGE_DATA: Record<PageLanguage, PhraseLanguageData> = {
   nl: {
     verbsRule: 'Always include every separable verb: split ("hangt ... af"), joined ("toeneemt", "bekendgemaakt") or with "te" ("in te nemen"). The pieces of a split verb are one phrase.',
     expressionsRule: 'Include fixed expressions and idioms as one phrase ("de handen ineenslaan", "op de kaart zetten"), and verbs with a fixed preposition when it changes the meaning ("afhangen van").',
@@ -64,16 +64,34 @@ const PHRASE_LANGUAGE_DATA: Record<TargetLanguage, PhraseLanguageData> = {
       'A separable part is often followed by a preposition of its own ("hangt af van", "kijkt uit naar"); that does not make it a preposition.',
     ],
   },
+  // English phrasal verbs work like Dutch separable verbs: the particle can
+  // come after the object ("looked the word up"). No example is in the eval
+  // set (eval/data/en-phrases-dev.jsonl), so a copied example cannot score.
+  // SPLIT_VERB_RULES.en is null, so no particle hint and no split-verb check
+  // is sent yet; particleExample and splitVerbCheck wait for that.
+  en: {
+    verbsRule: 'Always include every phrasal verb: together ("gave up"), split by other words ("looked the word up") or with the preposition that belongs to it ("ran out of"). The pieces of a split phrasal verb are one phrase.',
+    expressionsRule: 'Include fixed expressions and idioms as one phrase ("take into account", "make up your mind"), and verbs with a fixed preposition when it changes the meaning ("look forward to").',
+    clickedVerbRule: 'If the word belongs to a phrasal verb, the phrase is the whole verb: together ("gave up"), split by other words ("looked the word up") or with the preposition that belongs to it ("ran out of").',
+    clickedExpressionRule: 'If the word belongs to a fixed expression or idiom, or to a verb with a fixed preposition that changes the meaning ("look forward to"), the phrase is the whole expression. Otherwise the phrase is the word alone.',
+    splitParts: ['looked', 'up'],
+    lemma: 'look forward to',
+    particleExample: '"turned ... down" is "turn down", to refuse, not "turn"',
+    splitVerbCheck: [
+      'Decide whether that word is the particle of a phrasal verb in this sentence. Examples: in "She turned the offer down" it is ("turn down", to refuse); in "She turned down the street" it is not ("down the street" says where she went).',
+      'A particle is often followed by a preposition of its own ("run out of", "look forward to"); that does not make it a preposition.',
+    ],
+  },
 };
 
 /** The parts rule, the same in every prompt that asks for parts. */
-function partsRule(language: TargetLanguage): string {
+function partsRule(language: PageLanguage): string {
   const parts = PHRASE_LANGUAGE_DATA[language].splitParts.map((part) => `"${part}"`).join(', ');
   return `"parts": the exact words from the text, with the same spelling, in the order they appear. Give each piece of a split verb separately: [${parts}]. Never add words that are not in the text.`;
 }
 
 export function PHRASE_PROMPT_V1({ level, language, helpLanguage }: PhrasePromptInput): string {
-  const target = TARGET_LANGUAGES.find((lang) => lang.code === language)?.label ?? language;
+  const target = PAGE_LANGUAGES.find((lang) => lang.code === language)?.label ?? language;
   const help = HELP_LANGUAGES.find((lang) => lang.code === helpLanguage)?.label ?? helpLanguage;
   const data = PHRASE_LANGUAGE_DATA[language];
   return [
@@ -102,7 +120,7 @@ export function PHRASE_PROMPT_V1({ level, language, helpLanguage }: PhrasePrompt
  * PHRASE_PROMPT_V1. Not measured on the eval set yet.
  */
 export function CLICKED_PHRASE_PROMPT_V1({ level, language, helpLanguage, withTranslation, withParticle }: PhrasePromptInput): string {
-  const target = TARGET_LANGUAGES.find((lang) => lang.code === language)?.label ?? language;
+  const target = PAGE_LANGUAGES.find((lang) => lang.code === language)?.label ?? language;
   const help = HELP_LANGUAGES.find((lang) => lang.code === helpLanguage)?.label ?? helpLanguage;
   const data = PHRASE_LANGUAGE_DATA[language];
   return [
@@ -156,7 +174,7 @@ export function PICK_MEANING_PROMPT_V1({ helpLanguage }: Pick<PhrasePromptInput,
  * particle while doing everything else.
  */
 export function SPLIT_VERB_CHECK_PROMPT_V1({ language, helpLanguage }: Pick<PhrasePromptInput, 'language' | 'helpLanguage'>): string {
-  const lang = TARGET_LANGUAGES.find((entry) => entry.code === language)?.label ?? language;
+  const lang = PAGE_LANGUAGES.find((entry) => entry.code === language)?.label ?? language;
   const help = HELP_LANGUAGES.find((entry) => entry.code === helpLanguage)?.label ?? helpLanguage;
   return [
     `You check one ${lang} sentence for a separable verb. You get the sentence, a verb form in it, a word later in the same clause, and the whole verb they would make together.`,

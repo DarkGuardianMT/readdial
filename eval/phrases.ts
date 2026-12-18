@@ -1,4 +1,5 @@
-// Runs the phrase help prompt over eval/data/phrases-dev.jsonl and writes a
+// Runs the phrase help prompt over eval/data/phrases-dev.jsonl (or
+// en-phrases-dev.jsonl with --language en) and writes a
 // Markdown report (plus the raw results as JSON) to ../reports/.
 //
 //   npm run eval:phrases
@@ -30,12 +31,13 @@ import {
   withRetries,
   writeReport,
 } from './common';
-import { loadPhraseItems, type PhraseItem } from './data';
+import { EVAL_LANGUAGES, loadPhraseItems, type EvalLanguage, type PhraseItem } from './data';
 import { checkExpected, renderPhraseReport, type PhraseRun } from './phrase-report';
 
 const HELP = `Usage: npm run eval:phrases -- [options]
 
   --prompt v1              Prompt version (default: ${LATEST_PHRASE_PROMPT_VERSION}; known: ${PHRASE_PROMPT_VERSIONS.join(', ')})
+  --language nl|en         Language of the sentences (default: nl)
   --level A2|B1|B2         Reader level (default: B1)
   --help-language tr|en    Language of the meanings (default: tr)
   --model <id>             OpenRouter model id (default: READDIAL_MODEL from .env)
@@ -53,7 +55,8 @@ function dryRunProvider(items: PhraseItem[]): ChatProvider {
     sendsTextOffDevice: false,
     async chat(messages) {
       const text = messages.find((message) => message.role === 'user')?.content ?? '';
-      const item = items.find((candidate) => text.startsWith(candidate.text));
+      // "includes": since prompt v2 the text comes after a page-text marker.
+      const item = items.find((candidate) => text.includes(candidate.text));
       const phrases = (item?.expected ?? []).map((e) => ({ parts: e.parts, lemma: e.lemma, meaning: e.meaning_tr, explanation: '' }));
       return { text: JSON.stringify({ phrases }), model: 'expected', usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } };
     },
@@ -64,6 +67,7 @@ async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
       prompt: { type: 'string', default: LATEST_PHRASE_PROMPT_VERSION },
+      language: { type: 'string', default: 'nl' },
       level: { type: 'string', default: DEFAULT_SETTINGS.level },
       'help-language': { type: 'string', default: 'tr' },
       model: { type: 'string' },
@@ -85,18 +89,20 @@ async function main(): Promise<void> {
   if (!LEVELS.includes(level)) fail(`Unknown level "${values.level}". Use A2, B1 or B2.`);
   const helpLanguage = values['help-language'] as HelpLanguage;
   if (!HELP_LANGUAGES.some((lang) => lang.code === helpLanguage)) fail(`Unknown help language "${helpLanguage}". Use tr or en.`);
+  const language = values.language as EvalLanguage;
+  if (!EVAL_LANGUAGES.includes(language)) fail(`Unknown language "${values.language}". Use ${EVAL_LANGUAGES.join(' or ')}.`);
   const budget = parseBudget(values.budget);
 
-  let items = loadPhraseItems();
+  let items = loadPhraseItems(language);
   if (values.ids) {
     const wanted = new Set(values.ids.split(',').map((id) => id.trim()));
     items = items.filter((item) => wanted.has(item.id));
-    if (items.length === 0) fail(`None of these ids are in phrases-dev.jsonl: ${values.ids}`);
+    if (items.length === 0) fail(`None of these ids are in the ${language} phrase set: ${values.ids}`);
   }
 
   const dryRun = values['dry-run'];
   const { provider, model } = createEvalProvider(values.model, budget, dryRun ? dryRunProvider(items) : null);
-  console.log(`ReadDial phrase eval · prompt ${promptVersion} · ${items.length} sentences · level ${level} · ${helpLanguage} · ${dryRun ? 'dry run' : model}`);
+  console.log(`ReadDial phrase eval · ${language} · prompt ${promptVersion} · ${items.length} sentences · level ${level} · ${helpLanguage} · ${dryRun ? 'dry run' : model}`);
 
   const startedAt = new Date();
   const runs: PhraseRun[] = [];
@@ -109,7 +115,7 @@ async function main(): Promise<void> {
     }
     const start = Date.now();
     const attempt = await withRetries(label, () =>
-      analyzePhrases(provider, item.text, { level, language: 'nl', helpLanguage, promptVersion }),
+      analyzePhrases(provider, item.text, { level, language, helpLanguage, promptVersion }),
     );
     const ms = Date.now() - start;
     if (attempt.ok) {
@@ -134,6 +140,7 @@ async function main(): Promise<void> {
     level,
     helpLanguage,
     promptVersion,
+    language,
     requestedModel: dryRun ? 'dry run' : model,
     providerLabel: provider.label,
     runs,
@@ -141,9 +148,9 @@ async function main(): Promise<void> {
   const modelSlug = dryRun ? 'dry-run' : modelFileName(model);
   const reportPath = writeReport(
     values.out ?? defaultReportDir(),
-    `${localDate(startedAt)}-phrases-${promptVersion}-${level}-${helpLanguage}-${modelSlug}`,
+    `${localDate(startedAt)}-${language === 'nl' ? '' : `${language}-`}phrases-${promptVersion}-${level}-${helpLanguage}-${modelSlug}`,
     report,
-    { startedAt, level, helpLanguage, promptVersion, model, runs },
+    { startedAt, language, level, helpLanguage, promptVersion, model, runs },
   );
 
   const failed = runs.filter((run) => run.error).length;

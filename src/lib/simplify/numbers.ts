@@ -19,7 +19,7 @@
 // Number words, the word for "one" and the thousands separator are per page
 // language (NUMBER_RULES); the examples above are Dutch.
 
-import type { TargetLanguage } from '../settings/schema';
+import type { PageLanguage } from '../settings/schema';
 
 const UNITS: Record<string, number> = { een: 1, twee: 2, drie: 3, vier: 4, vijf: 5, zes: 6, zeven: 7, acht: 8, negen: 9 };
 const TEENS: Record<string, number> = {
@@ -78,8 +78,11 @@ interface NumberRules {
   thousandsSeparator: string;
 }
 
-const NUMBER_RULES: Record<TargetLanguage, NumberRules> = {
+const NUMBER_RULES: Record<PageLanguage, NumberRules> = {
   nl: { numberWord: dutchNumberWord, one: 'een', thousandsSeparator: '.' },
+  // Digits only for now: English number words come later, with tests of their
+  // own. "10,930" is 10930; "10.5" stays ten and a half.
+  en: { numberWord: () => null, one: 'one', thousandsSeparator: ',' },
 };
 
 const DIGITS = /(?<![\p{L}\p{N}])\d+(?:[.,:]\d+)*/gu;
@@ -137,7 +140,7 @@ const LARGEST_COUNTING_WORD = 12;
 const YEAR = /^\d{4}$/;
 
 /** Numbers in `simplified`, in digits or words, that `original` does not have, in order of appearance. */
-export function changedNumbers(original: string, simplified: string, language: TargetLanguage): string[] {
+export function changedNumbers(original: string, simplified: string, language: PageLanguage): string[] {
   const rules = NUMBER_RULES[language];
   const digits = digitNumbers(original, rules);
   const known = new Set([...digits, ...wordNumbers(original, rules).map(({ value }) => String(value))]);
@@ -171,7 +174,7 @@ function swappedYears(original: string, simplified: string, rules: NumberRules):
 }
 
 /** What is wrong with the numbers of a simplified paragraph, or null: "1935 is not in the paragraph". */
-export function numberProblem(original: string, simplified: string, language: TargetLanguage): string | null {
+export function numberProblem(original: string, simplified: string, language: PageLanguage): string | null {
   const are = (numbers: string[]) => `${numbers.join(', ')} ${numbers.length === 1 ? 'is' : 'are'}`;
   const changed = changedNumbers(original, simplified, language);
   if (changed.length > 0) return `${are(changed)} not in the paragraph`;

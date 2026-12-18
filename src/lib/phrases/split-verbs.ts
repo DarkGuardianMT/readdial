@@ -8,7 +8,7 @@
 // language without them gets no particle hints and no completed phrases.
 // Pure module, unit-tested.
 
-import type { TargetLanguage } from '../settings/schema';
+import type { PageLanguage } from '../settings/schema';
 import { tokenize, type Located, type PhraseLike, type Token } from './locate';
 
 interface SplitVerbRules {
@@ -26,7 +26,7 @@ interface SplitVerbRules {
   infinitiveEnding: string;
 }
 
-export const SPLIT_VERB_RULES: Record<TargetLanguage, SplitVerbRules | null> = {
+export const SPLIT_VERB_RULES: Record<PageLanguage, SplitVerbRules | null> = {
   nl: {
     // "te" and "er" are not particles: they never form a verb.
     particles: new Set([
@@ -44,12 +44,16 @@ export const SPLIT_VERB_RULES: Record<TargetLanguage, SplitVerbRules | null> = {
     skipLemmaWords: new Set(['een', 'het', 'zich', 'iets', 'iemand', 'ergens']),
     infinitiveEnding: 'en',
   },
+  // English phrasal verbs: no hints yet, decided after the cloud and local
+  // measurements. This also turns off completing a phrase from its
+  // dictionary form.
+  en: null,
 };
 
-const normal = (word: string, language: TargetLanguage) => word.toLocaleLowerCase(language);
+const normal = (word: string, language: PageLanguage) => word.toLocaleLowerCase(language);
 
 /** True when the token at `index` ends a clause: punctuation, a clause word or a preposition follows. */
-function endsClause(text: string, tokens: Token[], index: number, rules: SplitVerbRules, language: TargetLanguage): boolean {
+function endsClause(text: string, tokens: Token[], index: number, rules: SplitVerbRules, language: PageLanguage): boolean {
   const token = tokens[index];
   const next = tokens[index + 1];
   if (!token) return false;
@@ -60,7 +64,7 @@ function endsClause(text: string, tokens: Token[], index: number, rules: SplitVe
 }
 
 /** The clause surely ends after this token: punctuation or a clause word follows (a preposition may not). */
-function clauseBreaksAfter(text: string, tokens: Token[], index: number, rules: SplitVerbRules, language: TargetLanguage): boolean {
+function clauseBreaksAfter(text: string, tokens: Token[], index: number, rules: SplitVerbRules, language: PageLanguage): boolean {
   const token = tokens[index];
   const next = tokens[index + 1];
   if (!token || !next || next.sentence !== token.sentence) return true;
@@ -72,12 +76,12 @@ function clauseBreaksAfter(text: string, tokens: Token[], index: number, rules: 
  * separable verb, e.g. "af" for a click on "neemt" in "neemt langzaam af,".
  * Null when there is none, or when the clicked word is a particle itself.
  */
-export function splitVerbParticle(text: string, focus: number, language: TargetLanguage): string | null {
+export function splitVerbParticle(text: string, focus: number, language: PageLanguage): string | null {
   return findSplitParticle(text, focus, language)?.word ?? null;
 }
 
 /** As splitVerbParticle, with the particle's token index. */
-export function findSplitParticle(text: string, focus: number, language: TargetLanguage): { word: string; index: number } | null {
+export function findSplitParticle(text: string, focus: number, language: PageLanguage): { word: string; index: number } | null {
   const rules = SPLIT_VERB_RULES[language];
   if (!rules) return null;
   const tokens = tokenize(text);
@@ -122,7 +126,7 @@ function sameWord(lemmaWord: string, textWord: string, rules: SplitVerbRules): b
 export function completePhrase<P extends PhraseLike & { lemma: string }>(
   text: string,
   phrase: Located<P>,
-  language: TargetLanguage,
+  language: PageLanguage,
   taken: ReadonlySet<number> = new Set(),
 ): Located<P> {
   const rules = SPLIT_VERB_RULES[language];

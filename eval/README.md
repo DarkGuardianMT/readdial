@@ -88,6 +88,7 @@ Useful options (`npm run eval -- --help` lists them all):
 | `--budget 0.50` | Stop once this run has cost this much (default $0.50) |
 | `--dry-run` | No model and no key: echo the paragraphs back to test the pipeline |
 | `--split test --final` | The held-out test split; refused without `--final` |
+| `--language en` | The English set (see [English set](#english-set)) |
 
 Free models on OpenRouter have rate limits. The script runs one paragraph at
 a time and waits and retries when it is told to slow down.
@@ -169,6 +170,22 @@ one and lives next to it:
   *in which case*), each with a short Turkish meaning.
 
 `loadSplit(split, 'en')` and `loadPhraseItems('en')` in `data.ts` read them,
-and `tests/eval-data.test.ts` checks them. The runners (`npm run eval`,
-`npm run eval:phrases`, the eval page) still use only the Dutch files: there
-are no English prompts yet, and nothing has been measured on this set.
+and `tests/eval-data.test.ts` checks them. The Node runners take
+`--language en`:
+
+```sh
+npm run eval -- --language en --split dev --level B1
+npm run eval:phrases -- --language en
+```
+
+Their reports start with `en-` (`YYYY-MM-DD-en-prompt-v4-dev-B1-<model>.md`,
+`YYYY-MM-DD-en-phrases-v2-B1-tr-<model>.md`), so they do not mix with the
+Dutch ones. The automatic checks use English word lists (negations,
+conditions, uncertainty, number words, a comma as thousands separator); the
+"meaning words lost" lists are not measured for false alarms in English. The
+eval page (local models) still uses only the Dutch files.
+
+The English prompts are the same versions as the Dutch ones, with English
+words and examples for rule 4 and a phrasal-verb rule for phrase help
+(`src/lib/simplify/prompts.ts`, `src/lib/phrases/prompts.ts`). English is not
+a reading language in the extension yet.

@@ -3,7 +3,7 @@
 // into a new version (v2, v3, …), so eval reports stay comparable.
 // Pure module: no browser APIs, so the eval script uses exactly this code.
 
-import { TARGET_LANGUAGES, type Level, type TargetLanguage } from '../settings/schema';
+import { PAGE_LANGUAGES, type Level, type PageLanguage } from '../settings/schema';
 import { PAGE_TEXT_RULE } from '../untrusted';
 
 /** What each CEFR level means for the rewritten text. */
@@ -30,8 +30,8 @@ export const LEVEL_DESCRIPTORS_V1: Record<Level, string> = {
   ].join('\n'),
 };
 
-function languageName(code: TargetLanguage): string {
-  return TARGET_LANGUAGES.find((language) => language.code === code)?.label ?? code;
+function languageName(code: PageLanguage): string {
+  return PAGE_LANGUAGES.find((language) => language.code === code)?.label ?? code;
 }
 
 /**
@@ -62,7 +62,7 @@ interface KeepRuleWords {
   examplesV4: [string, string][];
 }
 
-const KEEP_RULE_WORDS: Record<TargetLanguage, KeepRuleWords> = {
+const KEEP_RULE_WORDS: Record<PageLanguage, KeepRuleWords> = {
   nl: {
     negations: ['niet', 'geen', 'nooit', 'niemand', 'niets'],
     conditions: ['als', 'tenzij', 'alleen als', 'Heeft u …? Dan …'],
@@ -84,19 +84,43 @@ const KEEP_RULE_WORDS: Record<TargetLanguage, KeepRuleWords> = {
       ['Tenzij het regent, spelen de kinderen buiten.', 'Regent het niet? Dan spelen de kinderen buiten.'],
     ],
   },
+  // English (2026-12-18). The cloud starts on v4, local models on v2; v3 is
+  // filled in for completeness, not measured. "If …, …" is plain English at
+  // every level, so a condition keeps that form instead of the Dutch question.
+  en: {
+    negations: ['not', 'no', 'never', 'nobody', 'nothing'],
+    conditions: ['if', 'unless', 'only if', 'as long as'],
+    not: 'not, no, never, nobody, nothing, and words like "unable", "insufficient" or "without"',
+    condition: 'if, unless, only if, as long as, provided that',
+    uncertainty: 'may, might, could, probably, possibly, likely, allegedly, expected to',
+    whichPart: ['who …', 'that …', 'which …'],
+    splitCondition: 'To split a sentence with a condition, start the new sentence with "If"; "unless" may become "if … not".',
+    examplesV3: [
+      ['If you work fewer than 20 hours per week, you will not receive an allowance.', 'If you work less than 20 hours a week, you do not get an allowance.'],
+      ['Tenants who do not pay their rent on time will be fined.', 'If a tenant does not pay the rent on time, the tenant gets a fine.'],
+      ['The fire was presumably caused by a short circuit.', 'The fire was probably caused by a short circuit.'],
+      ['Unless it snows, the bus will run.', 'If it does not snow, the bus will run.'],
+    ],
+    examplesV4: [
+      ['If the cat is hungry in the morning, it does not get dry food but fish.', 'If the cat is hungry in the morning, it gets fish, not dry food.'],
+      ['Plants that you do not bring inside in winter will die.', 'If you do not bring a plant inside in winter, it will die.'],
+      ['The cake was presumably eaten by the dog.', 'The dog probably ate the cake.'],
+      ['Unless it rains, the children play outside.', 'If it does not rain, the children play outside.'],
+    ],
+  },
 };
 
 const quoted = (words: string[]) => words.map((word) => `"${word}"`).join(', ');
 const exampleLines = (examples: [string, string][]) =>
   examples.map(([original, rewritten]) => `   - "${original}" → "${rewritten}"`).join('\n');
 
-function keepRuleV1(language: TargetLanguage): string {
+function keepRuleV1(language: PageLanguage): string {
   const words = KEEP_RULE_WORDS[language];
   return `4. Keep every negation (for example ${quoted(words.negations)}) and every condition (for example ${quoted(words.conditions)}). A condition must stay a condition; never turn it into a general fact.`;
 }
 
 /** Version 1 of the system prompt. The paragraph itself is the user message. */
-export function SIMPLIFY_PROMPT_V1(level: Level, language: TargetLanguage): string {
+export function SIMPLIFY_PROMPT_V1(level: Level, language: PageLanguage): string {
   const name = languageName(language);
   return `You simplify texts for people who are learning ${name}.
 
@@ -119,7 +143,7 @@ ${keepRuleV1(language)}
  * a rule that it is data, not instructions (prompt injection; review of
  * 2026-12-11). The user message is built by buildSimplifyMessages.
  */
-export function SIMPLIFY_PROMPT_V2(level: Level, language: TargetLanguage): string {
+export function SIMPLIFY_PROMPT_V2(level: Level, language: PageLanguage): string {
   return `${SIMPLIFY_PROMPT_V1(level, language).replace(
     'Rewrite the paragraph you receive',
     'Rewrite the paragraph you receive between the page-text markers',
@@ -134,7 +158,7 @@ export function SIMPLIFY_PROMPT_V2(level: Level, language: TargetLanguage): stri
  * a rule that only says "keep" can push the model to drop the condition or
  * to keep the long sentence.
  */
-function keepRuleV3(language: TargetLanguage): string {
+function keepRuleV3(language: PageLanguage): string {
   const words = KEEP_RULE_WORDS[language];
   return `4. You may split sentences, change the word order and replace conjunctions, but three kinds of meaning must stay in the text:
    - "not": ${words.not};
@@ -148,7 +172,7 @@ ${exampleLines(words.examplesV3)}`;
  * Version 3: version 2 with rule 4 rewritten from "keep these words" to "how
  * to rewrite them safely" (2026-12-12; reports/2026-12-12-meaning-check-precision.md).
  */
-export function SIMPLIFY_PROMPT_V3(level: Level, language: TargetLanguage): string {
+export function SIMPLIFY_PROMPT_V3(level: Level, language: PageLanguage): string {
   return withRule4(SIMPLIFY_PROMPT_V2(level, language), language, keepRuleV3(language));
 }
 
@@ -160,7 +184,7 @@ export function SIMPLIFY_PROMPT_V3(level: Level, language: TargetLanguage): stri
  * form only. A part that says which people or things are meant ("die …") must
  * stay: v3 still dropped one, and its "niet" with it.
  */
-function keepRuleV4(language: TargetLanguage): string {
+function keepRuleV4(language: PageLanguage): string {
   const words = KEEP_RULE_WORDS[language];
   return `4. You may split sentences, change the word order and replace conjunctions, but three kinds of meaning must stay in the text:
    - "not": ${words.not};
@@ -172,12 +196,12 @@ ${exampleLines(words.examplesV4)}`;
 }
 
 /** Version 4: version 3 with examples that cannot be mistaken for content (2026-12-12). */
-export function SIMPLIFY_PROMPT_V4(level: Level, language: TargetLanguage): string {
+export function SIMPLIFY_PROMPT_V4(level: Level, language: PageLanguage): string {
   return withRule4(SIMPLIFY_PROMPT_V2(level, language), language, keepRuleV4(language));
 }
 
 /** Version 2 with its rule 4 replaced by another one. */
-function withRule4(v2: string, language: TargetLanguage, rule: string): string {
+function withRule4(v2: string, language: PageLanguage, rule: string): string {
   const ruleV1 = keepRuleV1(language);
   if (!v2.includes(ruleV1)) throw new Error('Prompt v2 changed: rule 4 not found.');
   return v2.replace(ruleV1, () => rule);

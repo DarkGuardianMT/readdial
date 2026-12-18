@@ -7,7 +7,7 @@ import { findParts, phraseLabel, tokenize } from '../src/lib/phrases/locate';
 import type { PhrasePromptVersion } from '../src/lib/phrases/prompts';
 import type { Usage } from '../src/lib/providers/types';
 import type { HelpLanguage, Level } from '../src/lib/settings/schema';
-import type { PhraseItem } from './items';
+import type { EvalLanguage, PhraseItem } from './items';
 
 export interface ExpectedCheck {
   lemma: string;
@@ -52,6 +52,8 @@ export interface PhraseReportInfo {
   level: Level;
   helpLanguage: HelpLanguage;
   promptVersion: PhrasePromptVersion;
+  /** The language of the sentences (default: nl). */
+  language?: EvalLanguage;
   requestedModel: string;
   providerLabel: string;
   /** Extra rows for the table at the top. */
@@ -61,6 +63,8 @@ export interface PhraseReportInfo {
 
 export function renderPhraseReport(info: PhraseReportInfo): string {
   const { runs } = info;
+  const language = info.language ?? 'nl';
+  const dataFile = language === 'nl' ? 'phrases-dev.jsonl' : `${language}-phrases-dev.jsonl`;
   const answered = runs.filter((run) => run.phrases);
   const checks = answered.flatMap((run) => run.expected ?? []);
   const expectedTotal = runs.reduce((sum, run) => sum + run.item.expected.length, 0);
@@ -71,10 +75,10 @@ export function renderPhraseReport(info: PhraseReportInfo): string {
   const models = [...new Set(answered.map((run) => run.model).filter(Boolean))];
 
   const lines: string[] = [];
-  lines.push(`# Phrase help eval · prompt ${info.promptVersion} · level ${info.level} · ${info.requestedModel}`, '');
+  lines.push(`# ${language === 'nl' ? '' : 'English · '}Phrase help eval · prompt ${info.promptVersion} · level ${info.level} · ${info.requestedModel}`, '');
   lines.push('| | |', '| --- | --- |');
   lines.push(`| Date | ${info.startedAt.toISOString()} |`);
-  lines.push(`| Data | eval/data/phrases-dev.jsonl (${runs.length} sentences, ${expectedTotal} expected phrases) |`);
+  lines.push(`| Data | eval/data/${dataFile} (${runs.length} sentences, ${expectedTotal} expected phrases) |`);
   lines.push(`| Provider | ${info.providerLabel} |`);
   lines.push(`| Model answering | ${models.join(', ') || '–'} |`);
   lines.push(`| Help language | ${info.helpLanguage} |`);
@@ -124,6 +128,10 @@ export function renderPhraseReport(info: PhraseReportInfo): string {
   }
 
   lines.push('---', '');
-  lines.push('Sentences from Rijksoverheid.nl are CC0 1.0; sentences from Wikipedia are CC BY-SA 4.0 (see `eval/data/SOURCES.md`).');
+  lines.push(
+    language === 'en'
+      ? 'Sentences from GOV.UK are under the Open Government Licence v3.0; sentences from Wikinews are CC BY 4.0; sentences from Wikipedia are CC BY-SA 4.0 (see `eval/data/SOURCES.md`).'
+      : 'Sentences from Rijksoverheid.nl are CC0 1.0; sentences from Wikipedia are CC BY-SA 4.0 (see `eval/data/SOURCES.md`).',
+  );
   return `${lines.join('\n')}\n`;
 }

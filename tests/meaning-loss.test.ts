@@ -71,3 +71,20 @@ describe('describing a loss', () => {
   });
 
 });
+
+describe('lostMeaning in English', () => {
+  const kinds = (original: string, simplified: string) => lostMeaning(original, simplified, 'en').map((loss) => loss.kind);
+
+  it('finds a lost "not", condition or uncertainty', () => {
+    expect(kinds('You may not be eligible.', 'You are eligible.')).toEqual(['negation', 'uncertainty']);
+    expect(kinds('If you work, you get less.', 'You work. You get less.')).toEqual(['condition']);
+    expect(kinds('You can stay as long as you pay.', 'You can stay. You pay.')).toEqual(['condition']);
+    expect(kinds('It will never happen.', 'It will not happen.')).toEqual(['negation']);
+  });
+
+  it('accepts safe rewrites', () => {
+    expect(kinds('You cannot go unless you pay.', "If you don't pay, you can't go.")).toEqual([]);
+    expect(kinds('Unless you pay, you cannot go.', 'Do you not pay? Then you cannot go.')).toEqual([]);
+    expect(kinds('Not only cats but also dogs came.', 'Cats came. Dogs came too.')).toEqual([]);
+  });
+});

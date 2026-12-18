@@ -9,6 +9,7 @@ import {
   sentences,
   textStats,
 } from '../eval/checks';
+import { loadSplit } from '../eval/data';
 
 describe('extractNumbers', () => {
   it('normalises times, decimals and written-out numbers', () => {
@@ -113,5 +114,33 @@ describe('checkLanguage and formatProblems', () => {
     expect(formatProblems('Hier is de eenvoudige tekst: U mag rijden.')).toContain('starts with an introduction');
     expect(formatProblems('**U mag rijden.**')).toContain('contains Markdown');
     expect(formatProblems('U mag rijden.')).toEqual([]);
+  });
+});
+
+describe('English checks', () => {
+  it('reads English numbers, with a comma as thousands separator', () => {
+    expect(extractNumbers('About 10,930 people, fifteen of them children, at 3:00.', 'en')).toEqual(['10930', '15', '3.00']);
+    expect(extractNumbers('One of them came.', 'en')).toEqual([]);
+    expect(checkNumbers('It rose by 10.5%.', 'It rose by 105%.', 'en').score).toBe(0);
+  });
+
+  it('counts English negations and conditions', () => {
+    expect(countConditions('You can claim if you work, unless you stop, as long as you live here.', 'en')).toBe(3);
+    expect(countConditions('Are you ill? Then stay home.', 'en')).toBe(1);
+    const check = checkNegationsAndConditions('You do not need it if you cannot go.', "You don't need it. You can't go.", 'en');
+    expect(check.negations.original).toBe(2);
+    expect(check.negations.output).toBe(2);
+    expect(check.conditions).toEqual({ original: 1, output: 0 });
+    expect(check.lost.map((loss) => loss.kind)).toEqual(['condition']);
+  });
+
+  it('tells English from Dutch on every eval paragraph', () => {
+    for (const split of ['dev', 'test'] as const) {
+      for (const item of loadSplit(split, 'en')) {
+        expect(checkLanguage(item.text, 'en').looksExpected, item.id).toBe(true);
+        expect(checkLanguage(item.text, 'en').looksDutch, item.id).toBe(false);
+      }
+      for (const item of loadSplit(split, 'nl')) expect(checkLanguage(item.text, 'en').looksEnglish, item.id).toBe(false);
+    }
   });
 });
