@@ -4,7 +4,13 @@
 export const SPLITS = ['dev', 'test'] as const;
 export type Split = (typeof SPLITS)[number];
 
-export const TAGS = ['number', 'date', 'negation', 'condition', 'separable-verb', 'quote'] as const;
+/** Languages with a set of their own. Dutch keeps the original file names. */
+export const EVAL_LANGUAGES = ['nl', 'en'] as const;
+export type EvalLanguage = (typeof EVAL_LANGUAGES)[number];
+
+// 'phrasal-verb' and 'uncertainty' came with the English set (2026-12-18);
+// the Dutch paragraphs were not tagged for uncertainty.
+export const TAGS = ['number', 'date', 'negation', 'condition', 'separable-verb', 'phrasal-verb', 'uncertainty', 'quote'] as const;
 export type Tag = (typeof TAGS)[number];
 
 export interface EvalItem {

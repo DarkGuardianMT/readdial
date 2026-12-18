@@ -1,7 +1,8 @@
 # Evaluation
 
 A small, fixed set of real Dutch paragraphs to measure how well a prompt and a
-model simplify text. Every prompt change and every model is run on the same
+model simplify text, and an English set built the same way (see
+[English set](#english-set)). Every prompt change and every model is run on the same
 paragraphs, so results can be compared.
 
 ## Data
@@ -10,6 +11,7 @@ paragraphs, so results can be compared.
 | --- | --- |
 | `data/dev.jsonl` | Development set. Look at these results while improving the prompt. |
 | `data/test.jsonl` | Held-out test set. **Never used while writing or tuning prompts.** Run it only to report a final result for a prompt version. Six of its eight paragraphs come from the same articles as dev paragraphs (see [SOURCES.md](data/SOURCES.md)); a new set split by article is planned. |
+| `data/en-dev.jsonl`, `data/en-test.jsonl`, `data/en-phrases-dev.jsonl` | The English set: same roles, ids `en-001…`. |
 | `data/SOURCES.md` | Where every paragraph comes from and under which license. |
 
 Each line of a `.jsonl` file is one paragraph:
@@ -33,18 +35,21 @@ Tags mark what makes a paragraph risky to simplify:
 | `number` | Numbers or amounts of money |
 | `date` | Dates, years or times |
 | `negation` | niet, geen, nooit, niemand, niets |
-| `condition` | als, tenzij, indien, mits, or a "Heeft u …? Dan …" construction |
+| `condition` | als, tenzij, indien, mits, or a "Heeft u …? Dan …" construction; in English if, unless, as long as, provided, except if |
 | `separable-verb` | A separable verb, e.g. *hangt … af*, *trekt … uit* |
+| `phrasal-verb` | English only: a phrasal verb or fixed expression, e.g. *crack down on*, *build up*, *be yet to* |
+| `uncertainty` | English only so far: might, may, could, allegedly, expected to |
 | `quote` | A quoted statement |
 
 ## Licenses
 
 The code in this repository is MIT. **The paragraphs in `data/` are not**: each
 keeps the license of its source (CC0 1.0 for Rijksoverheid.nl, CC BY-SA 4.0 for
-Wikipedia). See `data/SOURCES.md` for attribution. Wikipedia paragraphs link to
-a fixed revision (`oldid`), so the source text does not change under us.
-Use of Rijksoverheid.nl text does not mean the Dutch government endorses
-ReadDial.
+Wikipedia; for the English set, Open Government Licence v3.0 for GOV.UK and
+CC BY 4.0 for Wikinews). See `data/SOURCES.md` for attribution. Wikipedia and
+Wikinews paragraphs link to a fixed revision (`oldid`), so the source text
+does not change under us. Use of Rijksoverheid.nl or GOV.UK text does not mean
+the Dutch or UK government endorses ReadDial.
 
 ## Scoring
 
@@ -147,3 +152,23 @@ To measure another model, add it to `CANDIDATE_MODELS` in
 `src/lib/local/models.ts`. Candidates are only in the eval build; delete their
 downloads with **Remove** on the page when you are done. Run `npm run build`
 afterwards to get the normal extension back.
+
+## English set
+
+English is planned as a second reading language. Its set mirrors the Dutch
+one and lives next to it:
+
+- `data/en-dev.jsonl` (23 paragraphs) and `data/en-test.jsonl` (8): GOV.UK
+  guides and press releases, English Wikinews and English Wikipedia, chosen
+  for conditions, negations, uncertainty and numbers, where meaning errors
+  happen. Unlike the Dutch set, no test paragraph shares a page with a dev
+  paragraph.
+- `data/en-phrases-dev.jsonl`: 15 sentences quoted from English dev
+  paragraphs with 18 expected phrases, mostly phrasal verbs and fixed
+  expressions (*crack down on*, *fall short of*, *take … to court*,
+  *in which case*), each with a short Turkish meaning.
+
+`loadSplit(split, 'en')` and `loadPhraseItems('en')` in `data.ts` read them,
+and `tests/eval-data.test.ts` checks them. The runners (`npm run eval`,
+`npm run eval:phrases`, the eval page) still use only the Dutch files: there
+are no English prompts yet, and nothing has been measured on this set.

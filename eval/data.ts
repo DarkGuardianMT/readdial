@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseJsonl, type EvalItem, type PhraseItem, type Split } from './items';
+import { parseJsonl, type EvalItem, type EvalLanguage, type PhraseItem, type Split } from './items';
 
 export * from './items';
 
@@ -14,10 +14,15 @@ function load<T>(file: string): T[] {
   return parseJsonl<T>(readFileSync(join(DATA_DIR, file), 'utf8'), file);
 }
 
-export function loadSplit(split: Split): EvalItem[] {
-  return load<EvalItem>(`${split}.jsonl`);
+/** Dutch files have no prefix (dev.jsonl); other languages do (en-dev.jsonl). */
+function fileName(name: string, language: EvalLanguage): string {
+  return language === 'nl' ? `${name}.jsonl` : `${language}-${name}.jsonl`;
 }
 
-export function loadPhraseItems(): PhraseItem[] {
-  return load<PhraseItem>('phrases-dev.jsonl');
+export function loadSplit(split: Split, language: EvalLanguage = 'nl'): EvalItem[] {
+  return load<EvalItem>(fileName(split, language));
+}
+
+export function loadPhraseItems(language: EvalLanguage = 'nl'): PhraseItem[] {
+  return load<PhraseItem>(fileName('phrases-dev', language));
 }
