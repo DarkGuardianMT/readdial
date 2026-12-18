@@ -2,11 +2,14 @@
 // reading-time lines, the site's own calls to action, and the lists sites put
 // after an article ("Lees ook", "Kijk ook", "Colofon"). The Dutch patterns
 // come from a test on 16 real Dutch pages (reports/2026-12-11-real-sites.md).
+// The English ones (2026-12-18) follow the date lines of common English news
+// and government sites (BBC, Guardian, GOV.UK, AP, Reuters) and are not yet
+// tested on real pages.
 // The patterns are per page language, but all of them apply to every page:
 // its paragraphs are cleaned before its language is known. Pure module,
 // unit-tested.
 
-import type { TargetLanguage } from '../settings/schema';
+import type { PageLanguage } from '../settings/schema';
 
 const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
@@ -30,7 +33,11 @@ interface BoilerplatePatterns {
 
 const DUTCH_MONTH = '(?:jan|feb|mrt|maart|apr|april|mei|jun|juni|jul|juli|aug|sep|sept|okt|nov|dec)\\p{L}*\\.?';
 
-const PATTERNS: Record<TargetLanguage, BoilerplatePatterns> = {
+const ENGLISH_MONTH =
+  '(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\\.?';
+const ENGLISH_DAY = '(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day|nesday|sday|urday)?';
+
+const PATTERNS: Record<PageLanguage, BoilerplatePatterns> = {
   nl: {
     // "1 uur geleden", "11 dec 2026", "16-12-2026", "14:21 uur", "vandaag", "ma".
     time: new RegExp(
@@ -57,6 +64,37 @@ const PATTERNS: Record<TargetLanguage, BoilerplatePatterns> = {
     duration: /^\d+ (?:minuut|minuten|seconde|seconden)(?: en \d+ (?:seconde|seconden))?$/i,
     listStart:
       /^(?:lees (?:ook|meer)|kijk ook|luister ook|bekijk ook|meer (?:over dit onderwerp|nieuws|video's)|gerelateerde artikelen|geselecteerd door de redactie|colofon)\b/i,
+  },
+  en: {
+    // "2 hours ago", "18 December 2026", "Dec 18, 2026", "18/12/2026",
+    // "10.15 GMT", "3:15 PM GMT+1", "Thu", "yesterday".
+    time: new RegExp(
+      [
+        alone('(?:(?:\\d+|a|an|one|a few|few|several) )?(?:secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|weeks?|months?|years?) ago'),
+        `(?<![\\p{L}\\p{N}])\\d{1,2}(?:st|nd|rd|th)? ${ENGLISH_MONTH}(?:,? \\d{4})?(?![\\p{L}\\p{N}])`,
+        `(?<![\\p{L}\\p{N}])${ENGLISH_MONTH} \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?(?![\\p{L}\\p{N}])`,
+        alone('\\d{1,2}[-/]\\d{1,2}[-/](?:\\d{4}|\\d{2})|\\d{4}-\\d{2}-\\d{2}'),
+        alone('\\d{1,2}(?:[:.]\\d{2})? ?(?:am|pm|a\\.m\\.|p\\.m\\.)|\\d{1,2}[:.]\\d{2}'),
+        alone('(?:gmt|bst|utc|cet|cest|et|est|edt|pt|pst|pdt)(?:[+-]\\d{1,2})?'),
+        alone('just now|today|yesterday'),
+        alone(ENGLISH_DAY),
+      ].join('|'),
+      'giu',
+    ),
+    // "Updated", "Last modified on", "First published on", "Published", "see all updates".
+    timeLabel: new RegExp(
+      alone('updated|last updated|last modified|modified|first published|published|posted|see all updates|on|at'),
+      'giu',
+    ),
+    metaLine: /\b\d+[- ]min(?:ute)?s? read\b|\breading time\b|^(?:published|updated|last updated|first published|posted)\b/i,
+    callToAction:
+      /\b(?:sign up|subscribe) (?:to|for) (?:our|the) (?:\w+ )?newsletters?\b|\bfollow us on\b|\bdownload (?:our|the) app\b|\bcookie (?:settings|preferences)\b|\bsend us (?:a|your) (?:tip|story)\b|\bget in touch with (?:our|the) (?:newsroom|news team)\b|\b(?:log|sign) in or (?:register|create an account|sign up)\b|\bturn on (?:notifications|alerts)\b/i,
+    // "2 minutes 35 seconds", "1 min".
+    duration: /^\d+ (?:mins?|minutes?|secs?|seconds?)(?:,? (?:and )?\d+ (?:secs?|seconds?))?$/i,
+    // A whole line: "Related", "Most read", "More on this story", "Read more:".
+    // "Read more about …" with a full sentence is not a list.
+    listStart:
+      /^(?:read more|read next|see also|related(?: (?:articles|stories|content|topics|links|reading))?|more on this (?:story|topic)|more from [^.!?]{1,30}|you (?:may|might) also like|further reading|recommended(?: for you)?|most (?:read|popular|viewed)|top stories)\s*:?\s*$/i,
   },
 };
 

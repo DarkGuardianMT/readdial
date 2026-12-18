@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isBoilerplate, isListLine, startsSiteList } from '@/lib/extract/boilerplate';
 import { cleanBlocks } from '@/lib/extract/paragraphs';
 import type { Block } from '@/lib/extract/paragraphs';
+import { loadPhraseItems, loadSplit } from '../eval/data';
 
 const p = (text: string): Block => ({ kind: 'paragraph', text });
 const h = (text: string): Block => ({ kind: 'heading', text });
@@ -111,5 +112,61 @@ describe('cleanBlocks with site text', () => {
     const lead = 'In het dorp zijn vijf mensen ziek geworden na het eten van vlees, melden de autoriteiten.';
     const blocks = cleanBlocks([p('16 dec 2026 om 11:42'), p('Update: 1 uur geleden'), p(lead), p(ARTICLE)]);
     expect(blocks).toEqual([p(lead), p(ARTICLE)]);
+  });
+});
+
+describe('English site text', () => {
+  it('finds date, update and reading-time lines', () => {
+    // BBC, Guardian, GOV.UK, AP, Reuters, CNN.
+    expect(isBoilerplate('2 hours ago')).toBe(true);
+    expect(isBoilerplate('Updated 18 December 2026')).toBe(true);
+    expect(isBoilerplate('Thu 18 Dec 2026 10.15 GMT')).toBe(true);
+    expect(isBoilerplate('Last modified on Thu 18 Dec 2026 12.30 GMT')).toBe(true);
+    // GOV.UK shows these on two lines.
+    expect(isBoilerplate('Published 18 December 2026')).toBe(true);
+    expect(isBoilerplate('Last updated 18 December 2026 — see all updates')).toBe(true);
+    expect(isBoilerplate('Updated 3:15 PM GMT+1, December 18, 2026')).toBe(true);
+    expect(isBoilerplate('December 18, 2026 10:15 AM GMT+1 Updated 2 hours ago')).toBe(true);
+    expect(isBoilerplate('Updated 10:15 AM EST, Thu December 18, 2026')).toBe(true);
+    expect(isBoilerplate('5 min read')).toBe(true);
+    expect(isBoilerplate('Reading time: 3 minutes')).toBe(true);
+  });
+
+  it('keeps short article sentences that tell when something happened', () => {
+    expect(isBoilerplate('The fire started two hours ago.')).toBe(false);
+    expect(isBoilerplate('The update comes today at 2.30pm.')).toBe(false);
+    expect(isBoilerplate('He sat on the bench on Monday.')).toBe(false);
+    expect(isBoilerplate('APTs replaced assured shorthold tenancies on 1 May 2026.')).toBe(false);
+    expect(isBoilerplate('You may be asked for a letter from your doctor.')).toBe(false);
+  });
+
+  it("finds the site's own calls to action and video lengths", () => {
+    expect(isBoilerplate('Sign up for our morning newsletter to get the news first.')).toBe(true);
+    expect(isBoilerplate('Follow us on Facebook, Instagram and X.')).toBe(true);
+    expect(isBoilerplate('2 minutes 35 seconds')).toBe(true);
+  });
+
+  it('recognizes the start of a list of other articles, but not a sentence', () => {
+    for (const line of ['Related', 'More on this story', 'Read more:', 'Most read', 'You may also like', 'See also', 'More from Politics']) {
+      expect(startsSiteList(line), line).toBe(true);
+    }
+    expect(startsSiteList('Read more about how to apply on the council website.')).toBe(false);
+    expect(startsSiteList('Recommended doses are lower for children.')).toBe(false);
+  });
+});
+
+describe('no eval paragraph is taken for site text', () => {
+  it('keeps every Dutch and English paragraph and phrase sentence', () => {
+    for (const language of ['nl', 'en'] as const) {
+      const texts = [
+        ...loadSplit('dev', language),
+        ...loadSplit('test', language),
+        ...loadPhraseItems(language),
+      ].map((item) => item.text);
+      for (const text of texts) {
+        expect(isBoilerplate(text), text).toBe(false);
+        expect(startsSiteList(text), text).toBe(false);
+      }
+    }
   });
 });
