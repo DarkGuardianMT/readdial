@@ -73,8 +73,8 @@ export default defineUnlistedScript(() => {
       port?.postMessage(message);
       return;
     }
-    // The background script keeps no open card: it only answers texts to simplify.
-    if (message.type !== 'pick' && message.type !== 'retry') return;
+    // The background script keeps no open card: it only answers texts to simplify and words to explain.
+    if (message.type !== 'pick' && message.type !== 'retry' && message.type !== 'word') return;
     try {
       backgroundConnection().postMessage(message);
     } catch {
@@ -94,8 +94,14 @@ export default defineUnlistedScript(() => {
       if (backgroundPort !== opened) return;
       backgroundPort = null;
       // A card still waiting gets no answer on this connection any more.
-      if (background && openElement && shown === 'waiting') {
-        render({ kind: 'error', message: 'ReadDial stopped before the answer came.' });
+      if (!background || !openElement) return;
+      if (shown?.kind === 'waiting') render({ kind: 'error', message: 'ReadDial stopped before the answer came.' });
+      // Same for a word being looked up: a new click on it asks again.
+      else if (shown?.kind === 'done' && shown.help?.looking) {
+        render({
+          ...shown,
+          help: { ...shown.help, looking: false, message: 'ReadDial stopped before the answer came. Click the word again.' },
+        });
       }
     });
     return opened;
@@ -241,7 +247,7 @@ export default defineUnlistedScript(() => {
   /** The picked text whose index the panel has not sent yet. */
   let pickedWaiting: string | null = null;
   /** What the open card shows. */
-  let shown: CardContent['kind'] | null = null;
+  let shown: CardContent | null = null;
 
   /** `what`: the index of one of the panel's paragraphs, or the text the reader picked. */
   function openCard(element: Element, what: number | string) {
@@ -319,7 +325,7 @@ export default defineUnlistedScript(() => {
   function render(content: CardContent) {
     // New content replaces the text; a reader moving through it by keyboard keeps the focus.
     const textHadFocus = shadow.activeElement instanceof HTMLElement && shadow.activeElement.classList.contains('text');
-    shown = content.kind;
+    shown = content;
     body.replaceChildren();
     const paragraph = (text: string, className: string) => {
       const element = document.createElement('p');

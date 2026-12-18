@@ -1,0 +1,76 @@
+// Phrase help as the card on the page shows it, from the phrases found for its
+// text. Used by the side panel (usePageCards) and, without the panel, by the
+// background script (background-cards.ts).
+
+import type { LocatedPhrase } from '../phrases/analyze';
+import { phraseLabel, sentenceSpanAt } from '../phrases/locate';
+import type { TranslationState } from '../translate/chrome-translator';
+import type { CardHelp } from './protocol';
+
+/** The phrases found for a text so far, and whether more are on their way. */
+export type CardPhrases =
+  | { status: 'loading'; phrases: LocatedPhrase[] }
+  | { status: 'done'; phrases: LocatedPhrase[] }
+  | { status: 'error'; phrases: LocatedPhrase[]; message: string };
+
+/** The word the reader clicked: where, which, and whether a lookup named it. */
+export interface CardWordClick {
+  offset: number;
+  word: string;
+  asked: boolean;
+}
+
+export function phraseIndexAt(phrases: { spans: { start: number; end: number }[] }[], offset: number): number {
+  return phrases.findIndex((phrase) => phrase.spans.some((span) => offset >= span.start && offset < span.end));
+}
+
+/** Phrase help for the card. Pure, so it is unit-tested. */
+export function cardHelp(
+  text: string,
+  state: CardPhrases | undefined,
+  click: CardWordClick | null,
+  helpLanguage: string,
+  translation: TranslationState | undefined,
+): CardHelp {
+  const phrases = state?.phrases ?? [];
+  const help: CardHelp = {
+    helpLanguage,
+    phrases: phrases.map((phrase) => phrase.spans.map(({ start, end }) => ({ start, end }))),
+    active: null,
+    looking: state?.status === 'loading',
+  };
+  if (state?.status === 'error') help.message = state.message;
+  if (!click) return help;
+
+  const active = phraseIndexAt(phrases, click.offset);
+  const phrase = phrases[active];
+  const range = sentenceSpanAt(text, phrase?.spans[0]?.start ?? click.offset);
+  if (range) help.sentenceRange = range;
+  if (phrase) {
+    help.active = active;
+    help.details = {
+      words: phraseLabel(text, phrase.spans),
+      ...(phrase.lemma ? { lemma: phrase.lemma } : {}),
+      meaning: phrase.meaning,
+      ...(phrase.explanation ? { explanation: phrase.explanation } : {}),
+    };
+  } else if (state?.status === 'done' && click.asked) {
+    help.message = `No explanation was found for “${click.word}”.`;
+  }
+  if (translation?.status === 'done') help.sentence = { text: translation.text };
+  else if (translation) help.sentence = { progress: describeTranslation(translation) };
+  return help;
+}
+
+function describeTranslation(state: Exclude<TranslationState, { status: 'done' }>): string {
+  switch (state.status) {
+    case 'preparing':
+      return state.progress === undefined
+        ? 'Getting the translator ready…'
+        : `Chrome is downloading the languages, only this once… ${Math.round(state.progress * 100)}%`;
+    case 'translating':
+      return 'Translating the sentence…';
+    case 'error':
+      return 'Chrome could not translate this sentence.';
+  }
+}

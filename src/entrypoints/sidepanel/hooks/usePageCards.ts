@@ -4,11 +4,13 @@ import { isSimplifiable } from '@/lib/extract/paragraphs';
 import { classifyScriptError } from '@/lib/extract/read-page';
 import type { Article } from '@/lib/extract/types';
 import { PAGE_CARDS_PORT, isPageToPanel, type CardContent, type CardHelp, type PanelToPage } from '@/lib/page-cards/protocol';
-import { phraseLabel, sentenceSpanAt, sentenceAt, wordAt } from '@/lib/phrases/locate';
+import { cardHelp, phraseIndexAt } from '@/lib/page-cards/help';
+import { sentenceAt, wordAt } from '@/lib/phrases/locate';
 import type { Settings } from '@/lib/settings/schema';
-import type { TranslationState } from '@/lib/translate/chrome-translator';
-import type { PhraseHelp, PhraseState } from './usePhraseHelp';
+import type { PhraseHelp } from './usePhraseHelp';
 import type { Simplification } from './useSimplification';
+
+export { cardHelp };
 
 /** The word the reader clicked in the open card. */
 interface CardClick {
@@ -266,60 +268,5 @@ export function cardContent(
       return { kind: 'error', message: state.message };
     default:
       return { kind: 'waiting' };
-  }
-}
-
-function phraseIndexAt(phrases: { spans: { start: number; end: number }[] }[], offset: number): number {
-  return phrases.findIndex((phrase) => phrase.spans.some((span) => offset >= span.start && offset < span.end));
-}
-
-/** Phrase help for the card, from the panel's phrase help state. Pure, so it is unit-tested. */
-export function cardHelp(
-  text: string,
-  state: PhraseState | undefined,
-  click: Pick<CardClick, 'offset' | 'word' | 'asked'> | null,
-  helpLanguage: string,
-  translation: TranslationState | undefined,
-): CardHelp {
-  const phrases = state?.phrases ?? [];
-  const help: CardHelp = {
-    helpLanguage,
-    phrases: phrases.map((phrase) => phrase.spans.map(({ start, end }) => ({ start, end }))),
-    active: null,
-    looking: state?.status === 'loading',
-  };
-  if (state?.status === 'error') help.message = state.message;
-  if (!click) return help;
-
-  const active = phraseIndexAt(phrases, click.offset);
-  const phrase = phrases[active];
-  const range = sentenceSpanAt(text, phrase?.spans[0]?.start ?? click.offset);
-  if (range) help.sentenceRange = range;
-  if (phrase) {
-    help.active = active;
-    help.details = {
-      words: phraseLabel(text, phrase.spans),
-      ...(phrase.lemma ? { lemma: phrase.lemma } : {}),
-      meaning: phrase.meaning,
-      ...(phrase.explanation ? { explanation: phrase.explanation } : {}),
-    };
-  } else if (state?.status === 'done' && click.asked) {
-    help.message = `No explanation was found for “${click.word}”.`;
-  }
-  if (translation?.status === 'done') help.sentence = { text: translation.text };
-  else if (translation) help.sentence = { progress: describeTranslation(translation) };
-  return help;
-}
-
-function describeTranslation(state: Exclude<TranslationState, { status: 'done' }>): string {
-  switch (state.status) {
-    case 'preparing':
-      return state.progress === undefined
-        ? 'Getting the translator ready…'
-        : `Chrome is downloading the languages, only this once… ${Math.round(state.progress * 100)}%`;
-    case 'translating':
-      return 'Translating the sentence…';
-    case 'error':
-      return 'Chrome could not translate this sentence.';
   }
 }

@@ -6,11 +6,13 @@ import {
   answerKey,
   answersOfSites,
   hostPageCards,
+  phrasesKey,
   rememberAnswer,
   siteOf,
   type HostOptions,
 } from '@/lib/page-cards/background-cards';
 import { PAGE_CARDS_BACKGROUND_PORT, isBackgroundCardsCommand, type PanelToPage } from '@/lib/page-cards/protocol';
+import { locatePhrases } from '@/lib/phrases/locate';
 import { allowCloudSite } from '@/lib/settings/cloud-sites';
 import { DEFAULT_SETTINGS, toolbarOpensWindow, withDefaults, type Settings } from '@/lib/settings/schema';
 import { saveApiKey, updateSettings } from '@/lib/settings/storage';
@@ -175,5 +177,97 @@ describe('hostPageCards', () => {
     await settle();
     expect(port.disconnect).toHaveBeenCalled();
     expect(sent).toEqual([]);
+  });
+
+  describe('a word clicked in the card', () => {
+    const simple = 'Mensen gaan met de fiets naar het werk.';
+    const at = (word: string) => simple.indexOf(word);
+    let analyze: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      simplify.mockImplementation(async () => ({ text: simple, model: 'm', promptVersion: 'v4' }));
+      analyze = vi.fn(async (_provider: unknown, text: string) => ({
+        phrases: locatePhrases(text, [{ parts: ['fiets'], lemma: 'de fiets', meaning: 'bisiklet', explanation: 'Bir taşıt.' }]),
+        dropped: 0,
+        model: 'm',
+        promptVersion: 'v2',
+        requests: 1,
+      }));
+      options.analyze = analyze as never;
+    });
+
+    async function simplified() {
+      await turnOn(7, page);
+      const connection = fakePort(page);
+      hostPageCards(connection.port, options);
+      connection.send({ type: 'pick', text: DUTCH });
+      await vi.waitFor(() => expect(connection.sent.at(-1)).toMatchObject({ content: { kind: 'done' } }));
+      return connection;
+    }
+
+    it('makes the words of a simplified text clickable', async () => {
+      const { sent } = await simplified();
+      expect(sent.at(-1)).toMatchObject({ content: { kind: 'done', text: simple, help: { phrases: [], active: null } } });
+    });
+
+    it('asks the model once, naming the clicked word, and opens known phrases without a request', async () => {
+      const { sent, send } = await simplified();
+      send({ type: 'word', index: 0, offset: at('fiets') + 2 });
+      await vi.waitFor(() =>
+        expect(sent.at(-1)).toMatchObject({ content: { help: { looking: false, details: { meaning: 'bisiklet' } } } }),
+      );
+      expect(sent.at(-2)).toMatchObject({ content: { help: { looking: true } } });
+      expect(analyze).toHaveBeenCalledTimes(1);
+      expect(analyze.mock.calls[0]?.[2]).toMatchObject({ focus: at('fiets'), helpLanguage: 'tr', priority: 'user' });
+
+      const before = sent.length;
+      send({ type: 'word', index: 0, offset: at('fiets') });
+      await vi.waitFor(() => expect(sent).toHaveLength(before + 1));
+      expect(sent.at(-1)).toMatchObject({ content: { help: { details: { meaning: 'bisiklet' } } } });
+      expect(analyze).toHaveBeenCalledTimes(1);
+
+      // Phrases already found are underlined when the card opens again.
+      send({ type: 'pick', text: DUTCH });
+      await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { help: { active: null } } }));
+      expect((sent.at(-1) as { content: { help: { phrases: unknown[] } } }).content.help.phrases).toHaveLength(1);
+    });
+
+    it('says so when the model explains another word than the one clicked', async () => {
+      const { sent, send } = await simplified();
+      const before = sent.length;
+      send({ type: 'word', index: 0, offset: at('werk') });
+      await vi.waitFor(() => expect(sent).toHaveLength(before + 2));
+      expect(sent.at(-1)).toMatchObject({ content: { help: { message: 'No explanation was found for “werk”.' } } });
+    });
+
+    it('shows the error and lets the reader click again', async () => {
+      analyze.mockRejectedValueOnce(new Error('boom'));
+      const { sent, send } = await simplified();
+      const before = sent.length;
+      send({ type: 'word', index: 0, offset: at('fiets') });
+      await vi.waitFor(() => expect(sent).toHaveLength(before + 2));
+      expect((sent.at(-1) as { content: { help: { message?: string } } }).content.help.message).toBeTruthy();
+      send({ type: 'word', index: 0, offset: at('fiets') });
+      await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { help: { details: { meaning: 'bisiklet' } } } }));
+      expect(analyze).toHaveBeenCalledTimes(2);
+    });
+
+    it('sends nothing once the site is forgotten', async () => {
+      const { sent, send } = await simplified();
+      await fakeBrowser.storage.local.set({ cloudOrigins: [] });
+      const before = sent.length;
+      send({ type: 'word', index: 0, offset: at('fiets') });
+      await settle();
+      await settle();
+      expect(analyze).not.toHaveBeenCalled();
+      expect(sent).toHaveLength(before);
+    });
+  });
+
+  it('keys phrases by help language and simplified text', () => {
+    const key = phrasesKey(cloud, 'https://www.nos.nl', 'Een tekst.');
+    expect(key).not.toBe(phrasesKey({ ...cloud, helpLanguage: 'en' }, 'https://www.nos.nl', 'Een tekst.'));
+    expect(answersOfSites([[key, []]], ['https://www.nos.nl'])).toHaveLength(1);
+    expect(answersOfSites([[key, []]], [])).toHaveLength(0);
   });
 });
