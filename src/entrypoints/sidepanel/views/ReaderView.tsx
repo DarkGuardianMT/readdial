@@ -490,8 +490,11 @@ function ArticleView({
             </p>
           )}
           {!provider && <p>Nothing on this page is simplified yet, so nothing was sent anywhere.</p>}
-          {phraseHelp.available && phraseHelp.sentences && (
-            <p>When you click a word, Chrome translates its sentence on this computer.</p>
+          {phraseHelp.available && (
+            <p>
+              Click a word to see what it means in this sentence.
+              {phraseHelp.sentences && ' Chrome translates the sentence on this computer.'}
+            </p>
           )}
           {article.source === 'page' && article.url && <SiteAccess url={article.url} />}
           {pageHelpShown && <PageCardsInfo pageCards={pageCards} />}
@@ -541,7 +544,9 @@ function ArticleView({
           </div>
         )}
         {provider && paragraphs > 0 && <SimplifyProblems simplification={simplification} counts={counts} />}
-        {phraseHelp.available && <p className="hint">Click a word to see what it means in this sentence.</p>}
+        {!settings.readerTipSeen && (phraseHelp.available || pageCards.status.kind === 'on') && (
+          <FirstUseTip words={phraseHelp.available} page={pageCards.status.kind === 'on'} />
+        )}
       </header>
 
       <div ref={bodyRef}>
@@ -635,6 +640,21 @@ function PageCardsInfo({ pageCards }: { pageCards: PageCards }) {
           ? 'ReadDial found none of these paragraphs on the page itself, but you can click any other text there.'
           : `Click a paragraph on the page to see it simplified there (${status.found} of ${status.total} found). Other text works too, such as the title.`}
     </p>
+  );
+}
+
+/** How to get help, shown until the reader closes it; the same is in the "ⓘ" details. */
+function FirstUseTip({ words, page }: { words: boolean; page: boolean }) {
+  return (
+    <div className="tip" role="note">
+      <div>
+        {words && <p>Click a word to see what it means in this sentence.</p>}
+        {page && <p>Click a paragraph on the page to see it simplified right under it.</p>}
+      </div>
+      <button type="button" className="link-button" onClick={() => void updateSettings({ readerTipSeen: true })}>
+        Got it
+      </button>
+    </div>
   );
 }
 

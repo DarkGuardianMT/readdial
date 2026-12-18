@@ -49,6 +49,8 @@ export interface Settings {
   model: string;
   /** Click a paragraph on the page itself to see it simplified there. */
   pageHelp: boolean;
+  /** The reader closed the first-use tip about clicking words and paragraphs; it is not shown again. */
+  readerTipSeen: boolean;
   /**
    * What the toolbar button opens with a cloud model: a small window (help on
    * the page without the side panel) or the side panel. A local model and an
@@ -67,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
   localModel: LOCAL_MODELS[0].id,
   model: '',
   pageHelp: true,
+  readerTipSeen: false,
   toolbarOpens: 'window',
   limits: {
     monthlyBudgetUsd: 2,

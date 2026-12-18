@@ -475,6 +475,31 @@ a {
   display: none;
 }
 
+/* The first-use tip */
+.tip {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font-size: 13px;
+}
+
+.tip p {
+  margin: 0;
+}
+
+.tip p + p {
+  margin-top: 3px;
+}
+
+.tip .link-button {
+  flex: none;
+}
+
 /* The paste screen */
 .paste-head {
   display: flex;
