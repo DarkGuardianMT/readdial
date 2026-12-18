@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { DEFAULT_SETTINGS } from '@/lib/settings/schema';
-import { rebaseDraft, settingsPatch } from '@/lib/settings/draft';
+import { rebaseDraft, settingsPatch, validPatch } from '@/lib/settings/draft';
 import { closeSlowNotice, loadApiKey, loadLocalModels, loadSettings, loadSlowNoticeClosed, markLocalModel, saveApiKey, updateSettings } from '@/lib/settings/storage';
 
 describe('settings storage', () => {
@@ -88,5 +88,17 @@ describe('the Settings draft', () => {
     const draft = { ...stored, level: 'B2' as const };
     const elsewhere = { ...stored, level: 'A2' as const, helpLanguage: 'en' as const, limits: { ...stored.limits, monthlyBudgetUsd: 9 } };
     expect(rebaseDraft(draft, stored, elsewhere)).toEqual({ ...elsewhere, level: 'B2' });
+  });
+
+  it('saves the valid changes and leaves out a value with an error', () => {
+    const draft = {
+      ...stored,
+      helpLanguage: 'en' as const,
+      model: 'has space',
+      limits: { ...stored.limits, maxParagraphsPerPage: 0, monthlyBudgetUsd: 3 },
+    };
+    const errors = { model: 'Model id cannot contain spaces.', maxParagraphsPerPage: 'Must be between 1 and 200.' };
+    expect(validPatch(stored, draft, errors)).toEqual({ helpLanguage: 'en', limits: { monthlyBudgetUsd: 3 } });
+    expect(validPatch(stored, { ...stored, model: 'x y' }, { model: 'bad' })).toEqual({});
   });
 });

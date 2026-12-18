@@ -237,20 +237,38 @@ select:focus-visible {
   color: #cf222e;
 }
 
-.actions {
+/* "Saved": a small note at the bottom that goes away by itself */
+.save-status {
   position: sticky;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 0;
-  background: var(--bg);
-  border-top: 1px solid var(--border);
+  bottom: 10px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 4px 12px;
+  border-radius: 14px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 13px;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
 }
 
-.status {
+.save-status.shown {
+  opacity: 1;
+}
+
+.device-details {
+  margin: 4px 0 8px;
   font-size: 13px;
+}
+
+.device-details summary {
+  cursor: pointer;
   color: var(--muted);
+}
+
+.device-details p {
+  margin-top: 4px;
 }
 
 .warning {

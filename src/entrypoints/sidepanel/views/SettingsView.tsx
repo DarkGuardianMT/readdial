@@ -13,7 +13,7 @@ import {
 } from '@/lib/settings/schema';
 import { LOCAL_MODELS, formatGigabytes, type LocalModelId } from '@/lib/local/models';
 import { saveApiKey, updateSettings } from '@/lib/settings/storage';
-import { rebaseDraft, settingsPatch } from '@/lib/settings/draft';
+import { rebaseDraft, validPatch } from '@/lib/settings/draft';
 import { formatUsd } from '@/lib/budget/format';
 import { LocalModelDownload } from '../components/LocalModelDownload';
 import { ConnectOpenRouter } from '../components/ConnectOpenRouter';
@@ -30,6 +30,8 @@ interface SettingsViewProps {
 }
 
 type SaveStatus = { kind: 'idle' } | { kind: 'saved' } | { kind: 'error'; message: string };
+
+const SAVED_SHOWN_MS = 2000;
 
 const TOOLBAR_CHOICES: { value: ToolbarOpens; label: string }[] = [
   { value: 'window', label: 'Small window' },
@@ -121,11 +123,39 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
   }, [apiKey]);
 
   const errors = validateSettings(draft);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(settings) || keyDraft.trim() !== apiKey;
 
-  function update(patch: Partial<Settings>) {
-    setDraft((prev) => ({ ...prev, ...patch }));
-    setStatus({ kind: 'idle' });
+  // "Saved" goes away by itself after a moment.
+  useEffect(() => {
+    if (status.kind !== 'saved') return;
+    const timer = setTimeout(() => setStatus({ kind: 'idle' }), SAVED_SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [status]);
+
+  /**
+   * Saves what changed and is valid: nothing to forget. Only what was changed
+   * here, so a change saved in another window meanwhile stays.
+   */
+  async function save(next: Settings, key: string = keyDraft) {
+    const patch = validPatch(settings, next, validateSettings(next));
+    const keyChanged = key.trim() !== apiKey;
+    if (Object.keys(patch).length === 0 && !keyChanged) return;
+    try {
+      await Promise.all([
+        Object.keys(patch).length > 0 ? updateSettings(patch) : Promise.resolve(),
+        keyChanged ? saveApiKey(key) : Promise.resolve(),
+      ]);
+      setStatus({ kind: 'saved' });
+    } catch (error) {
+      setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  /** A choice is saved at once; a typed value (`now` false) when the reader leaves its field. */
+  function update(patch: Partial<Settings>, now = true) {
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    if (now) void save(next);
+    else setStatus({ kind: 'idle' });
   }
 
   function updateLimit(key: keyof Limits, value: number) {
@@ -133,19 +163,10 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
     setStatus({ kind: 'idle' });
   }
 
-  async function handleSubmit(event: FormEvent) {
+  /** Enter in a field saves it, as leaving it does. */
+  function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (hasErrors(errors)) return;
-    try {
-      // Only what was changed here: a change saved in another window meanwhile stays.
-      await Promise.all([
-        updateSettings(settingsPatch(settings, draft)),
-        keyDraft.trim() !== apiKey ? saveApiKey(keyDraft) : Promise.resolve(),
-      ]);
-      setStatus({ kind: 'saved' });
-    } catch (error) {
-      setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
-    }
+    void save(draft);
   }
 
   async function handleRemoveKey() {
@@ -264,9 +285,13 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
               ))}
             </div>
             {device && device.signals.canRunLocal && (
-              <p className="hint">
-                This computer: {describeGpu(device.signals)}. {device.advice.reasons.join(' ')}
-              </p>
+              // Only for those who want to know why a model is suggested.
+              <details className="device-details">
+                <summary>This computer</summary>
+                <p className="hint">
+                  {describeGpu(device.signals)}. {device.advice.reasons.join(' ')}
+                </p>
+              </details>
             )}
             {support?.ok && (
               <LocalModelDownload model={draft.localModel} downloaded={localModels.includes(draft.localModel)} />
@@ -288,6 +313,7 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
                     setKeyDraft(e.target.value);
                     setStatus({ kind: 'idle' });
                   }}
+                  onBlur={() => void save(draft, keyDraft)}
                   autoComplete="off"
                   spellCheck={false}
                   placeholder="sk-or-…"
@@ -315,7 +341,8 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
                 id={`${id}-model`}
                 type="text"
                 value={draft.model}
-                onChange={(e) => update({ model: e.target.value })}
+                onChange={(e) => update({ model: e.target.value }, false)}
+                onBlur={() => void save(draft)}
                 spellCheck={false}
                 placeholder={DEFAULT_CLOUD_MODEL}
                 aria-invalid={errors.model ? true : undefined}
@@ -358,6 +385,7 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
                 step={range.step}
                 value={Number.isNaN(value) ? '' : value}
                 onChange={(e) => updateLimit(key, e.target.valueAsNumber)}
+                onBlur={() => void save(draft)}
                 aria-invalid={errors[key] ? true : undefined}
               />
               <p className="hint">{hint}</p>
@@ -369,16 +397,14 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
 
       <PrivacySection settings={settings} hasKey={apiKey !== ''} localModels={localModels} />
 
-      <div className="actions">
-        <button type="submit" className="button" disabled={!dirty || hasErrors(errors)}>
-          Save
-        </button>
-        <span className="status" role="status">
-          {status.kind === 'saved' && 'Saved.'}
-          {status.kind === 'error' && `Could not save: ${status.message}`}
-          {status.kind === 'idle' && dirty && 'Unsaved changes'}
-        </span>
-      </div>
+      {/* No Save button: every change is saved by itself. This one only lets Enter in a field save it. */}
+      <button type="submit" className="visually-hidden" tabIndex={-1} aria-hidden="true">
+        Save
+      </button>
+      <p className={`save-status${status.kind === 'idle' ? '' : ' shown'}`} role="status">
+        {status.kind === 'saved' && 'Saved'}
+        {status.kind === 'error' && `Could not save: ${status.message}`}
+      </p>
     </form>
   );
 }

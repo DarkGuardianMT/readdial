@@ -1,10 +1,11 @@
-// The Settings form edits a copy (a draft) and saves it with Save. Another
-// window can save settings meanwhile; then the form takes over the new values
-// of the fields the reader did not touch, keeps the ones they did, and Save
-// writes only what the reader changed.
+// The Settings form edits a copy (a draft) and saves it by itself: a choice at
+// once, a typed value when the reader leaves its field. Another window can save
+// settings meanwhile; then the form takes over the new values of the fields the
+// reader did not touch, keeps the ones they did, and writes only what the
+// reader changed.
 // Pure module, unit-tested.
 
-import type { Limits, Settings } from './schema';
+import type { Limits, Settings, SettingsErrors } from './schema';
 import type { SettingsPatch } from './storage';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -31,4 +32,20 @@ export function settingsPatch(from: Settings, to: Settings): SettingsPatch {
 export function rebaseDraft(draft: Settings, base: Settings, next: Settings): Settings {
   const edited = settingsPatch(base, draft);
   return { ...next, ...edited, limits: { ...next.limits, ...edited.limits } };
+}
+
+/**
+ * Like settingsPatch, without the fields that do not pass validation: a value
+ * the reader is still typing wrong does not hold back the others.
+ */
+export function validPatch(from: Settings, to: Settings, errors: SettingsErrors): SettingsPatch {
+  const patch = settingsPatch(from, to);
+  if (errors.model) delete patch.model;
+  if (patch.limits) {
+    for (const key of Object.keys(patch.limits) as (keyof Limits)[]) {
+      if (errors[key]) delete patch.limits[key];
+    }
+    if (Object.keys(patch.limits).length === 0) delete patch.limits;
+  }
+  return patch;
 }
