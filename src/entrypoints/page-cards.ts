@@ -132,8 +132,8 @@ export default defineUnlistedScript(() => {
   const style = document.createElement('style');
   style.textContent = `
     [${MARK}], [${PICK}] { cursor: pointer; }
-    [${MARK}]:hover, [${PICK}]:hover { outline: 2px dashed rgba(9, 105, 218, 0.45); outline-offset: 3px; border-radius: 2px; }
-    [${OPEN}] { outline: 2px solid rgba(9, 105, 218, 0.7); outline-offset: 3px; border-radius: 2px; }
+    [${MARK}]:hover, [${PICK}]:hover { outline: 2px dashed rgba(91, 91, 214, 0.45); outline-offset: 3px; border-radius: 2px; }
+    [${OPEN}] { outline: 2px solid rgba(91, 91, 214, 0.7); outline-offset: 3px; border-radius: 2px; }
   `;
   let marked: Element[] = [];
 
@@ -192,51 +192,51 @@ export default defineUnlistedScript(() => {
       :host { all: initial; }
       .card {
         box-sizing: border-box;
-        font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-        color: #1f2328;
+        font: 15px/1.5 'Segoe UI Variable Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color: #1b1d22;
         background: #ffffff;
-        border: 1px solid #d1d9e0;
-        border-left: 4px solid #0969da;
-        border-radius: 8px;
-        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+        border: 1px solid #e0e2e9;
+        border-left: 3px solid #5b5bd6;
+        border-radius: 14px;
+        box-shadow: 0 10px 30px rgba(20, 22, 40, 0.16);
         padding: 10px 14px 12px;
       }
       .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-      .label { font-size: 12px; color: #59636e; }
-      .close, .retry { font: inherit; font-size: 13px; background: none; border: none; color: #0969da; cursor: pointer; padding: 2px 4px; }
-      .close { font-size: 18px; line-height: 1; color: #59636e; }
+      .label { font-size: 12px; color: #646a79; }
+      .close, .retry { font: inherit; font-size: 13px; background: none; border: none; color: #5b5bd6; cursor: pointer; padding: 2px 4px; }
+      .close { font-size: 18px; line-height: 1; color: #646a79; }
       .text { margin: 0; }
-      .muted { color: #59636e; margin: 0; }
+      .muted { color: #646a79; margin: 0; }
       .text.clickable { cursor: pointer; }
       .phrase { text-decoration: underline dotted; text-underline-offset: 3px; }
-      .phrase.active { background: rgba(9, 105, 218, 0.16); border-radius: 2px; }
-      .text:focus-visible { outline: 1px dashed rgba(9, 105, 218, 0.5); outline-offset: 3px; }
-      .cursor { outline: 2px solid #0969da; outline-offset: 1px; border-radius: 2px; }
-      .help { margin-top: 8px; padding-top: 8px; border-top: 1px solid #d1d9e0; }
+      .phrase.active { background: rgba(91, 91, 214, 0.16); border-radius: 4px; }
+      .text:focus-visible { outline: 1px dashed rgba(91, 91, 214, 0.5); outline-offset: 3px; }
+      .cursor { outline: 2px solid #5b5bd6; outline-offset: 1px; border-radius: 2px; }
+      .help { margin-top: 8px; padding-top: 8px; border-top: 1px solid #e0e2e9; }
       .help p { margin: 0 0 4px; }
       .words { font-weight: 600; }
-      .lemma { color: #59636e; font-weight: 400; }
+      .lemma { color: #646a79; font-weight: 400; }
       .meaning { font-size: 15px; }
       .explanation { font-size: 14px; }
-      .sentence-label { margin-top: 8px; font-size: 12px; color: #59636e; }
-      .translation { font-size: 15px; padding-left: 8px; border-left: 3px solid rgba(9, 105, 218, 0.35); }
-      .sentence { background: rgba(9, 105, 218, 0.08); border-radius: 2px; }
-      .hint { font-size: 12px; color: #59636e; margin: 6px 0 0; }
+      .sentence-label { margin-top: 8px; font-size: 12px; color: #646a79; }
+      .translation { font-size: 15px; padding: 6px 10px; border-radius: 8px; background: #eef0f4; }
+      .sentence { background: rgba(91, 91, 214, 0.08); border-radius: 2px; }
+      .hint { font-size: 12px; color: #646a79; margin: 6px 0 0; }
       .help .links { margin: 8px 0 0; }
-      .translate-link { font-size: 13px; color: #59636e; text-decoration: underline dotted; text-underline-offset: 3px; }
-      .translate-link:hover { color: #0969da; }
-      .card.dark .translate-link { color: #9198a1; }
-      .card.dark .translate-link:hover { color: #4493f8; }
+      .translate-link { font-size: 13px; color: #646a79; text-decoration: underline dotted; text-underline-offset: 3px; }
+      .translate-link:hover { color: #5b5bd6; }
+      .card.dark .translate-link { color: #8f95a6; }
+      .card.dark .translate-link:hover { color: #8b8cf8; }
       /* Follows the page, not the computer: a dark card on a light news site looks wrong. */
-      .card.dark { color: #e6edf3; background: #1f2328; border-color: #3d444d; border-left-color: #4493f8; }
-      .card.dark .label, .card.dark .muted, .card.dark .close { color: #9198a1; }
-      .card.dark .retry { color: #4493f8; }
-      .card.dark .help { border-top-color: #3d444d; }
-      .card.dark .lemma, .card.dark .sentence-label, .card.dark .hint { color: #9198a1; }
-      .card.dark .sentence { background: rgba(68, 147, 248, 0.14); }
-      .card.dark .translation { border-left-color: rgba(68, 147, 248, 0.45); }
-      .card.dark .phrase.active { background: rgba(68, 147, 248, 0.25); }
-      .card.dark .cursor { outline-color: #4493f8; }
+      .card.dark { color: #e8eaf0; background: #1c1f26; border-color: #30343e; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); border-left-color: #8b8cf8; }
+      .card.dark .label, .card.dark .muted, .card.dark .close { color: #8f95a6; }
+      .card.dark .retry { color: #8b8cf8; }
+      .card.dark .help { border-top-color: #30343e; }
+      .card.dark .lemma, .card.dark .sentence-label, .card.dark .hint { color: #8f95a6; }
+      .card.dark .sentence { background: rgba(139, 140, 248, 0.14); }
+      .card.dark .translation { background: #262a33; }
+      .card.dark .phrase.active { background: rgba(139, 140, 248, 0.25); }
+      .card.dark .cursor { outline-color: #8b8cf8; }
     </style>
     <div class="card" role="dialog" aria-label="ReadDial">
       <div class="top"><span class="label"></span><button class="close" type="button" aria-label="Close">&times;</button></div>

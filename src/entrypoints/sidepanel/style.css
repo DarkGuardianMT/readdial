@@ -1,22 +1,44 @@
+/*
+ * "Soft modern" (18 December 2026): a calm grey page, white cards with soft
+ * shadows, sliding pill selectors and one indigo accent.
+ * --surface: cards on the page; --raised: what floats over a card (menus,
+ * the word card); --track: the groove of a pill selector.
+ */
 :root {
   color-scheme: light dark;
-  --bg: #ffffff;
-  --fg: #1f2328;
-  --muted: #59636e;
-  --border: #d1d9e0;
-  --accent: #0969da;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --bg: #f3f4f7;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --track: #e6e8ee;
+  --chip-on: #ffffff;
+  --fg: #1b1d22;
+  --muted: #646a79;
+  --border: #e0e2e9;
+  --accent: #5b5bd6;
+  --on-accent: #ffffff;
+  --danger: #cf222e;
+  --shadow: 0 1px 2px rgba(20, 22, 40, 0.06), 0 2px 8px rgba(20, 22, 40, 0.05);
+  --shadow-lg: 0 10px 28px rgba(20, 22, 40, 0.14);
+  font-family: 'Segoe UI Variable Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 15px;
   line-height: 1.5;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1f2328;
-    --fg: #e6edf3;
-    --muted: #9198a1;
-    --border: #3d444d;
-    --accent: #4493f8;
+    --bg: #0f1115;
+    --surface: #191c22;
+    --raised: #22262e;
+    --track: #1f2229;
+    --chip-on: #2c303a;
+    --fg: #e8eaf0;
+    --muted: #8f95a6;
+    --border: #2a2e37;
+    --accent: #8b8cf8;
+    --on-accent: #14152b;
+    --danger: #f47067;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 10px 28px rgba(0, 0, 0, 0.5);
   }
 }
 
@@ -37,32 +59,37 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  height: 40px;
-  padding: 0 12px 0 4px;
+  height: 48px;
+  padding: 0 12px;
   background: var(--bg);
-  border-bottom: 1px solid var(--border);
   z-index: 2;
 }
 
+/* The tabs and the level: pills that slide in a groove */
 .tabs {
   display: flex;
-  align-self: stretch;
-  gap: 4px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--track);
 }
 
 .tab {
-  padding: 0 10px;
+  padding: 3px 12px;
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-radius: 8px;
   background: none;
   color: var(--muted);
   font: inherit;
+  font-size: 14px;
   cursor: pointer;
 }
 
 .tab[aria-selected='true'] {
-  border-bottom-color: var(--accent);
+  background: var(--chip-on);
+  box-shadow: var(--shadow);
   color: var(--fg);
+  font-weight: 600;
 }
 
 .tab:focus-visible {
@@ -71,7 +98,7 @@ body {
 }
 
 .app-main {
-  padding: 14px;
+  padding: 6px 12px 16px;
 }
 
 .placeholder {
@@ -83,10 +110,10 @@ body {
 
 .notice {
   margin: 0 0 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  border-radius: 6px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow), inset 3px 0 0 var(--accent);
 }
 
 .notice p {
@@ -96,16 +123,18 @@ body {
 .button {
   padding: 6px 14px;
   border: 1px solid var(--accent);
-  border-radius: 6px;
+  border-radius: 9px;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .button.secondary {
   border-color: var(--border);
-  background: none;
+  background: var(--surface);
+  box-shadow: var(--shadow);
   color: var(--fg);
 }
 
@@ -135,18 +164,29 @@ select:focus-visible {
 
 /* Settings form */
 
+/* Each group of settings is a card. */
 .settings fieldset {
-  margin: 0 0 16px;
-  padding: 0;
+  margin: 0 0 14px;
+  padding: 12px 14px 4px;
   border: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
+/* Floated, so it sits inside the card instead of on its edge. */
 .settings legend {
-  margin-bottom: 8px;
+  float: left;
+  width: 100%;
+  margin-bottom: 10px;
   padding: 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--muted);
+}
+
+.settings legend + * {
+  clear: both;
 }
 
 .field {
@@ -165,16 +205,16 @@ select:focus-visible {
 .settings input[type='number'],
 .settings select {
   width: 100%;
-  padding: 6px 8px;
+  padding: 6px 9px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--bg);
   color: var(--fg);
   font: inherit;
 }
 
 .settings input[aria-invalid='true'] {
-  border-color: #cf222e;
+  border-color: var(--danger);
 }
 
 .input-row {
@@ -189,9 +229,10 @@ select:focus-visible {
 
 .segmented {
   display: flex;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--track);
 }
 
 .segment {
@@ -206,23 +247,23 @@ select:focus-visible {
 
 .segment span {
   display: block;
-  padding: 6px 0;
+  padding: 4px 0;
+  border-radius: 8px;
+  color: var(--muted);
   text-align: center;
   cursor: pointer;
 }
 
-.segment + .segment span {
-  border-left: 1px solid var(--border);
-}
-
 .segment input:checked + span {
   background: var(--accent);
-  color: #ffffff;
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--on-accent);
+  font-weight: 600;
 }
 
 .segment input:focus-visible + span {
   outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline-offset: 1px;
 }
 
 .hint {
@@ -234,7 +275,7 @@ select:focus-visible {
 .error {
   margin: 0;
   font-size: 13px;
-  color: #cf222e;
+  color: var(--danger);
 }
 
 /* "Saved": a small note at the bottom that goes away by itself */
@@ -299,8 +340,8 @@ a {
 
 .meter {
   height: 6px;
-  border-radius: 3px;
-  background: var(--border);
+  border-radius: 999px;
+  background: var(--track);
   overflow: hidden;
 }
 
@@ -318,7 +359,7 @@ a {
 }
 
 .error-notice {
-  border-left-color: #cf222e;
+  box-shadow: var(--shadow), inset 3px 0 0 var(--danger);
 }
 
 .paste {
@@ -331,10 +372,10 @@ a {
 
 .paste textarea {
   width: 100%;
-  padding: 8px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
+  border-radius: 12px;
+  background: var(--surface);
   color: var(--fg);
   font: inherit;
   resize: vertical;
@@ -346,14 +387,14 @@ a {
 }
 
 .article-header {
-  margin-bottom: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
 }
 
 .article-title {
-  margin: 0 0 4px;
-  font-size: 18px;
+  margin: 4px 0 6px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
   line-height: 1.3;
 }
 
@@ -370,8 +411,9 @@ a {
 
 /* The level, small, in the panel's top row */
 .level-picker .segment span {
-  padding: 1px 9px;
+  padding: 2px 10px;
   font-size: 13px;
+  font-weight: 600;
 }
 
 /* The article's one status line, its details and its tools */
@@ -407,21 +449,22 @@ a {
 }
 
 .tool-button {
-  padding: 1px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: none;
-  color: var(--muted);
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--fg);
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   cursor: pointer;
 }
 
 .tool-button[aria-pressed='true'],
 .tool-button[aria-expanded='true'] {
-  border-color: var(--accent);
-  color: var(--fg);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  font-weight: 600;
 }
 
 .info-toggle:focus-visible,
@@ -441,11 +484,11 @@ a {
   right: 0;
   z-index: 3;
   min-width: 220px;
-  padding: 4px;
+  padding: 5px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  border-radius: 12px;
+  background: var(--raised);
+  box-shadow: var(--shadow-lg);
 }
 
 .menu[hidden] {
@@ -457,7 +500,7 @@ a {
   width: 100%;
   padding: 7px 10px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 8px;
   background: none;
   color: var(--fg);
   font: inherit;
@@ -471,10 +514,11 @@ a {
 }
 
 .info-box {
-  margin-top: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
   font-size: 13px;
   color: var(--muted);
 }
@@ -498,9 +542,9 @@ a {
   justify-content: space-between;
   gap: 10px;
   margin-top: 10px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
   font-size: 13px;
 }
 
@@ -573,18 +617,44 @@ a {
   margin-bottom: 6px;
 }
 
+.paragraph-error .notice .button {
+  flex: none;
+  white-space: nowrap;
+}
+
 .original-text {
   color: var(--muted);
 }
 
+/* A simplified paragraph is a card. */
 .simplified {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
+  padding: 11px 14px 10px 0;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
-/* Text a model wrote has a line beside it; the page's own text does not. */
+/* Text a model wrote has a line beside it (here at the card's edge); the page's own text does not. */
 .simplified > .readable:first-of-type {
-  padding-left: 10px;
-  border-left: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  padding-left: 13px;
+  border-left: 3px solid var(--accent);
+}
+
+.simplified > .original-block {
+  margin-left: 16px;
+}
+
+/* A paragraph still waiting: its original, in a dashed outline. */
+.pending-paragraph {
+  margin-bottom: 12px;
+  padding: 10px 14px 8px;
+  border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent);
+  border-radius: 12px;
+}
+
+.pending-paragraph .readable {
+  margin-bottom: 0;
 }
 
 /* Its label is in the reader's language, so it is text rather than CSS content. */
@@ -649,7 +719,7 @@ a {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  padding: 4px 0;
+  padding: 6px 0;
   border-bottom: 1px solid var(--border);
   color: var(--fg);
 }
@@ -680,6 +750,7 @@ a {
 
 .phrase-part.highlight {
   border-bottom-style: solid;
+  border-radius: 4px 4px 0 0;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
@@ -698,13 +769,15 @@ a {
   outline-offset: 1px;
 }
 
+/* Floats over the paragraph's card. */
 .phrase-card {
   position: relative;
-  margin: 8px 0 4px;
-  padding: 10px 12px;
+  margin: 10px 0 6px;
+  padding: 12px 14px;
   border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  border-radius: 6px;
+  border-radius: 12px;
+  background: var(--raised);
+  box-shadow: var(--shadow-lg);
 }
 
 .phrase-card p {
@@ -732,8 +805,8 @@ a {
 }
 
 .phrase-meaning {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 650;
 }
 
 .phrase-explanation {
@@ -748,8 +821,9 @@ a {
 }
 
 .sentence-text {
-  padding-left: 8px;
-  border-left: 3px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--track);
   font-size: 15px;
 }
 
@@ -801,9 +875,10 @@ a {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .model-option {
@@ -818,9 +893,9 @@ a {
 
 .device-advice {
   margin-top: 10px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
 
 .device-advice p {
