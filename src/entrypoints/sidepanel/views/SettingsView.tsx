@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   HELP_LANGUAGES,
-  LEVELS,
   LIMIT_RANGES,
   PROVIDERS,
   TARGET_LANGUAGES,
@@ -187,26 +186,6 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
             ))}
           </select>
         </label>
-
-        <div className="field" role="radiogroup" aria-labelledby={`${id}-level`}>
-          <span className="field-label" id={`${id}-level`}>
-            Reading level
-          </span>
-          <div className="segmented">
-            {LEVELS.map((level) => (
-              <label key={level} className="segment">
-                <input
-                  type="radio"
-                  name="level"
-                  value={level}
-                  checked={draft.level === level}
-                  onChange={() => update({ level })}
-                />
-                <span>{level}</span>
-              </label>
-            ))}
-          </div>
-        </div>
 
         <div className="field" role="radiogroup" aria-labelledby={`${id}-toolbar`}>
           <span className="field-label" id={`${id}-toolbar`}>

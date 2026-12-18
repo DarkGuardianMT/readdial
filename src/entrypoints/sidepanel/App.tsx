@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { localEngine } from '@/lib/local/local-engine';
 import { isSetupComplete } from '@/lib/settings/schema';
+import { updateSettings } from '@/lib/settings/storage';
+import { LevelPicker } from './components/LevelPicker';
 import { useEngineStatus } from './hooks/useLocalModel';
 import { useSettings } from './hooks/useSettings';
 import { nextTab, TABS, type Tab } from './tabs';
@@ -23,7 +25,7 @@ export function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1 className="app-title">ReadDial</h1>
+        {/* No title: Chrome shows the extension's name above the panel already. */}
         {/* One Tab stop for the tab list; the arrow keys, Home and End move between the tabs. */}
         <nav
           className="tabs"
@@ -53,6 +55,9 @@ export function App() {
             </button>
           ))}
         </nav>
+        {state.status === 'ready' && (
+          <LevelPicker level={state.settings.level} onChange={(level) => void updateSettings({ level })} />
+        )}
       </header>
 
       {state.status === 'loading' ? (

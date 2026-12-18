@@ -8,7 +8,7 @@ import { readActivePage } from '@/lib/extract/read-page';
 import { hasSiteAccess, removeSiteAccess, requestSiteAccess, siteMatchPattern } from '@/lib/extract/site-access';
 import type { LocalModelId } from '@/lib/local/models';
 import type { Article, ReadPageError } from '@/lib/extract/types';
-import { LEVELS, TARGET_LANGUAGES, type HelpLanguage, type Level, type Settings } from '@/lib/settings/schema';
+import { TARGET_LANGUAGES, type HelpLanguage, type Settings } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { allowCloudSite, cloudPermission, cloudSiteLabel, type CloudPermission } from '@/lib/settings/cloud-sites';
 import type { ParagraphState } from '@/lib/simplify/queue';
@@ -46,11 +46,11 @@ const AFTER_LOAD_MS = 700;
 
 const ERROR_MESSAGES: Record<ReadPageError, string> = {
   restricted:
-    'Chrome does not let extensions read this page (browser pages, the Web Store and similar). Open an article on a normal website, or paste the text below.',
+    'Chrome does not let extensions read this page (browser pages, the Web Store and similar). Open an article on a normal website, or paste the text.',
   'no-access':
-    'ReadDial may only read a page right after you click its button in the toolbar. Click the ReadDial button now and the page is read at once. Or paste the text below.',
-  'no-article': 'No article text was found on this page. You can paste the text below instead.',
-  failed: 'Something went wrong while reading this page. You can paste the text below instead.',
+    'ReadDial may only read a page right after you click its button in the toolbar. Click the ReadDial button now and the page is read at once. Or paste the text.',
+  'no-article': 'No article text was found on this page. You can paste the text instead.',
+  failed: 'Something went wrong while reading this page. You can paste the text instead.',
 };
 
 export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpenSettings }: ReaderViewProps) {
@@ -199,7 +199,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         setState({ status: 'idle' });
       } else {
         setState({ status: 'error', error: result.error, detail: result.detail, page: result.page });
-        setPasteOpen(why === 'asked');
+        setPasteOpen(false);
       }
     } catch (error) {
       if (request !== latestRef.current) return;
@@ -209,7 +209,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         error: 'failed',
         detail: error instanceof Error ? error.message : String(error),
       });
-      setPasteOpen(true);
+      setPasteOpen(false);
     }
   }
 
@@ -251,52 +251,28 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       {setupComplete && <SmallerModelOffer settings={settings} />}
       {setupComplete && settings.provider === 'webllm' && <ElsewhereNotice model={settings.localModel} />}
 
-      <LevelPicker level={settings.level} onChange={(level) => void updateSettings({ level })} />
-
-      <div className="reader-actions">
-        <button
-          type="button"
-          className="button"
-          onClick={() => void handleReadPage('asked')}
-          disabled={state.status === 'reading'}
-        >
-          {state.status === 'reading' ? 'Reading…' : 'Read this page'}
-        </button>
-        <button
-          type="button"
-          className="button secondary"
-          aria-expanded={pasteOpen}
-          aria-controls={pasteId}
-          onClick={() => setPasteOpen((open) => !open)}
-        >
-          Paste text
-        </button>
-      </div>
-
-      {state.status === 'error' && (
-        <div className="notice error-notice" role="alert">
-          <p>{ERROR_MESSAGES[state.error]}</p>
-          {state.detail && <p className="hint">Details: {state.detail}</p>}
-          {state.page?.url && (
-            <button type="button" className="button secondary" onClick={() => handlePickOnPage(state.page as Article)}>
-              Choose text on the page
-            </button>
-          )}
-        </div>
-      )}
-
+      {/* Pasting has a screen of its own, so the box does not push the article down. */}
       {pasteOpen && (
-        <div className="paste" id={pasteId}>
-          <label className="field-label" htmlFor={`${pasteId}-text`}>
-            Paste the text you want to read
-          </label>
+        <div className="paste" role="region" aria-labelledby={`${pasteId}-title`}>
+          <div className="paste-head">
+            <button type="button" className="link-button" onClick={() => setPasteOpen(false)}>
+              ← Back
+            </button>
+            <h2 className="paste-title" id={`${pasteId}-title`}>
+              Paste text
+            </h2>
+          </div>
           {setupComplete && <p className="hint paste-destination">{pasteDestination(settings)}</p>}
+          <label className="visually-hidden" htmlFor={`${pasteId}-text`}>
+            The text you want to read
+          </label>
           <textarea
             id={`${pasteId}-text`}
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
-            rows={8}
+            rows={14}
             placeholder="Leave an empty line between paragraphs."
+            autoFocus
           />
           <button
             type="button"
@@ -309,21 +285,47 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         </div>
       )}
 
-      {state.status === 'idle' && !pasteOpen && (
+      {!pasteOpen && state.status === 'error' && (
+        <div className="notice error-notice" role="alert">
+          <p>{ERROR_MESSAGES[state.error]}</p>
+          {state.detail && <p className="hint">Details: {state.detail}</p>}
+          {state.page?.url && (
+            <button type="button" className="button secondary" onClick={() => handlePickOnPage(state.page as Article)}>
+              Choose text on the page
+            </button>
+          )}
+        </div>
+      )}
+
+      {!pasteOpen && state.status === 'reading' && <p className="placeholder">Reading…</p>}
+
+      {!pasteOpen && state.status === 'idle' && (
         <p className="placeholder">
           Open an article, then click the ReadDial button in the toolbar. Its main text appears here, without menus or
           ads.
         </p>
       )}
 
-      {state.status === 'list' && (
+      {!pasteOpen && state.status === 'list' && (
         <p className="placeholder" role="status">
           This looks like a list of articles. Open one of them in this tab and ReadDial reads it by itself. To read the
           list, click “Read this page”.
         </p>
       )}
 
-      {state.status === 'ready' && (
+      {/* With an article shown, these two are in its "More" menu. */}
+      {!pasteOpen && (state.status === 'idle' || state.status === 'list' || state.status === 'error') && (
+        <div className="reader-actions">
+          <button type="button" className="button" onClick={() => void handleReadPage('asked')}>
+            Read this page
+          </button>
+          <button type="button" className="button secondary" onClick={() => setPasteOpen(true)}>
+            Paste text
+          </button>
+        </div>
+      )}
+
+      {!pasteOpen && state.status === 'ready' && (
         <ArticleView
           article={state.article}
           settings={settings}
@@ -338,6 +340,8 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           wrongLanguage={wrongLanguage}
           onSimplifyAnyway={() => setAnyway(state.article)}
           onAllowPaste={() => setPasteAllowed(state.article)}
+          onReadPage={() => void handleReadPage('asked')}
+          onPaste={() => setPasteOpen(true)}
         />
       )}
     </section>
@@ -358,31 +362,6 @@ function pasteDestination(settings: Settings): string {
   return `Text you paste is sent to OpenRouter, which passes it to the model ${settings.model}, to simplify it and to explain phrases.`;
 }
 
-function LevelPicker({ level, onChange }: { level: Level; onChange: (level: Level) => void }) {
-  const id = useId();
-  return (
-    <div className="level-picker" role="radiogroup" aria-labelledby={`${id}-label`}>
-      <span className="field-label" id={`${id}-label`}>
-        Level
-      </span>
-      <div className="segmented">
-        {LEVELS.map((option) => (
-          <label key={option} className="segment">
-            <input
-              type="radio"
-              name={`${id}-level`}
-              value={option}
-              checked={level === option}
-              onChange={() => onChange(option)}
-            />
-            <span>{option}</span>
-          </label>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function ArticleView({
   article,
   settings,
@@ -396,6 +375,8 @@ function ArticleView({
   wrongLanguage,
   onSimplifyAnyway,
   onAllowPaste,
+  onReadPage,
+  onPaste,
   setupComplete,
 }: {
   article: Article;
@@ -415,6 +396,8 @@ function ArticleView({
   wrongLanguage: GuessedLanguage | null;
   onSimplifyAnyway: () => void;
   onAllowPaste: () => void;
+  onReadPage: () => void;
+  onPaste: () => void;
 }) {
   const paragraphs = countParagraphs(article.blocks);
   const limit = settings.limits.maxParagraphsPerPage;
@@ -428,16 +411,96 @@ function ArticleView({
   const originalLang = textLanguage ?? (article.lang || settings.targetLanguage);
   const bodyRef = useRef<HTMLDivElement>(null);
   useOnScreen(bodyRef, article, simplification.prioritize);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const infoId = useId();
+  const counts = countStates(simplification);
+  const pageHelpShown = pageCards.available && setupComplete && !wrongLanguage;
+
+  // One line instead of many: the details are one click away, behind "ⓘ".
+  const progress =
+    provider && indices.length > 0
+      ? counts.pending > 0
+        ? `${counts.done}/${indices.length} simplifying…`
+        : `${counts.done}/${indices.length} simplified`
+      : paragraphs > 0
+        ? `${paragraphs} paragraph${paragraphs === 1 ? '' : 's'}`
+        : null;
+  const where = provider ? (provider.sendsTextOffDevice ? 'in the cloud' : 'on this computer') : 'Details';
+
+  const menuItems: MenuItem[] = [
+    { label: article.source === 'page' ? 'Read the page again' : 'Read this page', onSelect: onReadPage },
+    { label: 'Paste text', onSelect: onPaste },
+  ];
+  if (pageHelpShown) {
+    const on = pageCards.status.kind === 'on';
+    menuItems.push({
+      label: on ? 'Turn off help on the page' : 'Turn on help on the page',
+      // Turning it on starts it on this page too; when it was on already, this page is tried again.
+      onSelect: () => {
+        if (on) {
+          pageCards.stop();
+          void updateSettings({ pageHelp: false });
+        } else if (settings.pageHelp) pageCards.start();
+        else void updateSettings({ pageHelp: true });
+      },
+    });
+  }
 
   return (
     <article className="article">
       <header className="article-header">
         <h2 className="article-title">{article.title}</h2>
-        <p className="hint">
-          {[article.siteName ?? host, paragraphs > 0 && `${paragraphs} paragraph${paragraphs === 1 ? '' : 's'}`]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
+        <div className="status-row">
+          <p className="hint status-line" aria-live="polite">
+            {[article.siteName ?? host, progress].filter(Boolean).join(' · ')}
+            {(article.siteName ?? host ?? progress) && ' · '}
+            <button
+              type="button"
+              className="info-toggle"
+              aria-expanded={infoOpen}
+              aria-controls={infoId}
+              onClick={() => setInfoOpen((open) => !open)}
+            >
+              {where} <span aria-hidden="true">ⓘ</span>
+            </button>
+          </p>
+          <div className="article-tools">
+            {provider && indices.length > 0 && (
+              <button
+                type="button"
+                className="tool-button"
+                aria-pressed={originals.showAll}
+                onClick={() => originals.setShowAll(!originals.showAll)}
+              >
+                Originals
+              </button>
+            )}
+            <MoreMenu items={menuItems} />
+          </div>
+        </div>
+        <div className="info-box" id={infoId} hidden={!infoOpen}>
+          {provider && !provider.sendsTextOffDevice && (
+            <p>Simplified by {provider.label} on your computer. It was not sent anywhere for that.</p>
+          )}
+          {provider?.sendsTextOffDevice && (
+            <p>
+              Sent to {provider.label} ({settings.model}) from this page so far:{' '}
+              {simplification.sent.characters.toLocaleString('en')} characters in {simplification.sent.requests} request
+              {simplification.sent.requests === 1 ? '' : 's'}.
+            </p>
+          )}
+          {!provider && <p>Nothing on this page is simplified yet, so nothing was sent anywhere.</p>}
+          {phraseHelp.available && phraseHelp.sentences && (
+            <p>When you click a word, Chrome translates its sentence on this computer.</p>
+          )}
+          {article.source === 'page' && article.url && <SiteAccess url={article.url} />}
+          {pageHelpShown && <PageCardsInfo pageCards={pageCards} />}
+        </div>
+        {pageHelpShown && pageCards.status.kind === 'error' && (
+          <p className="hint" role="alert">
+            {pageCards.status.message}
+          </p>
+        )}
         {labelledOther && (
           <p className="hint">
             This page says its language is “{article.lang}”, not {target?.label ?? settings.targetLanguage}.
@@ -477,26 +540,8 @@ function ArticleView({
             </p>
           </div>
         )}
-        {provider && paragraphs > 0 && <SimplifyStatus simplification={simplification} settings={settings} />}
-        {provider && indices.length > 0 && (
-          <label className="show-originals">
-            <input
-              type="checkbox"
-              checked={originals.showAll}
-              onChange={(e) => originals.setShowAll(e.target.checked)}
-            />
-            Show all originals
-          </label>
-        )}
-        {pageCards.available && setupComplete && !wrongLanguage && (
-          <PageCardsControl pageCards={pageCards} enabled={settings.pageHelp} />
-        )}
-        {phraseHelp.available && (
-          <p className="hint">
-            Click a word to see what it means in this sentence.
-            {phraseHelp.sentences && ' Chrome translates the sentence on this computer.'}
-          </p>
-        )}
+        {provider && paragraphs > 0 && <SimplifyProblems simplification={simplification} counts={counts} />}
+        {phraseHelp.available && <p className="hint">Click a word to see what it means in this sentence.</p>}
       </header>
 
       <div ref={bodyRef}>
@@ -577,46 +622,79 @@ function useOnScreen(
   }, [bodyRef, article]);
 }
 
-/** The simplified paragraph in a card on the page itself. On and off are remembered for all pages. */
-function PageCardsControl({ pageCards, enabled }: { pageCards: PageCards; enabled: boolean }) {
-  const { status, start, stop } = pageCards;
-  if (status.kind === 'on') {
-    return (
-      <p className="hint page-cards" role="status">
-        {status.total === 0
-          ? 'Click a text on the page to see it simplified there.'
-          : status.found === 0
-            ? 'ReadDial found none of these paragraphs on the page itself, but you can click any other text there.'
-            : `Click a paragraph on the page to see it simplified there (${status.found} of ${status.total} found). Other text works too, such as the title.`}{' '}
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => {
-            stop();
-            void updateSettings({ pageHelp: false });
-          }}
-        >
-          Turn off
-        </button>
-      </p>
-    );
-  }
+/** What the simplified paragraph in a card on the page does now. On and off are in the "More" menu. */
+function PageCardsInfo({ pageCards }: { pageCards: PageCards }) {
+  const { status } = pageCards;
+  if (status.kind === 'starting') return <p>Adding help to the page…</p>;
+  if (status.kind !== 'on') return <p>Help on the page is off. Turn it on in the ⋯ menu.</p>;
   return (
-    <div className="page-cards">
+    <p>
+      {status.total === 0
+        ? 'Click a text on the page to see it simplified there.'
+        : status.found === 0
+          ? 'ReadDial found none of these paragraphs on the page itself, but you can click any other text there.'
+          : `Click a paragraph on the page to see it simplified there (${status.found} of ${status.total} found). Other text works too, such as the title.`}
+    </p>
+  );
+}
+
+interface MenuItem {
+  label: string;
+  onSelect: () => void;
+}
+
+/** The article's less used actions, behind one small button. */
+function MoreMenu({ items }: { items: MenuItem[] }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="menu-wrap" ref={wrapRef}>
       <button
+        ref={buttonRef}
         type="button"
-        className="link-button"
-        // Turning it on starts it on this page too; when it was on already, this page is tried again.
-        onClick={() => (enabled ? start() : void updateSettings({ pageHelp: true }))}
-        disabled={status.kind === 'starting'}
+        className="tool-button"
+        aria-label="More"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((value) => !value)}
       >
-        {status.kind === 'starting' ? 'Adding help to the page…' : 'Turn on help on the page'}
+        ⋯
       </button>
-      {status.kind === 'error' && (
-        <p className="hint" role="alert">
-          {status.message}
-        </p>
-      )}
+      <div className="menu" id={id} hidden={!open}>
+        {items.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              item.onSelect();
+            }}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -705,9 +783,13 @@ function SiteAccess({ url }: { url: string }) {
   );
 }
 
-function SimplifyStatus({ simplification, settings }: { simplification: Simplification; settings: Settings }) {
-  const { states, indices, provider, retryFailed } = simplification;
-  const engine = useEngineStatus();
+interface StateCounts {
+  done: number;
+  error: number;
+  pending: number;
+}
+
+function countStates({ states, indices }: Simplification): StateCounts {
   const counts = { done: 0, error: 0, pending: 0 };
   for (const index of indices) {
     const status = states[index]?.status;
@@ -715,15 +797,19 @@ function SimplifyStatus({ simplification, settings }: { simplification: Simplifi
     else if (status === 'error') counts.error++;
     else counts.pending++;
   }
-  const total = indices.length;
+  return counts;
+}
+
+/** What the reader must see or can act on: failed paragraphs and a model that is still loading. */
+function SimplifyProblems({ simplification, counts }: { simplification: Simplification; counts: StateCounts }) {
+  const { retryFailed } = simplification;
+  const engine = useEngineStatus();
+  if (counts.error === 0 && !(counts.pending > 0 && (engine.kind === 'loading' || engine.kind === 'preparing'))) {
+    return null;
+  }
 
   return (
     <div className="simplify-status" aria-live="polite">
-      <p className="hint">
-        {counts.pending > 0
-          ? `Simplifying to ${settings.level}… ${counts.done} of ${total} done`
-          : `Simplified to ${settings.level}: ${counts.done} of ${total} paragraph${total === 1 ? '' : 's'}`}
-      </p>
       {counts.error > 0 && (
         <p className="hint">
           {counts.error} paragraph{counts.error === 1 ? '' : 's'} could not be simplified.{' '}
@@ -737,16 +823,6 @@ function SimplifyStatus({ simplification, settings }: { simplification: Simplifi
       )}
       {counts.pending > 0 && engine.kind === 'preparing' && (
         <p className="hint">Preparing the local model for your graphics card. This can take a minute.</p>
-      )}
-      {provider && !provider.sendsTextOffDevice && (
-        <p className="hint">Simplified by {provider.label} on your computer. It was not sent anywhere for that.</p>
-      )}
-      {provider?.sendsTextOffDevice && (
-        <p className="hint">
-          Sent to {provider.label} ({settings.model}) from this page so far:{' '}
-          {simplification.sent.characters.toLocaleString('en')} characters in {simplification.sent.requests} request
-          {simplification.sent.requests === 1 ? '' : 's'}.
-        </p>
       )}
     </div>
   );
