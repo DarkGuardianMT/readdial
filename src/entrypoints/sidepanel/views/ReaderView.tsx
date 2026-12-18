@@ -423,7 +423,9 @@ function ArticleView({
   // One line instead of many: the details are one click away, behind "ⓘ".
   const progress =
     provider && indices.length > 0
-      ? counts.pending > 0
+      ? simplification.paused && counts.pending > 0
+        ? t.article.paused(counts.done, indices.length)
+        : counts.pending > 0
         ? t.article.simplifying(counts.done, indices.length)
         : t.article.simplified(counts.done, indices.length)
       : paragraphs > 0
@@ -473,6 +475,16 @@ function ArticleView({
             </button>
           </p>
           <div className="article-tools">
+            {/* Reading starts by itself; this stops it for this article (and the spending, in the cloud). */}
+            {provider && indices.length > 0 && counts.pending > 0 && (
+              <button
+                type="button"
+                className="tool-button"
+                onClick={simplification.paused ? simplification.resume : simplification.pause}
+              >
+                {simplification.paused ? t.article.resume : t.article.pause}
+              </button>
+            )}
             {provider && indices.length > 0 && (
               <button
                 type="button"

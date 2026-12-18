@@ -91,6 +91,8 @@ export interface SimplifyQueueOptions {
   run: (text: string, signal: AbortSignal, onText: (text: string) => void, priority: ChatPriority) => Promise<string>;
   onChange: (index: number, state: ParagraphState) => void;
   describeError?: (error: unknown) => QueueError | null;
+  /** Start paused (see SimplifyQueue.pause). */
+  paused?: boolean;
 }
 
 export interface SimplifyQueue {
@@ -119,6 +121,14 @@ export interface SimplifyQueue {
    * nothing.
    */
   add(index: number, text: string): void;
+  /**
+   * The reader paused reading: no paragraph starts by itself any more, and the
+   * ones being simplified in the background stop now and wait again. What the
+   * reader asks for (startNow, add, retry) still runs. Finished paragraphs stay.
+   */
+  pause(): void;
+  /** Goes on where pause stopped, in the same order. */
+  resume(): void;
   /** Stops everything; results that still arrive are ignored. */
   cancel(): void;
 }
@@ -133,6 +143,12 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
   const failed = new Set<number>();
   /** Waiting paragraphs the reader asked for: at the front of `pending`, in the order asked. */
   const asked = new Set<number>();
+  /** Paragraphs being simplified: their own stop, and whether a pause sent them back to wait. */
+  const runs = new Map<number, { controller: AbortController; priority: ChatPriority; requeue: boolean; order: number }>();
+  /** Paragraphs a pause sent back, by the order they had started in, so they go on in that order. */
+  const requeued = new Map<number, number>();
+  let started = 0;
+  let paused = options.paused ?? false;
   let running = 0;
 
   const report = (index: number, state: ParagraphState) => {
@@ -158,8 +174,15 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
   const limitFor = (index: number) => (asked.has(index) ? concurrency + 1 : concurrency);
 
   function pump() {
-    while (!controller.signal.aborted && pending.length > 0 && running < limitFor(pending[0] as number)) {
+    while (
+      !controller.signal.aborted &&
+      pending.length > 0 &&
+      // While paused, only what the reader asked for (always at the front).
+      (!paused || asked.has(pending[0] as number)) &&
+      running < limitFor(pending[0] as number)
+    ) {
       const index = pending.shift() as number;
+      requeued.delete(index);
       start(index, asked.delete(index) ? 'user' : 'background');
     }
   }
@@ -173,18 +196,36 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
     pump();
   }
 
+  /** A paragraph a pause stopped: it waits again, first among the ones not asked for. */
+  function requeue(index: number, order: number) {
+    let at = asked.size;
+    while (at < pending.length && (requeued.get(pending[at] as number) ?? Infinity) < order) at++;
+    pending.splice(at, 0, index);
+    requeued.set(index, order);
+    report(index, { status: 'waiting' });
+  }
+
   function start(index: number, priority: ChatPriority) {
     running++;
     report(index, { status: 'working' });
+    // Its own stop, for a pause; cancel() stops it too.
+    const own = new AbortController();
+    const stopOwn = () => own.abort();
+    controller.signal.addEventListener('abort', stopOwn, { once: true });
+    const run = { controller: own, priority, requeue: false, order: started++ };
+    runs.set(index, run);
     options
-      .run(texts[index] as string, controller.signal, (text) => report(index, { status: 'working', text }), priority)
+      .run(texts[index] as string, own.signal, (text) => report(index, { status: 'working', text }), priority)
       .then(
         (text) => {
+          // An answer stopped by a pause may be only half a text.
+          if (run.requeue) return requeue(index, run.order);
           busy.delete(index);
           report(index, { status: 'done', text });
         },
         (error: unknown) => {
           if (controller.signal.aborted) return;
+          if (run.requeue) return requeue(index, run.order);
           const described = describeError(error);
           if (!described) return;
           fail(index, described.message);
@@ -198,6 +239,8 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
         },
       )
       .finally(() => {
+        runs.delete(index);
+        controller.signal.removeEventListener('abort', stopOwn);
         running--;
         pump();
       });
@@ -210,7 +253,9 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
     retry(index) {
       if (controller.signal.aborted || !failed.has(index)) return;
       enqueue(index);
-      pump();
+      // The reader asked for it: while paused it runs anyway.
+      if (paused) askFor(index);
+      else pump();
     },
     retryFailed() {
       if (controller.signal.aborted) return;
@@ -239,6 +284,20 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
       texts[index] = text;
       enqueue(index);
       askFor(index);
+    },
+    pause() {
+      if (controller.signal.aborted || paused) return;
+      paused = true;
+      for (const run of runs.values()) {
+        if (run.priority === 'user') continue;
+        run.requeue = true;
+        run.controller.abort();
+      }
+    },
+    resume() {
+      if (controller.signal.aborted || !paused) return;
+      paused = false;
+      pump();
     },
     cancel() {
       controller.abort();

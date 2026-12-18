@@ -40,6 +40,10 @@ export interface Simplification {
   focus: (index: number | null) => void;
   /** The reader asked for this paragraph in the panel: it starts at once if it is still waiting. */
   startNow: (index: number) => void;
+  /** The reader paused simplifying this article (see SimplifyQueue.pause). The next article starts again. */
+  paused: boolean;
+  pause: () => void;
+  resume: () => void;
 }
 
 /**
@@ -57,6 +61,11 @@ export function useSimplification(
 ): Simplification {
   const [states, setStates] = useState<States>({});
   const queueRef = useRef<SimplifyQueue | null>(null);
+  // Paused for this article only; a new queue for it (another level) starts paused too.
+  const [pausedFor, setPausedFor] = useState<Article | null>(null);
+  const paused = article !== null && pausedFor === article;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   // The paragraphs on screen, so a new queue (another level) starts there too.
   const onScreenRef = useRef<{ article: Article | null; indices: number[] }>({ article: null, indices: [] });
   const focusRef = useRef<{ article: Article | null; index: number | null }>({ article: null, index: null });
@@ -168,6 +177,7 @@ export function useSimplification(
         focusRef.current.article === article ? focusRef.current.index : null,
       ),
       concurrency,
+      paused: pausedRef.current,
       // No streaming: the original stays readable until the whole simplified
       // paragraph replaces it, so the text does not change while it is read.
       run: async (text, signal, _onText, priority) => {
@@ -216,6 +226,15 @@ export function useSimplification(
     pick: (text) => (article ? pickIndex(article.blocks, indices, picksOf(article), text) : -1),
     pickRefusal: refusalOf,
     startNow: (index) => queueRef.current?.startNow(index),
+    paused,
+    pause: () => {
+      setPausedFor(article);
+      queueRef.current?.pause();
+    },
+    resume: () => {
+      setPausedFor(null);
+      queueRef.current?.resume();
+    },
   };
 }
 

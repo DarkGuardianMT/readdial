@@ -271,3 +271,109 @@ describe('add', () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('pause and resume', () => {
+  /** Like controllableRun, but a stopped request fails at once, as the real providers do. */
+  function stoppableRun() {
+    const calls: { text: string; priority: string; resolve: (v: string) => void; signal: AbortSignal }[] = [];
+    const run = (text: string, signal: AbortSignal, _onText: (text: string) => void, priority: string) =>
+      new Promise<string>((resolve, reject) => {
+        calls.push({ text, priority, resolve, signal });
+        signal.addEventListener('abort', () => reject(new ProviderError('aborted', 'stopped')), { once: true });
+      });
+    return { run, calls };
+  }
+
+  it('stops the paragraphs being simplified, starts no others, and goes on in the same order', async () => {
+    const { run, calls } = stoppableRun();
+    const { states, onChange } = recorder();
+    const queue = startSimplifyQueue({ texts, indices: [1, 2, 3, 4], run, onChange });
+    calls[0]?.resolve('Een!');
+    await flush();
+    expect(calls.map((c) => c.text)).toEqual(['Een.', 'Twee.', 'Drie.']);
+
+    queue.pause();
+    await flush();
+    expect(calls[1]?.signal.aborted).toBe(true);
+    expect(calls[2]?.signal.aborted).toBe(true);
+    expect(calls).toHaveLength(3);
+    expect(states.get(1)).toEqual({ status: 'done', text: 'Een!' });
+    expect(states.get(2)).toEqual({ status: 'waiting' });
+    expect(states.get(3)).toEqual({ status: 'waiting' });
+    expect(states.get(4)).toEqual({ status: 'waiting' });
+
+    queue.resume();
+    await flush();
+    expect(calls.slice(3).map((c) => c.text)).toEqual(['Twee.', 'Drie.']);
+  });
+
+  it('still simplifies a paragraph the reader asks for, and only that one', async () => {
+    const { run, calls } = stoppableRun();
+    const { states, onChange } = recorder();
+    const queue = startSimplifyQueue({ texts, indices: [1, 2, 3, 4], run, onChange });
+    queue.pause();
+    await flush();
+
+    queue.startNow(4);
+    await flush();
+    expect(calls.at(-1)).toMatchObject({ text: 'Vier.', priority: 'user' });
+    calls.at(-1)?.resolve('Vier!');
+    await flush();
+    expect(states.get(4)).toEqual({ status: 'done', text: 'Vier!' });
+    expect(calls.filter((c) => !c.signal.aborted && c.text !== 'Vier.')).toHaveLength(0);
+  });
+
+  it('leaves running what the reader asked for', async () => {
+    const { run, calls } = stoppableRun();
+    const { onChange } = recorder();
+    const queue = startSimplifyQueue({ texts, indices: [1, 2, 3], run, onChange, concurrency: 1 });
+    queue.startNow(3);
+    await flush();
+    const asked = calls.find((c) => c.text === 'Drie.');
+    queue.pause();
+    expect(asked?.signal.aborted).toBe(false);
+    expect(calls.find((c) => c.text === 'Een.')?.signal.aborted).toBe(true);
+  });
+
+  it('does not show half an answer that arrives after the pause', async () => {
+    const { run, calls } = controllableRun();
+    const { states, onChange } = recorder();
+    const queue = startSimplifyQueue({ texts, indices: [1], run, onChange });
+    queue.pause();
+    calls[0]?.resolve('Ee');
+    await flush();
+    expect(states.get(1)).toEqual({ status: 'waiting' });
+  });
+
+  it('can start paused', () => {
+    const { run, calls } = stoppableRun();
+    const { states, onChange } = recorder();
+    startSimplifyQueue({ texts, indices: [1, 2], run, onChange, paused: true });
+    expect(calls).toHaveLength(0);
+    expect(states.get(1)).toEqual({ status: 'waiting' });
+  });
+
+  it('runs a paragraph the reader tries again while paused', async () => {
+    let fail = true;
+    const { run, calls } = stoppableRun();
+    const { states, onChange } = recorder();
+    const queue = startSimplifyQueue({
+      texts,
+      indices: [2],
+      onChange,
+      paused: true,
+      run: (text, signal, onText, priority) => {
+        if (!fail) return run(text, signal, onText, priority);
+        fail = false;
+        return Promise.reject(new ProviderError('timeout', 'slow'));
+      },
+    });
+    queue.startNow(2);
+    await flush();
+    expect(states.get(2)).toMatchObject({ status: 'error' });
+
+    queue.retry(2);
+    await flush();
+    expect(calls.at(-1)).toMatchObject({ text: 'Twee.', priority: 'user' });
+  });
+});
