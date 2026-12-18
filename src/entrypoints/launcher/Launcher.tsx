@@ -111,18 +111,18 @@ export function Launcher() {
 
   return (
     <main className="launcher">
-      <h1>ReadDial</h1>
-      <LevelButtons settings={settings} />
+      {/* The name and the level in one row: the window stays short. */}
+      <div className="launcher-top">
+        <h1>ReadDial</h1>
+        <LevelButtons settings={settings} />
+      </div>
       {body}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      <button type="button" className="button secondary" onClick={openPanel}>
-        Open side panel
-      </button>
-      <Footer settings={settings} />
+      <Footer settings={settings} onOpenPanel={openPanel} />
     </main>
   );
 }
@@ -146,11 +146,33 @@ function LevelButtons({ settings }: { settings: Settings }) {
   );
 }
 
-function Footer({ settings }: { settings: Settings }) {
+/** The side panel, as a link: the one big button is for this page. And what was spent this month. */
+function Footer({ settings, onOpenPanel }: { settings: Settings; onOpenPanel: () => void }) {
   const spend = useSpend();
+  const budget = settings.limits.monthlyBudgetUsd;
+  const share = spend && budget > 0 ? Math.min(1, spend.costUsd / budget) : spend ? 1 : 0;
   return (
-    <p className="hint launcher-footer">
-      Cloud{spend ? ` · $${formatUsd(spend.costUsd)} of $${formatUsd(settings.limits.monthlyBudgetUsd)} this month` : ''}
-    </p>
+    <div className="launcher-footer">
+      <button type="button" className="link-button" onClick={onOpenPanel}>
+        Open side panel
+      </button>
+      <div className="launcher-spend">
+        <p className="hint">
+          Cloud{spend ? ` · ${formatUsd(spend.costUsd)} of ${formatUsd(budget)} this month` : ''}
+        </p>
+        {spend && (
+          <div
+            className="meter"
+            role="meter"
+            aria-label="Share of monthly budget spent"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(share * 100)}
+          >
+            <div className="meter-fill" style={{ width: `${share * 100}%` }} />
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
