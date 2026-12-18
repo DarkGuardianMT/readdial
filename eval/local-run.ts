@@ -10,7 +10,7 @@ import { LATEST_PHRASE_PROMPT_VERSION, type PhrasePromptVersion } from '../src/l
 import type { HelpLanguage, Level } from '../src/lib/settings/schema';
 import { LOCAL_PROMPT_VERSION, type PromptVersion } from '../src/lib/simplify/prompts';
 import { simplifyParagraph } from '../src/lib/simplify/simplify';
-import type { EvalItem, PhraseItem } from './items';
+import type { EvalItem, EvalLanguage, PhraseItem } from './items';
 import type { TranslationRun } from './translation';
 
 export const LOCAL_RUN_FORMAT = 'readdial-local-eval-1';
@@ -48,6 +48,10 @@ export interface LoadTimes {
 export interface LocalModelRun {
   model: string;
   label: string;
+  /** What this run used; older files have it only once, for the whole file. */
+  language?: EvalLanguage;
+  level?: Level;
+  promptVersion?: PromptVersion;
   startedAt: string;
   load: LoadTimes;
   simplify: SimplifyAnswer[];
@@ -71,6 +75,12 @@ export interface LocalRunFile {
 export interface LocalEvalOptions {
   level: Level;
   helpLanguage: HelpLanguage;
+  /** The language of the data (default: nl). */
+  language?: EvalLanguage;
+  /** Default: the version local models use in the extension. */
+  promptVersion?: PromptVersion;
+  /** Also ask for phrase help (default: true). */
+  phrases?: boolean;
   signal?: AbortSignal;
   onProgress?: (done: number, total: number) => void;
 }
@@ -79,9 +89,10 @@ export interface LocalEvalOptions {
 export async function runLocalEval(
   provider: ChatProvider,
   data: { paragraphs: EvalItem[]; sentences: PhraseItem[] },
-  { level, helpLanguage, signal, onProgress }: LocalEvalOptions,
+  { level, helpLanguage, language = 'nl', promptVersion = LOCAL_PROMPT_VERSION, phrases: withPhrases = true, signal, onProgress }: LocalEvalOptions,
 ): Promise<Pick<LocalModelRun, 'simplify' | 'phrases'>> {
-  const total = data.paragraphs.length + data.sentences.length;
+  const sentences = withPhrases ? data.sentences : [];
+  const total = data.paragraphs.length + sentences.length;
   let done = 0;
   let last: { usage?: Usage; speed?: Speed } = {};
   // Also keeps the numbers of answers that turn out to be unusable.
@@ -117,8 +128,8 @@ export async function runLocalEval(
       await ask(item, async () => {
         const result = await simplifyParagraph(recording, item.text, {
           level,
-          language: 'nl',
-          promptVersion: LOCAL_PROMPT_VERSION,
+          language,
+          promptVersion,
           signal,
         });
         return { output: result.text, ...(result.askedAgain ? { askedAgain: true as const } : {}) };
@@ -126,12 +137,12 @@ export async function runLocalEval(
     );
   }
   const phrases: PhraseAnswer[] = [];
-  for (const item of data.sentences) {
+  for (const item of sentences) {
     phrases.push(
       await ask(item, async () => {
         const result = await analyzePhrases(recording, item.text, {
           level,
-          language: 'nl',
+          language,
           helpLanguage,
           promptVersion: LATEST_PHRASE_PROMPT_VERSION,
           signal,

@@ -9,7 +9,7 @@ import type { TranslationRun } from './translation';
 const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
 export function renderTranslationReport(file: LocalRunFile, translation: TranslationRun, items: PhraseItem[]): string {
-  const lines = [`# Chrome Translator for phrase meanings · nl → ${file.helpLanguage}`, ''];
+  const lines = [`# Chrome Translator for phrase meanings · ${translation.language ?? 'nl'} → ${file.helpLanguage}`, ''];
   lines.push('| | |', '| --- | --- |');
   lines.push(`| Browser | ${/Chrome\/\d+/.exec(file.userAgent)?.[0] ?? file.userAgent} |`);
   lines.push(`| Opening the translator | ${translation.createMs === undefined ? '–' : `${(translation.createMs / 1000).toFixed(1)} s`} |`);

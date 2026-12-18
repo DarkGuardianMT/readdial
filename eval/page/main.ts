@@ -8,14 +8,17 @@ import { checkLocalSupport } from '../../src/lib/local/support';
 import { LATEST_PHRASE_PROMPT_VERSION } from '../../src/lib/phrases/prompts';
 import { createWebLLMProvider } from '../../src/lib/providers/webllm';
 import { loadLocalModels } from '../../src/lib/settings/storage';
-import { LOCAL_PROMPT_VERSION } from '../../src/lib/simplify/prompts';
+import { LATEST_PROMPT_VERSION, LOCAL_PROMPT_VERSION, type PromptVersion } from '../../src/lib/simplify/prompts';
+import type { Level } from '../../src/lib/settings/schema';
 import { CLICKED_WAYS, type TranslateText } from '../../src/lib/phrases/clicked';
 import { chromeTranslatorApi, openTranslator, type Translator } from '../../src/lib/translate/chrome-translator';
 import { CLICKED_RUN_FORMAT, clicksFor, runClickedEval, type ClickedRunFile } from '../clicked-run';
 // Only the dev data: the test split stays out of reach here.
 import paragraphsRaw from '../data/dev.jsonl?raw';
 import sentencesRaw from '../data/phrases-dev.jsonl?raw';
-import { parseJsonl, type EvalItem, type PhraseItem } from '../items';
+import enParagraphsRaw from '../data/en-dev.jsonl?raw';
+import enSentencesRaw from '../data/en-phrases-dev.jsonl?raw';
+import { parseJsonl, type EvalItem, type EvalLanguage, type PhraseItem } from '../items';
 import { KEEP_ROUNDS, KEEP_RUN_FORMAT, runKeepEval, type KeepModelRun, type KeepRunFile } from '../keep-run';
 import { LOCAL_RUN_FORMAT, runLocalEval, type LoadTimes, type LocalRunFile } from '../local-run';
 import { translatePhrases, type TranslationRun } from '../translation';
@@ -24,10 +27,25 @@ import { translatePhrases, type TranslationRun } from '../translation';
 const LEVEL = 'B1';
 const HELP_LANGUAGE = 'tr';
 
-const data = {
-  paragraphs: parseJsonl<EvalItem>(paragraphsRaw, 'dev.jsonl'),
-  sentences: parseJsonl<PhraseItem>(sentencesRaw, 'phrases-dev.jsonl'),
+const DATA: Record<EvalLanguage, { paragraphs: EvalItem[]; sentences: PhraseItem[] }> = {
+  nl: {
+    paragraphs: parseJsonl<EvalItem>(paragraphsRaw, 'dev.jsonl'),
+    sentences: parseJsonl<PhraseItem>(sentencesRaw, 'phrases-dev.jsonl'),
+  },
+  en: {
+    paragraphs: parseJsonl<EvalItem>(enParagraphsRaw, 'en-dev.jsonl'),
+    sentences: parseJsonl<PhraseItem>(enSentencesRaw, 'en-phrases-dev.jsonl'),
+  },
 };
+/** The clicked-word and rule-sentence comparisons use the Dutch data only. */
+const data = DATA.nl;
+
+/** The prompts the top section can use. */
+const PROMPT_CHOICES: { version: PromptVersion; label: string }[] = [
+  { version: LOCAL_PROMPT_VERSION, label: `${LOCAL_PROMPT_VERSION}: what local models use in the extension` },
+  { version: 'v6', label: 'v6: v2 with the new A2 text (candidate for local models)' },
+  { version: LATEST_PROMPT_VERSION, label: `${LATEST_PROMPT_VERSION}: what cloud models use` },
+];
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -41,6 +59,10 @@ const runClickedButton = element<HTMLButtonElement>('run-clicked');
 const saveClickedButton = element<HTMLButtonElement>('save-clicked');
 const runKeepButton = element<HTMLButtonElement>('run-keep');
 const saveKeepButton = element<HTMLButtonElement>('save-keep');
+const languageSelect = element<HTMLSelectElement>('language');
+const levelSelect = element<HTMLSelectElement>('level');
+const promptSelect = element<HTMLSelectElement>('prompt');
+const phrasesBox = element<HTMLInputElement>('phrases');
 const status = element('status');
 const bar = element<HTMLProgressElement>('progress');
 
@@ -60,6 +82,7 @@ function show(text: string, progress?: number): void {
 /** One run at a time: two loaded models may not fit on the graphics card. */
 function setRunning(running: boolean): void {
   for (const button of [runButton, runClickedButton, runKeepButton]) button.disabled = running;
+  for (const input of [languageSelect, levelSelect, promptSelect, phrasesBox]) input.disabled = running;
   stopButton.disabled = !running;
 }
 
@@ -131,29 +154,49 @@ async function load(model: LocalModelId): Promise<LoadTimes> {
   };
 }
 
+/** The choices of the top section. */
+function setup(): { language: EvalLanguage; level: Level; promptVersion: PromptVersion; phrases: boolean } {
+  return {
+    language: languageSelect.value as EvalLanguage,
+    level: levelSelect.value as Level,
+    promptVersion: promptSelect.value as PromptVersion,
+    phrases: phrasesBox.checked,
+  };
+}
+
+function describeSetup(): void {
+  const { language, level, promptVersion, phrases } = setup();
+  const chosen = DATA[language];
+  element('data').textContent =
+    `${chosen.paragraphs.length} ${language === 'en' ? 'English' : 'Dutch'} paragraphs to simplify to ${level} with prompt ${promptVersion}` +
+    `${phrases ? ` and ${chosen.sentences.length} sentences for phrase help` : ''}, per model. Nothing is sent anywhere.`;
+}
+
 /** Chrome only opens the translator right after a click, so call this first. */
-async function startTranslator(signal: AbortSignal) {
+async function startTranslator(signal: AbortSignal, language: EvalLanguage) {
   const api = chromeTranslatorApi();
   if (!api) throw new Error('This browser has no built-in Translator.');
   const start = performance.now();
   const translator = await openTranslator(
     api,
-    { from: 'nl', to: HELP_LANGUAGE },
+    { from: language, to: HELP_LANGUAGE },
     { signal, onProgress: (progress) => show('Chrome Translator: downloading the languages…', progress) },
   );
   return { translator, createMs: Math.round(performance.now() - start) };
 }
 
-async function translateAll(opening: ReturnType<typeof startTranslator>, signal: AbortSignal): Promise<void> {
+async function translateAll(opening: ReturnType<typeof startTranslator>, language: EvalLanguage, signal: AbortSignal): Promise<void> {
   try {
     show('Chrome Translator: translating the phrases…');
     const { translator, createMs } = await opening;
-    translation = { createMs, ...(await translatePhrases((text) => translator.translate(text), data.sentences, runs, signal)) };
+    const sameLanguage = runs.filter((run) => (run.language ?? 'nl') === language);
+    const translated = await translatePhrases((text) => translator.translate(text), DATA[language].sentences, sameLanguage, signal);
+    translation = { language, createMs, ...translated };
     translator.destroy();
     log(`Chrome Translator: done, ${translation.ms.length} translations.`);
   } catch (error) {
     signal.throwIfAborted();
-    translation = { error: String(error), ms: [], expected: [], found: [] };
+    translation = { language, error: String(error), ms: [], expected: [], found: [] };
     log(`Chrome Translator: ${String(error)}`);
   }
   saveButton.disabled = false;
@@ -162,7 +205,8 @@ async function translateAll(opening: ReturnType<typeof startTranslator>, signal:
 async function run(): Promise<void> {
   const chosen = [...document.querySelectorAll<HTMLInputElement>('#models input:checked')].map((input) => input.value);
   const { signal } = (controller = new AbortController());
-  const opening = element<HTMLInputElement>('translate').checked ? startTranslator(signal) : undefined;
+  const { language, level, promptVersion, phrases } = setup();
+  const opening = element<HTMLInputElement>('translate').checked && phrases ? startTranslator(signal, language) : undefined;
   opening?.catch(() => {}); // Reported by translateAll.
   setRunning(true);
   await showModels();
@@ -172,13 +216,16 @@ async function run(): Promise<void> {
       const startedAt = new Date().toISOString();
       try {
         const times = await load(id);
-        const answers = await runLocalEval(createWebLLMProvider({ model: id, engine: localEngine }), data, {
-          level: LEVEL,
+        const answers = await runLocalEval(createWebLLMProvider({ model: id, engine: localEngine }), DATA[language], {
+          level,
           helpLanguage: HELP_LANGUAGE,
+          language,
+          promptVersion,
+          phrases,
           signal,
           onProgress: (done, total) => show(`${label}: ${done} of ${total} answers`, done / total),
         });
-        runs.push({ model: id, label, startedAt, load: times, ...answers });
+        runs.push({ model: id, label, startedAt, language, level, promptVersion, load: times, ...answers });
         const failed = [...answers.simplify, ...answers.phrases].filter((answer) => answer.error).length;
         log(`${label}: done, ${failed} failed.`);
         saveButton.disabled = false;
@@ -187,7 +234,7 @@ async function run(): Promise<void> {
         log(`${label}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    if (opening) await translateAll(opening, signal);
+    if (opening) await translateAll(opening, language, signal);
     show(runs.length > 0 || translation ? 'Done. Click "Save results".' : 'No results.');
   } catch {
     show('Stopped.');
@@ -340,8 +387,9 @@ function save(): void {
 }
 
 async function start(): Promise<void> {
-  element('data').textContent =
-    `${data.paragraphs.length} paragraphs to simplify to ${LEVEL} and ${data.sentences.length} sentences for phrase help, per model. Nothing is sent anywhere.`;
+  for (const { version, label } of PROMPT_CHOICES) promptSelect.add(new Option(label, version));
+  for (const input of [languageSelect, levelSelect, promptSelect, phrasesBox]) input.addEventListener('change', describeSetup);
+  describeSetup();
   const clicks = data.sentences.reduce((sum, item) => sum + clicksFor(item).length, 0);
   element('clicked-data').textContent =
     `Clicks the first word of each of the ${clicks} expected phrases and explains it in ${CLICKED_WAYS.length} ways (${clicks * CLICKED_WAYS.length} answers per model), with Chrome's built-in Translator. Nothing is sent anywhere.`;

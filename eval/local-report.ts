@@ -55,18 +55,23 @@ export function writeLocalReports(path: string, outDir: string): string[] {
     return [writeReport(outDir, `${date}-keep-rules-${json.promptVersion}-dev`, renderKeepReport(json, loadSplit('dev')), json)];
   }
   const file = parseLocalRunFile(raw);
-  const { level, helpLanguage, promptVersion, phrasePromptVersion } = file;
+  const { helpLanguage, phrasePromptVersion } = file;
   const written: string[] = [];
   for (const run of file.runs) {
+    // Older files say these once for the whole file.
+    const language = run.language ?? 'nl';
+    const level = run.level ?? file.level;
+    const promptVersion = run.promptVersion ?? file.promptVersion;
+    const prefix = language === 'nl' ? '' : `${language}-`;
     const startedAt = new Date(run.startedAt);
     const providerLabel = `${run.label} on this device (WebLLM)`;
     const slug = `local-${modelFileName(run.model)}`;
     const source = { gpu: file.gpu, userAgent: file.userAgent, load: run.load };
 
-    const results = matchAnswers(loadSplit('dev'), run.simplify).map(([item, answer]): ItemResult => {
+    const results = matchAnswers(loadSplit('dev', language), run.simplify).map(([item, answer]): ItemResult => {
       const { output, error, usage, ms } = answer;
       if (output === undefined) return { item, error: error ?? 'no answer', usage, ms };
-      return { item, output, checks: runChecks(item.text, output), model: run.model, usage, ms };
+      return { item, output, checks: runChecks(item.text, output, language), model: run.model, usage, ms };
     });
     if (results.length > 0) {
       const report = renderReport({
@@ -77,16 +82,17 @@ export function writeLocalReports(path: string, outDir: string): string[] {
         promptVersion,
         requestedModel: run.model,
         providerLabel,
+        language,
         facts: facts(file, run, run.simplify),
         results,
       });
-      const base = `${localDate(startedAt)}-prompt-${promptVersion}-dev-${level}-${slug}`;
+      const base = `${localDate(startedAt)}-${prefix}prompt-${promptVersion}-dev-${level}-${slug}`;
       written.push(
-        writeReport(outDir, base, report, { startedAt, split: 'dev', level, promptVersion, model: run.model, ...source, results }),
+        writeReport(outDir, base, report, { startedAt, language, split: 'dev', level, promptVersion, model: run.model, ...source, results }),
       );
     }
 
-    const runs = matchAnswers(loadPhraseItems(), run.phrases).map(([item, answer]): PhraseRun => {
+    const runs = matchAnswers(loadPhraseItems(language), run.phrases).map(([item, answer]): PhraseRun => {
       const { phrases, dropped, error, usage, ms } = answer;
       if (phrases === undefined) return { item, error: error ?? 'no answer', usage, ms };
       return { item, phrases, dropped, expected: checkExpected(item, phrases), model: run.model, usage, ms };
@@ -98,15 +104,17 @@ export function writeLocalReports(path: string, outDir: string): string[] {
         level,
         helpLanguage,
         promptVersion: phrasePromptVersion,
+        language,
         requestedModel: run.model,
         providerLabel,
         facts: facts(file, run, run.phrases),
         runs,
       });
-      const base = `${localDate(startedAt)}-phrases-${phrasePromptVersion}-${level}-${helpLanguage}-${slug}`;
+      const base = `${localDate(startedAt)}-${prefix}phrases-${phrasePromptVersion}-${level}-${helpLanguage}-${slug}`;
       written.push(
         writeReport(outDir, base, report, {
           startedAt,
+          language,
           level,
           helpLanguage,
           promptVersion: phrasePromptVersion,
@@ -119,8 +127,12 @@ export function writeLocalReports(path: string, outDir: string): string[] {
   }
   if (file.translation) {
     const { translation } = file;
-    const base = `${localDate(new Date(file.runs[0]?.startedAt ?? Date.now()))}-phrases-${helpLanguage}-chrome-translator`;
-    written.push(writeReport(outDir, base, renderTranslationReport(file, translation, loadPhraseItems()), translation));
+    const language = translation.language ?? 'nl';
+    const prefix = language === 'nl' ? '' : `${language}-`;
+    const base = `${localDate(new Date(file.runs[0]?.startedAt ?? Date.now()))}-${prefix}phrases-${helpLanguage}-chrome-translator`;
+    // The runs of other languages have no answers to these sentences.
+    const sameLanguage = { ...file, runs: file.runs.filter((run) => (run.language ?? 'nl') === language) };
+    written.push(writeReport(outDir, base, renderTranslationReport(sameLanguage, translation, loadPhraseItems(language)), translation));
   }
   return written;
 }

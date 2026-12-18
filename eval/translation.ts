@@ -2,12 +2,14 @@
 // help: the model finds the phrase, Chrome translates its dictionary form.
 // Pure module: the translate function is passed in.
 
-import type { PhraseItem } from './items';
+import type { EvalLanguage, PhraseItem } from './items';
 import type { LocalModelRun } from './local-run';
 
 export type Translate = (text: string) => Promise<string>;
 
 export interface TranslationRun {
+  /** The language translated from (default: nl). */
+  language?: EvalLanguage;
   /** Why there are no translations, e.g. the browser does not have them. */
   error?: string;
   /** Opening the translator, with the download of the language pack if needed. */

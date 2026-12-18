@@ -239,6 +239,18 @@ export function SIMPLIFY_PROMPT_V5(level: Level, language: PageLanguage): string
   return v4.replace(LEVEL_DESCRIPTORS_V1[level], () => LEVEL_DESCRIPTORS_V5[level]);
 }
 
+/**
+ * Version 6, a candidate for local models: version 2 with the A2 text of
+ * version 5. Local models stay on v2 because the rule 4 of v3/v4 gave Qwen new
+ * errors; this keeps that rule 4 and changes only the A2 text. Not measured
+ * yet, not used by the extension.
+ */
+export function SIMPLIFY_PROMPT_V6(level: Level, language: PageLanguage): string {
+  const v2 = SIMPLIFY_PROMPT_V2(level, language);
+  if (!v2.includes(LEVEL_DESCRIPTORS_V1[level])) throw new Error('Prompt v2 changed: level text not found.');
+  return v2.replace(LEVEL_DESCRIPTORS_V1[level], () => LEVEL_DESCRIPTORS_V5[level]);
+}
+
 /** Version 2 with its rule 4 replaced by another one. */
 function withRule4(v2: string, language: PageLanguage, rule: string): string {
   const ruleV1 = keepRuleV1(language);
@@ -252,6 +264,7 @@ export const SIMPLIFY_PROMPTS = {
   v3: SIMPLIFY_PROMPT_V3,
   v4: SIMPLIFY_PROMPT_V4,
   v5: SIMPLIFY_PROMPT_V5,
+  v6: SIMPLIFY_PROMPT_V6,
 } as const;
 
 /** Versions whose paragraph goes between page-text markers. */

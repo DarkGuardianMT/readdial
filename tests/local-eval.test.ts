@@ -154,3 +154,37 @@ describe('median', () => {
     expect(median([4, 1, 2, 3])).toBe(2.5);
   });
 });
+
+describe('local runs in English and with another prompt', () => {
+  let dir: string;
+  beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'readdial-'))));
+  afterEach(() => rmSync(dir, { recursive: true }));
+
+  it('asks in the language and with the prompt of the run, and names the reports after them', async () => {
+    const english = { paragraphs: loadSplit('dev', 'en').slice(0, 2), sentences: loadPhraseItems('en').slice(0, 1) };
+    const systems: string[] = [];
+    const provider = fakeProvider(async (messages) => {
+      systems.push(messages[0]?.content ?? '');
+      return { text: messages.at(-1)?.content ?? '', model: 'fake', finishReason: 'stop' };
+    });
+    const answers = await runLocalEval(provider, english, { ...options, level: 'A2', language: 'en', promptVersion: 'v6', phrases: false });
+    expect(answers.phrases).toEqual([]);
+    expect(systems[0]).toContain('English');
+    expect(systems[0]).toContain('Simplifying is not shortening');
+
+    const file: LocalRunFile = {
+      format: LOCAL_RUN_FORMAT,
+      gpu: 'nvidia lovelace',
+      userAgent: 'Chrome/156',
+      ...options,
+      promptVersion: 'v2',
+      phrasePromptVersion: 'v2',
+      runs: [{ model: 'Qwen3.5-4B-q4f16_1-MLC', label: 'Qwen3.5 4B', startedAt: '2026-12-18T12:00:00.000Z', language: 'en', level: 'A2', promptVersion: 'v6', load: { loadMs: 1, prepareMs: 1 }, ...answers }],
+    };
+    const path = join(dir, 'saved.json');
+    writeFileSync(path, JSON.stringify(file));
+    expect(writeLocalReports(path, dir).map((written) => basename(written))).toEqual([
+      '2026-12-18-en-prompt-v6-dev-A2-local-qwen3.5-4b-q4f16-1-mlc.md',
+    ]);
+  });
+});

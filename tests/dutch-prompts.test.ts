@@ -27,9 +27,16 @@ describe('Dutch prompts', () => {
   });
 
   it('version 5 changes only A2, and is unchanged', async () => {
-    expect(PROMPT_VERSIONS).toEqual(['v1', 'v2', 'v3', 'v4', 'v5']);
+    expect(PROMPT_VERSIONS).toEqual(['v1', 'v2', 'v3', 'v4', 'v5', 'v6']);
     for (const level of ['B1', 'B2'] as const) expect(SIMPLIFY_PROMPTS.v5(level, 'nl')).toBe(SIMPLIFY_PROMPTS.v4(level, 'nl'));
     await expect(section('simplify v5 A2', SIMPLIFY_PROMPTS.v5('A2', 'nl'))).toMatchFileSnapshot('./__snapshots__/dutch-simplify-prompt-v5.txt');
+  });
+
+  it('version 6 is version 2 with the A2 text of version 5', () => {
+    for (const level of ['B1', 'B2'] as const) expect(SIMPLIFY_PROMPTS.v6(level, 'nl')).toBe(SIMPLIFY_PROMPTS.v2(level, 'nl'));
+    const v6 = SIMPLIFY_PROMPTS.v6('A2', 'nl');
+    expect(v6).toContain('Simplifying is not shortening');
+    expect(v6).toContain('4. Keep every negation');
   });
 
   it('phrase prompts are unchanged', async () => {
