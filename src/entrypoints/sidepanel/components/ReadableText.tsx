@@ -4,6 +4,8 @@ import { phraseLabel, segmentText, sentenceAt, sentenceSpanAt, stepWord, wordAt 
 import type { HelpLanguage } from '@/lib/settings/schema';
 import type { TranslationState } from '@/lib/translate/chrome-translator';
 import type { PhraseHelp } from '../hooks/usePhraseHelp';
+import { useUiText } from '../ui-text';
+import type { UiText } from '@/lib/i18n';
 import { GoogleTranslateLink } from './GoogleTranslateLink';
 
 interface ReadableTextProps {
@@ -45,6 +47,7 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
   const [notFound, setNotFound] = useState<string | null>(null);
   /** Where the reader clicked last, for the sentence translation. */
   const [clicked, setClicked] = useState<number | null>(null);
+  const t = useUiText();
   const cardId = useId();
   const keysId = useId();
   /** The word the keyboard cursor is on (its start), and whether the paragraph has the focus. */
@@ -224,7 +227,7 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
 
       {phraseHelp.available && (
         <span id={keysId} className="visually-hidden">
-          Choose a word with the arrow keys and press Enter to explain it.
+          {t.phrase.keys}
         </span>
       )}
 
@@ -233,7 +236,7 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
           {actions}
           {showExplain && (
             <button type="button" className="link-button" onClick={() => phraseHelp.analyze(text)}>
-              Explain phrases
+              {t.phrase.explain}
             </button>
           )}
         </div>
@@ -241,7 +244,7 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
 
       {state?.status === 'loading' && (
         <p className="hint" role="status">
-          Looking up phrases…
+          {t.phrase.looking}
         </p>
       )}
       {state?.status === 'error' && (
@@ -251,21 +254,21 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
       )}
 
       {cardOpen && (
-        <div className="phrase-card" id={cardId} role="region" aria-label="Phrase help" aria-live="polite">
+        <div className="phrase-card" id={cardId} role="region" aria-label={t.phrase.region} aria-live="polite">
           {shown ? (
             <PhraseDetails phrase={shown} words={phraseLabel(text, shown.spans)} lang={lang} helpLanguage={helpLanguage} />
           ) : (
-            notFound && <p className="hint">No explanation was found for “{notFound}”.</p>
+            notFound && <p className="hint">{t.phrase.notFound(notFound)}</p>
           )}
           {translation && <SentenceTranslation state={translation} helpLanguage={helpLanguage} />}
           <div className="phrase-card-actions">
             {cardSentence && (
               <GoogleTranslateLink text={cardSentence} from={lang} to={helpLanguage}>
-                Open the sentence in Google Translate
+                {t.phrase.openSentence}
               </GoogleTranslateLink>
             )}
             <button type="button" className="link-button phrase-close" onClick={close}>
-              Close
+              {t.phrase.close}
             </button>
           </div>
         </div>
@@ -309,30 +312,31 @@ function PhraseDetails({
 }
 
 function SentenceTranslation({ state, helpLanguage }: { state: TranslationState; helpLanguage: HelpLanguage }) {
+  const t = useUiText();
   return (
     <div className="sentence-translation">
-      <p className="sentence-label">The whole sentence, translated by Chrome</p>
+      <p className="sentence-label">{t.phrase.sentenceLabel}</p>
       {state.status === 'done' ? (
         <p className="sentence-text" lang={helpLanguage}>
           {state.text}
         </p>
       ) : (
-        <p className="hint">{describeProgress(state)}</p>
+        <p className="hint">{describeProgress(t, state)}</p>
       )}
     </div>
   );
 }
 
-function describeProgress(state: Exclude<TranslationState, { status: 'done' }>): string {
+function describeProgress(t: UiText, state: Exclude<TranslationState, { status: 'done' }>): string {
   switch (state.status) {
     case 'preparing':
       return state.progress === undefined
-        ? 'Getting the translator ready…'
-        : `Chrome is downloading the languages, only this once… ${Math.round(state.progress * 100)}%`;
+        ? t.phrase.translatorReady
+        : t.phrase.downloadingLanguages(Math.round(state.progress * 100));
     case 'translating':
-      return 'Translating…';
+      return t.phrase.translating;
     case 'error':
-      return 'Chrome could not translate this sentence. Close this and click again to retry.';
+      return t.phrase.translateFailed;
   }
 }
 

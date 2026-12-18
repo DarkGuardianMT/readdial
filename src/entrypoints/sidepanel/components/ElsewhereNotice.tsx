@@ -2,6 +2,7 @@ import { moveModelHere } from '@/lib/local/local-engine';
 import { getLocalModel, type LocalModelId } from '@/lib/local/models';
 import { describeProviderError } from '@/lib/providers/errors';
 import { useEngineStatus } from '../hooks/useLocalModel';
+import { useUiText } from '../ui-text';
 
 /**
  * The local model runs in another window, and only one window may use the
@@ -9,6 +10,7 @@ import { useEngineStatus } from '../hooks/useLocalModel';
  * show Retry).
  */
 export function ElsewhereNotice({ model }: { model: LocalModelId }) {
+  const t = useUiText();
   const status = useEngineStatus();
   if (status.kind !== 'error' || status.error.kind !== 'elsewhere') return null;
   return (
@@ -16,7 +18,7 @@ export function ElsewhereNotice({ model }: { model: LocalModelId }) {
       <p>{describeProviderError(status.error)}</p>
       <div className="notice-actions">
         <button type="button" className="button" onClick={() => void moveModelHere(model).catch(() => {})}>
-          Use {getLocalModel(model).label} in this window
+          {t.smaller.inThisWindow(getLocalModel(model).label)}
         </button>
       </div>
     </div>

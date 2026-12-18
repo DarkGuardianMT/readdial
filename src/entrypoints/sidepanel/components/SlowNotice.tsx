@@ -4,6 +4,7 @@ import { speedAdvice } from '@/lib/local/speed';
 import type { Settings } from '@/lib/settings/schema';
 import { closeSlowNotice, loadSlowNoticeClosed, updateSettings } from '@/lib/settings/storage';
 import { useSpeedSamples } from '../hooks/useLocalModel';
+import { useUiText } from '../ui-text';
 
 const SMALLER: LocalModelId = 'Qwen3.5-2B-q4f16_1-MLC';
 
@@ -13,6 +14,7 @@ const SMALLER: LocalModelId = 'Qwen3.5-2B-q4f16_1-MLC';
  * closed it stays closed for that model.
  */
 export function SlowNotice({ settings, onOpenSettings }: { settings: Settings; onOpenSettings: () => void }) {
+  const t = useUiText();
   const samples = useSpeedSamples();
   const [closed, setClosed] = useState<LocalModelId[] | null>(null);
   useEffect(() => {
@@ -31,22 +33,20 @@ export function SlowNotice({ settings, onOpenSettings }: { settings: Settings; o
   return (
     <div className="notice slow-notice" role="status">
       <p>
-        {getLocalModel(model).label} needs about {Math.round(advice.seconds)} seconds per paragraph on this computer.{' '}
-        {advice.suggestion === 'smaller'
-          ? `${getLocalModel(SMALLER).label} is smaller and faster, but its word help is weaker; a cloud model is faster and better, but the text leaves this computer.`
-          : 'A cloud model would be much faster, but the text leaves this computer.'}
+        {t.slow.seconds(getLocalModel(model).label, Math.round(advice.seconds))}
+        {advice.suggestion === 'smaller' ? t.slow.smaller(getLocalModel(SMALLER).label) : t.slow.cloud}
       </p>
       <div className="notice-actions">
         {advice.suggestion === 'smaller' && (
           <button type="button" className="button secondary" onClick={() => void updateSettings({ localModel: SMALLER })}>
-            Use {getLocalModel(SMALLER).label}
+            {t.slow.use(getLocalModel(SMALLER).label)}
           </button>
         )}
         <button type="button" className="button secondary" onClick={onOpenSettings}>
-          Open Settings
+          {t.slow.openSettings}
         </button>
         <button type="button" className="link-button" onClick={close}>
-          Keep {getLocalModel(model).label}
+          {t.slow.keep(getLocalModel(model).label)}
         </button>
       </div>
     </div>

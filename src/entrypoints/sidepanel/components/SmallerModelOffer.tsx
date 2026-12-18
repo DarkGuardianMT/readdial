@@ -3,12 +3,14 @@ import { getLocalModel, formatGigabytes } from '@/lib/local/models';
 import type { Settings } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { useEngineStatus } from '../hooks/useLocalModel';
+import { useUiText } from '../ui-text';
 
 /**
  * When the chosen local model failed on this graphics card, usually for lack
  * of graphics memory: offers the smaller model in one click.
  */
 export function SmallerModelOffer({ settings }: { settings: Settings }) {
+  const t = useUiText();
   const status = useEngineStatus();
   if (settings.provider !== 'webllm' || status.kind !== 'error' || status.model !== settings.localModel) return null;
   const offer = smallerModelAfter(status.error, settings.localModel);
@@ -18,14 +20,18 @@ export function SmallerModelOffer({ settings }: { settings: Settings }) {
   return (
     <div className="notice smaller-offer" role="alert">
       <p>
-        {current.label} could not run on this graphics card
-        {offer.memory ? ', most likely because it has too little graphics memory' : ''}. {current.label} needs about{' '}
-        {formatGigabytes(current.vramMb * 1e6)} of it; {smaller.label} needs about {formatGigabytes(smaller.vramMb * 1e6)} and
-        is a {formatGigabytes(smaller.downloadBytes)} download. Its word help is weaker.
+        {t.smaller.failed(
+          current.label,
+          offer.memory,
+          formatGigabytes(current.vramMb * 1e6),
+          smaller.label,
+          formatGigabytes(smaller.vramMb * 1e6),
+          formatGigabytes(smaller.downloadBytes),
+        )}
       </p>
       <div className="notice-actions">
         <button type="button" className="button" onClick={() => void updateSettings({ localModel: offer.model })}>
-          Use {smaller.label}
+          {t.smaller.use(smaller.label)}
         </button>
       </div>
     </div>

@@ -2,6 +2,7 @@
 // Pure module: no browser APIs, so it can be unit-tested and reused by Node scripts.
 
 import { LOCAL_MODELS, isLocalModelId, type LocalModelId } from '../local/models';
+import { uiText } from '../i18n';
 
 export const LEVELS = ['A2', 'B1', 'B2'] as const;
 export type Level = (typeof LEVELS)[number];
@@ -92,18 +93,18 @@ export function validateSettings(settings: Settings): SettingsErrors {
 
   const model = settings.model.trim();
   if (model !== '' && /\s/.test(model)) {
-    errors.model = 'Model id cannot contain spaces.';
+    errors.model = uiText().settings.errorSpaces;
   }
 
   for (const key of Object.keys(LIMIT_RANGES) as (keyof Limits)[]) {
     const value = settings.limits[key];
     const { min, max } = LIMIT_RANGES[key];
     if (!Number.isFinite(value)) {
-      errors[key] = 'Enter a number.';
+      errors[key] = uiText().settings.errorNumber;
     } else if (value < min || value > max) {
-      errors[key] = `Must be between ${min} and ${max}.`;
+      errors[key] = uiText().settings.errorRange(min, max);
     } else if (key !== 'monthlyBudgetUsd' && !Number.isInteger(value)) {
-      errors[key] = 'Must be a whole number.';
+      errors[key] = uiText().settings.errorWhole;
     }
   }
 

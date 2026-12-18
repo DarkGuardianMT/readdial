@@ -4,15 +4,30 @@ import { isSetupComplete } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { LevelPicker } from './components/LevelPicker';
 import { useEngineStatus } from './hooks/useLocalModel';
-import { useSettings } from './hooks/useSettings';
+import { useSettings, type SettingsState } from './hooks/useSettings';
 import { nextTab, TABS, type Tab } from './tabs';
+import { UiTextProvider, useUiText } from './ui-text';
 import { ReaderView } from './views/ReaderView';
 import { SettingsView } from './views/SettingsView';
 
 
 export function App() {
-  const [tab, setTab] = useState<Tab>('reader');
   const state = useSettings();
+  // ReadDial's own words follow "Explain words in"; English until the settings are read.
+  const language = state.status === 'ready' ? state.settings.helpLanguage : 'en';
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+  return (
+    <UiTextProvider language={language}>
+      <Panel state={state} />
+    </UiTextProvider>
+  );
+}
+
+function Panel({ state }: { state: SettingsState }) {
+  const [tab, setTab] = useState<Tab>('reader');
+  const t = useUiText();
   const engineKind = useEngineStatus().kind;
   const provider = state.status === 'ready' ? state.settings.provider : null;
 
@@ -30,7 +45,7 @@ export function App() {
         <nav
           className="tabs"
           role="tablist"
-          aria-label="Views"
+          aria-label={t.app.views}
           onKeyDown={(event) => {
             const next = nextTab(tab, event.key);
             if (!next) return;
@@ -39,7 +54,7 @@ export function App() {
             document.getElementById(`tab-${next}`)?.focus();
           }}
         >
-          {TABS.map(({ id, label }) => (
+          {TABS.map((id) => (
             <button
               key={id}
               type="button"
@@ -51,7 +66,7 @@ export function App() {
               className="tab"
               onClick={() => setTab(id)}
             >
-              {label}
+              {t.app[id]}
             </button>
           ))}
         </nav>
@@ -62,7 +77,7 @@ export function App() {
 
       {state.status === 'loading' ? (
         <main className="app-main">
-          <p className="placeholder">Loading…</p>
+          <p className="placeholder">{t.app.loading}</p>
         </main>
       ) : (
         // Both views stay mounted and the inactive one is hidden, so switching

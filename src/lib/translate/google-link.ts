@@ -5,6 +5,8 @@
 // itself never calls Google Translate (its unofficial endpoints are not for
 // apps), and it does not show Google's logo (that needs Google's permission).
 
+import { uiText, type UiText } from '@/lib/i18n';
+
 /** Google Translate's text box takes at most 5000 characters. */
 export const GOOGLE_TRANSLATE_MAX_CHARS = 5000;
 
@@ -34,11 +36,9 @@ export function googleTranslateUrl(text: string, from: string | undefined, to: s
 }
 
 /** Tells the reader what the link does before they click it. */
-export function googleTranslateTitle(text: string): string {
-  const note =
-    'Opens Google Translate in a new tab. The text goes to Google and is part of the page’s address, so it can stay in your browser history.';
+export function googleTranslateTitle(text: string, t: UiText = uiText()): string {
   const whole = text.replace(/\s+/g, ' ').trim();
   return whole.length > GOOGLE_TRANSLATE_MAX_CHARS
-    ? `${note} Google Translate takes at most ${GOOGLE_TRANSLATE_MAX_CHARS} characters; the rest is left out.`
-    : note;
+    ? `${t.google.linkTitle}${t.google.linkTooLong(GOOGLE_TRANSLATE_MAX_CHARS)}`
+    : t.google.linkTitle;
 }

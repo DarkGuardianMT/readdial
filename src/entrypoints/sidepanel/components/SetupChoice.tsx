@@ -6,6 +6,7 @@ import { useLocalSupport, useSetupAdvice } from '../hooks/useLocalModel';
 import { ConnectOpenRouter } from './ConnectOpenRouter';
 import { LocalModelDownload } from './LocalModelDownload';
 import { SmallerModelOffer } from './SmallerModelOffer';
+import { useUiText } from '../ui-text';
 
 interface SetupChoiceProps {
   settings: Settings;
@@ -19,6 +20,7 @@ interface SetupChoiceProps {
  * run it and for readers who want better quality.
  */
 export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoiceProps) {
+  const t = useUiText();
   const support = useLocalSupport();
   const device = useSetupAdvice();
   const advice = device?.advice;
@@ -32,18 +34,15 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
 
   return (
     <section className="setup" aria-labelledby="setup-title">
-      <h2 id="setup-title">Choose how ReadDial simplifies text</h2>
+      <h2 id="setup-title">{t.setup.title}</h2>
 
       <div className="setup-option">
-        <h3>On this device</h3>
+        <h3>{t.setup.local}</h3>
         {support?.ok === false ? (
-          <p>{support.reason} Use a cloud model instead.</p>
+          <p>{t.setup.localCannot(support.reason)}</p>
         ) : (
           <>
-            <p>
-              Free, no account. The text is simplified on your computer and not sent anywhere for that. It makes more mistakes than a cloud model:
-              check the original when it matters.
-            </p>
+            <p>{t.setup.localText}</p>
             <SmallerModelOffer settings={settings} />
             {support && (
               <LocalModelDownload
@@ -55,20 +54,18 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
             {device && (
               <div className="device-advice">
                 <p className="device-line">
-                  This computer: {describeGpu(device.signals)}
-                  {device.signals.memoryGb !== null &&
-                    `, ${device.signals.memoryGb >= 8 ? '8 GB or more' : `about ${device.signals.memoryGb} GB`} of memory`}
-                  .
+                  {t.setup.thisComputer(describeGpu(device.signals))}
+                  {device.signals.memoryGb !== null && t.setup.memory(device.signals.memoryGb)}.
                 </p>
                 {advice?.choice === 'cloud' ? (
                   <p>
-                    <strong>The cloud is suggested.</strong> {advice.reasons.join(' ')}
+                    <strong>{t.setup.cloudSuggested}</strong> {advice.reasons.join(' ')}
                   </p>
                 ) : (
                   advice && (
                     <p>
                       <strong>
-                        {advice.confidence === 'likely' ? 'Suggested' : 'Probably best'}: {getLocalModel(advice.model).label}.
+                        {advice.confidence === 'likely' ? t.setup.suggested : t.setup.probablyBest}: {getLocalModel(advice.model).label}.
                       </strong>{' '}
                       {advice.reasons.join(' ')}
                     </p>
@@ -80,10 +77,10 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
                     className="link-button"
                     onClick={() => void updateSettings({ localModel: advice.model })}
                   >
-                    Use {getLocalModel(advice.model).label} instead of {getLocalModel(settings.localModel).label}
+                    {t.setup.useInstead(getLocalModel(advice.model).label, getLocalModel(settings.localModel).label)}
                   </button>
                 )}
-                <p className="hint">This is a guess. Once it runs, ReadDial tells you if reading is slow.</p>
+                <p className="hint">{t.setup.guess}</p>
               </div>
             )}
           </>
@@ -91,21 +88,18 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
       </div>
 
       <div className="setup-option">
-        <h3>In the cloud</h3>
-        <p>
-          Better quality and faster on most computers. You need an OpenRouter account, and the paragraphs you read
-          are sent to OpenRouter.
-        </p>
+        <h3>{t.setup.cloud}</h3>
+        <p>{t.setup.cloudText}</p>
         <ConnectOpenRouter settings={settings} hasKey={false} primary={cloudFirst} />
         <p className="hint">
-          Have a key already?{' '}
+          {t.setup.haveKey}{' '}
           <button type="button" className="link-button" onClick={() => void chooseCloud()}>
-            Paste it in Settings
+            {t.setup.pasteInSettings}
           </button>
         </p>
       </div>
 
-      <p className="hint">You can change this later in Settings. Reading the original text works without a model.</p>
+      <p className="hint">{t.setup.later}</p>
     </section>
   );
 }

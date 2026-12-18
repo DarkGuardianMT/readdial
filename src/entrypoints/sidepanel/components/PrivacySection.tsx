@@ -5,6 +5,7 @@ import { cloudSiteLabel, forgetCloudSite } from '@/lib/settings/cloud-sites';
 import type { Settings } from '@/lib/settings/schema';
 import { chromeTranslatorApi } from '@/lib/translate/chrome-translator';
 import { useCloudSites } from '../hooks/useCloudSites';
+import { useUiText } from '../ui-text';
 
 interface PrivacySectionProps {
   /** The saved settings: this describes what happens now, not the unsaved form. */
@@ -15,6 +16,7 @@ interface PrivacySectionProps {
 
 /** Where the text goes, what is kept in this browser, and which sites are allowed. */
 export function PrivacySection({ settings, hasKey, localModels }: PrivacySectionProps) {
+  const t = useUiText();
   const cloudSites = useCloudSites();
   const readSites = useReadSites();
   const local = settings.provider === 'webllm';
@@ -22,67 +24,56 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
 
   return (
     <fieldset>
-      <legend>Privacy</legend>
+      <legend>{t.privacy.title}</legend>
 
       <div className="field">
-        <span className="field-label">Where the text goes</span>
+        <span className="field-label">{t.privacy.where}</span>
         {local ? (
-          <p className="hint">
-            Simplifying and explaining send it nowhere: the local model runs on this computer
-            {chromeTranslatorApi() ? ', and so does Chrome’s translation of a sentence you click' : ''}. ReadDial has
-            no server of its own.
-          </p>
+          <p className="hint">{t.privacy.local(chromeTranslatorApi() !== null)}</p>
         ) : (
           <p className="hint">
-            The paragraphs ReadDial simplifies, and the ones you ask about, go to OpenRouter, which passes them to the
-            model ({settings.model || 'none chosen'}). ReadDial asks once per site before the first one is sent; after that, articles you open on that site while the panel is open can be sent by themselves. Text you paste while a cloud model is chosen is sent without asking; a note above the paste box says so. Text you pasted before that is asked about first.
-            OpenRouter’s{' '}
+            {t.privacy.cloud(settings.model || t.privacy.noModel)}
             <a href="https://openrouter.ai/privacy" target="_blank" rel="noreferrer">
-              privacy policy
-            </a>{' '}
-            says what happens there. ReadDial has no server of its own.
+              {t.privacy.policy}
+            </a>
+            {t.privacy.policyEnd}
           </p>
         )}
-        <p className="hint">
-          The “Google Translate” links send a paragraph or sentence to Google, only when you click one. They open a new
-          tab with the text in the address, so it can stay in your browser history.
-        </p>
+        <p className="hint">{t.privacy.google}</p>
       </div>
 
       <div className="field">
-        <span className="field-label">Kept in this browser only</span>
+        <span className="field-label">{t.privacy.kept}</span>
         <ul className="privacy-list">
-          <li>Your settings and this month’s spending counter.</li>
-          {hasKey && <li>Your OpenRouter key. It is sent only to OpenRouter and never synced to your Google account.</li>}
-          <li>The sites you allowed, listed below.</li>
+          <li>{t.privacy.keptSettings}</li>
+          {hasKey && <li>{t.privacy.keptKey}</li>}
+          <li>{t.privacy.keptSites}</li>
           {models.length > 0 && (
             <li>
-              Local model{models.length === 1 ? '' : 's'}:{' '}
-              {models.map((model) => `${model.label} (${formatGigabytes(model.downloadBytes)})`).join(', ')}. Remove
-              them under Model.
+              {t.privacy.keptModels(
+                models.length,
+                models.map((model) => `${model.label} (${formatGigabytes(model.downloadBytes)})`).join(', '),
+              )}
             </li>
           )}
         </ul>
-        <p className="hint">
-          ReadDial does not save the pages you read or the answers: they are gone when the panel closes. What you sent
-          to OpenRouter or Google is kept by their own rules.
-        </p>
+        <p className="hint">{t.privacy.notSaved}</p>
       </div>
 
       <SiteList
-        title="Sites allowed to send text to the cloud"
-        empty="None yet."
+        title={t.privacy.cloudSites}
+        empty={t.privacy.none}
         sites={(cloudSites ?? []).map((site) => ({ id: site, label: cloudSiteLabel(site) }))}
         onRemove={(site) => void forgetCloudSite(site)}
-        removeLabel="Forget"
-        note="Forget stops new requests at once, in every window. Text that was already sent cannot be taken back."
+        removeLabel={t.privacy.forget}
+        note={t.privacy.forgetNote}
       />
       <SiteList
-        title="Sites ReadDial may read without a click on its button"
-        empty="None. ReadDial reads a page when you click its toolbar button, and the next ones you open in that tab on the same site while the panel is open."
+        title={t.privacy.readSites}
+        empty={t.privacy.readSitesNone}
         sites={(readSites ?? []).map((pattern) => ({ id: pattern, label: patternHost(pattern) }))}
         onRemove={(pattern) => void removeSitePattern(pattern)}
-        removeLabel="Remove"
+        removeLabel={t.privacy.remove}
       />
     </fieldset>
   );

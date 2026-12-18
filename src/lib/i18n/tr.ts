@@ -1,0 +1,387 @@
+// ReadDial's own words on screen, in Turkish: product help text (see en.ts for
+// the keys and what each one is for).
+// Pure module: no browser APIs.
+
+import type { UiText } from './en';
+
+const MODEL_HINTS: Record<string, string> = {
+  'Qwen3.5-4B-q4f16_1-MLC': 'En doğal metin. 6 GB’lık ekran kartı ister.',
+  'Qwen3.5-2B-q4f16_1-MLC': 'Zayıf ekran kartları için. Kelime yardımı sık yanılır.',
+  'gemma-4-E2B-it-q4f16_1-MLC': 'Biraz daha az bellek ister ama arada tuhaf cümleler yazar.',
+};
+
+export const tr: UiText = {
+  app: {
+    views: 'Görünümler',
+    reader: 'Okuma',
+    settings: 'Ayarlar',
+    loading: 'Yükleniyor…',
+    level: 'Okuma seviyesi',
+  },
+
+  reader: {
+    readPage: 'Bu sayfayı oku',
+    readAgain: 'Sayfayı yeniden oku',
+    pasteText: 'Metin yapıştır',
+    reading: 'Okunuyor…',
+    idle: 'Bir haber aç ve araç çubuğundaki ReadDial düğmesine bas. Haberin metni burada, menü ve reklam olmadan görünür.',
+    list: 'Bu bir haber listesine benziyor. Haberlerden birini bu sekmede aç, ReadDial onu kendiliğinden okur. Listeyi okumak için “Bu sayfayı oku”ya bas.',
+    errorRestricted:
+      'Chrome, eklentilerin bu sayfayı okumasına izin vermiyor (tarayıcı sayfaları, Web Mağazası ve benzerleri). Normal bir sitede bir haber aç ya da metni yapıştır.',
+    errorNoAccess:
+      'ReadDial bir sayfayı ancak araç çubuğundaki düğmesine bastıktan hemen sonra okuyabilir. Şimdi ReadDial düğmesine bas, sayfa hemen okunur. Ya da metni yapıştır.',
+    errorNoArticle: 'Bu sayfada haber metni bulunamadı. Metni yapıştırabilirsin.',
+    errorFailed: 'Bu sayfa okunurken bir sorun çıktı. Metni yapıştırabilirsin.',
+    details: (detail) => `Ayrıntı: ${detail}`,
+    choosePageText: 'Sayfada metin seç',
+    pageHelpBlockedSetup: 'Önce ReadDial’ın yan panelinde kurulumu bitir.',
+    pageHelpBlockedLanguage: (language) => `Bu sayfa ${language} görünüyor; ReadDial Hollandaca metni sadeleştirir.`,
+    pageHelpBlockedSite: (site) => `Paragraflarının sadeleşmesi için ReadDial yan panelinde ${site} sitesine izin ver.`,
+    pageHelpBlockedNoSite: 'ReadDial bu metni buluta göndermiyor: hangi siteden geldiğini anlayamadı.',
+  },
+
+  paste: {
+    back: '← Geri',
+    title: 'Metin yapıştır',
+    label: 'Okumak istediğin metin',
+    placeholder: 'Paragrafların arasına boş satır bırak.',
+    show: 'Metni göster',
+    pastedTitle: 'Yapıştırılan metin',
+    staysHere: 'Yapıştırdığın metin bu bilgisayarda kalır: yerel model sadeleştirir.',
+    goesToCloud: (model) =>
+      `Yapıştırdığın metin OpenRouter’a gönderilir; OpenRouter onu sadeleştirmek ve ifadeleri açıklamak için ${model} modeline verir.`,
+  },
+
+  article: {
+    paragraphs: (count) => `${count} paragraf`,
+    simplifying: (done, total) => `${done}/${total} sadeleşiyor…`,
+    simplified: (done, total) => `${done}/${total} sadeleşti`,
+    onThisComputer: 'bu bilgisayarda',
+    inTheCloud: 'bulutta',
+    details: 'Ayrıntılar',
+    originals: 'Orijinaller',
+    more: 'Diğer',
+    pageHelpOn: 'Sayfada yardımı aç',
+    pageHelpOff: 'Sayfada yardımı kapat',
+    infoLocal: (model) => `${model} bu bilgisayarda sadeleştirdi. Metin bunun için hiçbir yere gönderilmedi.`,
+    infoCloud: (provider, model, characters, requests) =>
+      `Bu sayfadan şimdiye kadar ${provider}’a (${model}) gönderilen: ${requests} istekte ${characters} karakter.`,
+    infoNothing: 'Bu sayfada henüz hiçbir şey sadeleşmedi, yani hiçbir yere bir şey gönderilmedi.',
+    infoWords: 'Bir kelimeye tıkla, bu cümlede ne demek olduğunu gör.',
+    infoChromeTranslates: ' Chrome cümleyi bu bilgisayarda çevirir.',
+    pageHelpStarting: 'Sayfaya yardım ekleniyor…',
+    pageHelpIsOff: 'Sayfada yardım kapalı. ⋯ menüsünden açabilirsin.',
+    pageHelpAnyText: 'Sayfada bir metne tıkla, sade hali orada görünür.',
+    pageHelpNoneFound: 'ReadDial bu paragrafların hiçbirini sayfanın kendisinde bulamadı, ama oradaki başka bir metne tıklayabilirsin.',
+    pageHelpFound: (found, total) =>
+      `Sayfada bir paragrafa tıkla, sade hali orada görünür (${total} paragrafın ${found} tanesi bulundu). Başlık gibi başka metinler de olur.`,
+    tipWords: 'Bir kelimeye tıkla, bu cümlede ne demek olduğunu gör.',
+    tipPage: 'Sayfada bir paragrafa tıkla, sade hali hemen altında açılır.',
+    gotIt: 'Anladım',
+    labelledOther: (lang, target) => `Bu sayfa dilinin “${lang}” olduğunu söylüyor, ${target} değil.`,
+    wrongLanguage: (language, target) =>
+      `Bu metin ${target} değil, ${language} görünüyor. ReadDial ${target} metni kolaylaştırır, bu yüzden bunu olduğu gibi gösteriyor.`,
+    simplifyAnyway: 'Yine de sadeleştir',
+    longPage: (limit) => `Uzun sayfa: sadece ilk ${limit} paragraf sadeleşir.`,
+    tables: (count, cardsOn) =>
+      `${count === 1 ? 'Bu sayfada bir tablo var' : `Bu sayfada ${count} tablo var`}; ReadDial tabloları burada göstermiyor. Sayfada oku${cardsOn ? '; sade halini görmek için oradaki bir hücreye tıkla.' : '.'}`,
+    noSite:
+      'ReadDial bu metnin hangi siteden geldiğini anlayamadı, bu yüzden buluta göndermiyor. Orijinali okuyorsun. Sadeleşmesi için metni kopyalayıp yapıştır.',
+    failed: (count) => `${count} paragraf sadeleştirilemedi.`,
+    tryAgain: 'Yeniden dene',
+    loadingModel: (percent) => `Yerel model yükleniyor… %${percent}`,
+    preparingModel: 'Yerel model ekran kartın için hazırlanıyor. Bu bir dakika sürebilir.',
+    siteAccessOn: (host) => `Bu panel açıkken ReadDial, ${host} sitesinde açtığın haberleri kendiliğinden okur ve sadeleştirir.`,
+    remove: 'Kaldır',
+    alwaysAllow: (host) => `${host} için her zaman izin ver`,
+    alwaysAllowWhy: '; böylece panel açıkken orada açtığın haberler kendiliğinden okunur ve sadeleşir.',
+  },
+
+  consent: {
+    region: 'Metni buluta gönder',
+    site: (site) => `${site} sitesindeki paragraflar OpenRouter’a gönderilecek; OpenRouter onları şu modele verir: `,
+    thisPage: (paragraphs) =>
+      paragraphs > 0
+        ? `Bu sayfa: en çok ${paragraphs} paragraf ve tıkladığın metinler.`
+        : 'Bu sayfa: sadece tıkladığın metinler.',
+    allow: (site) => `${site} için izin ver`,
+    siteHint: (site) =>
+      `ReadDial ${site} için bir daha sormaz: bu panel açıkken orada açtığın sonraki haberler kendiliğinden gönderilebilir. Ayarlar → Gizlilik izin verdiğin siteleri listeler. O zamana kadar orijinal metni okursun.`,
+    paste: 'Bu metni bulut modeli kurulmadan önce yapıştırdın, bu yüzden hiçbir parçası OpenRouter’a gönderilmedi. Gönderirsen OpenRouter onu sadeleştirmek ve ifadeleri açıklamak için şu modele verir: ',
+    pasteEnd: '.',
+    sendThis: 'Bu metni gönder',
+    pasteHint: 'Bu izin sadece bu metin için. O zamana kadar orijinali okursun.',
+  },
+
+  paragraph: {
+    simplifyingOriginal: 'Orijinal · sadeleşiyor…',
+    waiting: 'Orijinal · sırada',
+    simplifyNow: 'Şimdi sadeleştir',
+    readyOriginal: 'Orijinal · Sade metin hazır',
+    failedOriginal: 'Orijinal · Sadeleştirilemedi',
+    showIt: 'Göster',
+    showWhy: 'Nedenini göster',
+    original: 'Orijinal',
+    hideOriginal: 'Orijinali gizle',
+    originalFromPage: 'Orijinal, sayfadan',
+    translateOriginal: 'Orijinali Google ile çevir',
+    retry: 'Yeniden dene',
+  },
+
+  phrase: {
+    keys: 'Ok tuşlarıyla bir kelime seç, açıklaması için Enter’a bas.',
+    explain: 'İfadeleri açıkla',
+    looking: 'İfadeler aranıyor…',
+    region: 'İfade yardımı',
+    notFound: (word) => `“${word}” için açıklama bulunamadı.`,
+    openSentence: 'Cümleyi Google Çeviri’de aç',
+    close: 'Kapat',
+    sentenceLabel: 'Cümlenin tamamı, Chrome çevirisi',
+    translatorReady: 'Çevirmen hazırlanıyor…',
+    downloadingLanguages: (percent) => `Chrome dilleri indiriyor, sadece bu sefer… %${percent}`,
+    translating: 'Çevriliyor…',
+    translatingSentence: 'Cümle çevriliyor…',
+    translateFailed: 'Chrome bu cümleyi çeviremedi. Yeniden denemek için bunu kapatıp tekrar tıkla.',
+    translateFailedShort: 'Chrome bu cümleyi çeviremedi.',
+    cancelled: 'İstek iptal edildi.',
+  },
+
+  google: {
+    newTab: ' (yeni sekme; metin Google’a gider)',
+    linkTitle:
+      'Google Çeviri’yi yeni bir sekmede açar. Metin Google’a gider ve sayfanın adresinde yer alır, bu yüzden tarayıcı geçmişinde kalabilir.',
+    linkTooLong: (max) => ` Google Çeviri en çok ${max} karakter alır; gerisi dışarıda kalır.`,
+  },
+
+  card: {
+    label: (level, where) => `ReadDial · ${level} · ${where}`,
+    cloud: 'bulutta',
+    onThisComputer: 'bu bilgisayarda',
+    simplifying: 'Sadeleşiyor…',
+    retry: 'Yeniden dene',
+    close: 'Kapat',
+    textLabel: 'Sade metin. Ok tuşlarıyla bir kelime seç, açıklaması için Enter’a bas.',
+    stopped: 'ReadDial cevap gelmeden durdu.',
+    stoppedWord: 'ReadDial cevap gelmeden durdu. Kelimeye yeniden tıkla.',
+    nothingSimplified: 'Şu an hiçbir şey sadeleşmiyor.',
+    firstParagraphs: (limit) =>
+      `Bir sayfanın sadece ilk ${limit} paragrafı sadeleşir. Bu sınırı Ayarlar’da yükseltebilirsin.`,
+    noAccess: 'ReadDial bu sayfada ancak araç çubuğundaki düğmesine basıldıktan hemen sonra çalışabilir. Ona bas, sonra yeniden dene.',
+    couldNotAdd: (message) => `ReadDial bu sayfaya kart ekleyemedi. (${message})`,
+    otherPage: 'Bu sekmede artık başka bir sayfa var. Önce onu oku, sonra yeniden dene.',
+    cloudOnly:
+      'Yan paneli kapalıyken ReadDial sadece bulut modeliyle çalışır. Bu sayfayı yan panelde okumak için araç çubuğundaki ReadDial düğmesine bas.',
+    siteNotAllowed: 'Bu sitenin metni buluta göndermesine izin verilmedi. İzin vermek için araç çubuğundaki ReadDial düğmesine bas.',
+    settingsChangedText: 'Bu metin yoldayken ayarlar değişti. Yeniden dene’ye bas.',
+    settingsChangedWord: 'Bu kelime yoldayken ayarlar değişti. Ona yeniden tıkla.',
+    unknownSite: 'ReadDial bu sayfanın hangi siteye ait olduğunu anlayamıyor.',
+    tabMoved: 'Sekmede artık başka bir sayfa var. ReadDial düğmesine yeniden bas.',
+  },
+
+  launcher: {
+    cannotRead: 'ReadDial bu sayfayı okuyamıyor. Bir sitede haber aç ve düğmeye yeniden bas.',
+    clickHint: 'Sade halini görmek için sayfada bir paragrafa, başlığa veya başka bir metne tıkla.',
+    stop: 'Bu sayfada durdur',
+    read: 'Bu sayfada oku',
+    readHint: 'Sadece tıkladığın metinler sadeleşir, sayfada hemen altlarında.',
+    consent: (site) => `${site} sitesinde tıkladığın metinler OpenRouter’a gönderilecek; OpenRouter onları şu modele verir: `,
+    allowAndRead: 'İzin ver ve bu sayfada oku',
+    consentHint: (site) => `ReadDial ${site} için bir daha sormaz. Ayarlar → Gizlilik izin verdiğin siteleri listeler.`,
+    openPanel: 'Yan paneli aç',
+    cloud: 'Bulut',
+    spent: (spent, budget) => ` · bu ay $${spent} / $${budget}`,
+    meter: 'Aylık bütçenin harcanan kısmı',
+  },
+
+  setup: {
+    title: 'ReadDial metni nasıl sadeleştirsin?',
+    local: 'Bu bilgisayarda',
+    localCannot: (reason) => `${reason} Bunun yerine bir bulut modeli kullan.`,
+    localText:
+      'Ücretsiz, hesap gerekmez. Metin bilgisayarında sadeleşir ve bunun için hiçbir yere gönderilmez. Bulut modelinden daha çok hata yapar: önemli olduğunda orijinale bak.',
+    thisComputer: (gpu) => `Bu bilgisayar: ${gpu}`,
+    memory: (gb) => `, ${gb >= 8 ? '8 GB veya daha çok' : `yaklaşık ${gb} GB`} bellek`,
+    cloudSuggested: 'Bulut öneriliyor.',
+    suggested: 'Önerilen',
+    probablyBest: 'Büyük ihtimalle en iyisi',
+    useInstead: (model, current) => `${current} yerine ${model} kullan`,
+    guess: 'Bu bir tahmin. Model çalışmaya başlayınca okuma yavaşsa ReadDial söyler.',
+    cloud: 'Bulutta',
+    cloudText:
+      'Daha iyi sonuç verir ve çoğu bilgisayarda daha hızlıdır. Bir OpenRouter hesabı gerekir ve okuduğun paragraflar OpenRouter’a gönderilir.',
+    haveKey: 'Anahtarın var mı?',
+    pasteInSettings: 'Ayarlar’a yapıştır',
+    later: 'Bunu sonra Ayarlar’da değiştirebilirsin. Orijinal metni okumak için model gerekmez.',
+  },
+
+  slow: {
+    seconds: (model, seconds) => `${model} bu bilgisayarda paragraf başına yaklaşık ${seconds} saniye harcıyor. `,
+    smaller: (smaller) =>
+      `${smaller} daha küçük ve daha hızlı ama kelime yardımı daha zayıf; bulut modeli daha hızlı ve daha iyi ama metin bu bilgisayardan çıkar.`,
+    cloud: 'Bulut modeli çok daha hızlı olur ama metin bu bilgisayardan çıkar.',
+    use: (model) => `${model} kullan`,
+    openSettings: 'Ayarlar’ı aç',
+    keep: (model) => `${model} ile devam et`,
+  },
+
+  smaller: {
+    failed: (current, memory, currentGb, smaller, smallerGb, download) =>
+      `${current} bu ekran kartında çalışamadı${memory ? '; büyük ihtimalle ekran kartı belleği yetmiyor' : ''}. ${current} bu bellekten yaklaşık ${currentGb} ister; ${smaller} yaklaşık ${smallerGb} ister ve ${download} indirmedir. Kelime yardımı daha zayıftır.`,
+    use: (model) => `${model} kullan`,
+    inThisWindow: (model) => `${model} modelini bu pencerede kullan`,
+  },
+
+  download: {
+    downloading: (model, percent, size) => `${model} indiriliyor: ${size} içinden %${percent}`,
+    loading: (model, percent) => `${model} yükleniyor: %${percent}`,
+    preparing: (model) => `${model} ekran kartın için hazırlanıyor. Bu bir dakika sürebilir.`,
+    keepOpen: 'Bu paneli açık tut. Durdurursan indirilen parçalar saklanır.',
+    stop: 'Durdur',
+    onDevice: (model, size) => `${model} bu cihazda (${size}).`,
+    remove: 'Kaldır',
+    download: (model, size) => `${model} indir (${size})`,
+    otherDownloading: 'Başka bir model indiriliyor.',
+    oneTime: 'Hugging Face’ten tek seferlik indirme. Sonra internet olmadan da çalışır.',
+    leftover: (size) =>
+      `Yarım kalan bir indirmenin ${size ?? 'bir parçası'} bu cihazda; yeniden indirince oradan devam eder.`,
+    deleteIt: 'Sil',
+  },
+
+  settings: {
+    reading: 'Okuma',
+    readingIn: 'Okuduğum dil',
+    explainIn: 'Kelimeleri açıklama dili',
+    explainHint: 'ReadDial’ın kendi düğmeleri ve notları da bu dilde görünür.',
+    toolbarOpens: 'Araç çubuğu düğmesi açar',
+    smallWindow: 'Küçük pencere',
+    sidePanel: 'Yan panel',
+    toolbarHint:
+      'Bulut modelinde küçük pencere, bu panel açılmadan sayfada tıkladığın metinleri sadeleştirmeni sağlar. Yerel modelde düğme her zaman bu paneli açar.',
+    model: 'Model',
+    provider: 'Nerede çalışsın',
+    cannotLocal: (reason) => `${reason} Bunun yerine bulutu seç.`,
+    localModel: 'Yerel model',
+    suggestedHere: ' · bu bilgisayar için önerilen',
+    modelSize: (download, memory) => `${download} indirme, yaklaşık ${memory} ekran kartı belleği.`,
+    thisComputer: 'Bu bilgisayar',
+    pasteKey: 'Ya da bir API anahtarı yapıştır',
+    apiKey: 'API anahtarı',
+    hide: 'Gizle',
+    show: 'Göster',
+    keyHint:
+      'Sadece bu tarayıcıda saklanır. Hiçbir yere eşitlenmez ve sadece yukarıdaki sağlayıcıya gönderilir. İpucu: ikinci bir güvenlik için OpenRouter hesabında bu anahtara bir kredi sınırı koy.',
+    removeKey: 'Kayıtlı anahtarı sil',
+    modelId: 'Model kimliği',
+    modelIdFrom: 'Bir model kimliğini şuradan kopyala: ',
+    limits: 'Sınırlar',
+    budget: 'Aylık bütçe (USD)',
+    budgetHint:
+      'ReadDial, OpenRouter’ın her istek için bildirdiği tutarı toplar; bu ayın toplamı, yoldaki istekler için ayrılan küçük payla birlikte bu tutarı geçecekse göndermeyi durdurur. Kesin sınır, anahtarın OpenRouter’daki kredi sınırıdır (bütün aylar için).',
+    maxChars: 'İstek başına en çok karakter',
+    maxCharsHint:
+      'Daha uzun bir paragraf sadeleşmez ve açıklanmaz, yani hiç gönderilmez. Sadece paragraf sayılır, onunla giden talimatlar sayılmaz.',
+    maxParagraphs: 'Sayfa başına en çok paragraf',
+    maxParagraphsHint: 'Çok uzun sayfalarda sadece ilk paragraflar sadeleşir.',
+    spent: 'Bu ay harcanan (tahmin)',
+    spentAmount: (spent, budget, requests) => `$${spent} / $${budget} · ${requests} istek`,
+    meter: 'Aylık bütçenin harcanan kısmı',
+    noCost: (count) => `${count} istek için tutar bildirilmedi, bunlar sayılmadı.`,
+    interrupted: (count) =>
+      `${count} istek yolda durduruldu; OpenRouter bunlar için ücret almış olabilir, bunlar sayılmadı.`,
+    countedBy: 'ReadDial, OpenRouter’ın bildirdiklerinden sayar. Kesin tutar şurada: ',
+    activityPage: 'OpenRouter etkinlik sayfan',
+    saved: 'Kaydedildi',
+    couldNotSave: (message) => `Kaydedilemedi: ${message}`,
+    errorSpaces: 'Model kimliğinde boşluk olamaz.',
+    errorNumber: 'Bir sayı gir.',
+    errorRange: (min, max) => `${min} ile ${max} arasında olmalı.`,
+    errorWhole: 'Tam sayı olmalı.',
+  },
+
+  connect: {
+    waiting: 'OpenRouter bekleniyor…',
+    again: 'OpenRouter’a yeniden bağlan',
+    connect: 'OpenRouter’a bağlan',
+    hint: (limit) =>
+      `OpenRouter’ı yeni bir pencerede açar: giriş yap ya da hesap oluştur, sonra ReadDial’a izin ver. OpenRouter bu tarayıcı için ReadDial adında bir anahtar oluşturur ve onun için $${limit} kredi sınırı önerir; bunu orada değiştirebilirsin. Ücretli modeller OpenRouter hesabında kredi ister.`,
+    done: 'Bağlandı. Anahtar sadece bu tarayıcıda saklanıyor.',
+  },
+
+  test: {
+    testing: 'Deneniyor…',
+    test: 'Bağlantıyı dene',
+    hint: 'Yukarıdaki anahtar ve modelle çok kısa bir istek gönderir.',
+    connected: 'Bağlandı: ',
+    seconds: (seconds) => `, ${seconds} sn.`,
+    cost: (cost) => ` Bu deneme $${cost} tuttu.`,
+    noLimit:
+      'Bu anahtarın OpenRouter’da kredi sınırı yok. OpenRouter hesabının Keys sayfasında bir sınır koy; böylece sızan bir anahtar asla bundan fazlasını harcayamaz.',
+    limit: (limit, left) => `Anahtarın kredi sınırı: $${limit}${left === null ? '' : ` ($${left} kaldı)`}.`,
+  },
+
+  privacy: {
+    title: 'Gizlilik',
+    where: 'Metin nereye gidiyor',
+    local: (translator) =>
+      `Sadeleştirme ve açıklama onu hiçbir yere göndermez: yerel model bu bilgisayarda çalışır${translator ? '; tıkladığın cümlenin Chrome çevirisi de öyle' : ''}. ReadDial’ın kendi sunucusu yoktur.`,
+    cloud: (model) =>
+      `ReadDial’ın sadeleştirdiği ve senin sorduğun paragraflar OpenRouter’a gider; OpenRouter onları modele (${model}) verir. ReadDial her site için ilki gönderilmeden önce bir kez sorar; sonra panel açıkken o sitede açtığın haberler kendiliğinden gönderilebilir. Bulut modeli seçiliyken yapıştırdığın metin sorulmadan gönderilir; yapıştırma kutusunun üstündeki not bunu söyler. Ondan önce yapıştırdığın metin için önce sorulur. Orada ne olduğunu OpenRouter’ın `,
+    noModel: 'seçilmedi',
+    policy: 'gizlilik politikası',
+    policyEnd: ' anlatır. ReadDial’ın kendi sunucusu yoktur.',
+    google:
+      '“Google Çeviri” bağlantıları bir paragrafı veya cümleyi sadece tıkladığında Google’a gönderir. Metin adreste olacak şekilde yeni bir sekme açarlar, bu yüzden metin tarayıcı geçmişinde kalabilir.',
+    kept: 'Sadece bu tarayıcıda saklananlar',
+    keptSettings: 'Ayarların ve bu ayın harcama sayacı.',
+    keptKey: 'OpenRouter anahtarın. Sadece OpenRouter’a gönderilir ve Google hesabına asla eşitlenmez.',
+    keptSites: 'İzin verdiğin siteler (aşağıda).',
+    keptModels: (_count, list) => `Yerel model: ${list}. Model bölümünden kaldırabilirsin.`,
+    notSaved:
+      'ReadDial okuduğun sayfaları ve cevapları kaydetmez: panel kapanınca giderler. OpenRouter’a veya Google’a gönderdiklerin onların kurallarına göre saklanır.',
+    cloudSites: 'Metni buluta göndermesine izin verilen siteler',
+    none: 'Henüz yok.',
+    forget: 'Unut',
+    forgetNote: 'Unut, yeni istekleri bütün pencerelerde hemen durdurur. Önceden gönderilen metin geri alınamaz.',
+    readSites: 'ReadDial’ın düğmeye basılmadan okuyabileceği siteler',
+    readSitesNone:
+      'Yok. ReadDial bir sayfayı araç çubuğu düğmesine bastığında okur; panel açıkken aynı sekmede aynı sitede açtığın sonraki sayfaları da.',
+    remove: 'Kaldır',
+  },
+
+  errors: {
+    auth: 'API anahtarı kabul edilmedi. Doğru ve hâlâ geçerli olduğunu kontrol et.',
+    credits: 'Bu hesapta veya anahtarda kredi kalmadı.',
+    forbidden: 'Sağlayıcı bu isteği reddetti (anahtar bütçesi veya bir içerik kuralı).',
+    'rate-limit': 'Şu an çok fazla istek var. Biraz bekle ve yeniden dene.',
+    timeout: 'Modelin cevabı çok uzun sürdü. Yeniden dene.',
+    unavailable: 'Model şu an kullanılamıyor. Sonra yeniden dene ya da başka bir model seç.',
+    'bad-request': 'İstek reddedildi. Model kimliğinin var olduğunu kontrol et.',
+    network: 'Sağlayıcıya ulaşılamadı. İnternet bağlantını kontrol et.',
+    aborted: 'İstek iptal edildi.',
+    'bad-response': 'Model, ReadDial’ın okuyamadığı bir cevap gönderdi.',
+    device:
+      'Yerel model bu ekran kartında çalışamadı. Diğer ağır sekmeleri veya programları kapatıp yeniden dene ya da Ayarlar’da daha küçük bir model veya bulut modeli seç.',
+    storage: 'Yerel model için yeterli boş disk alanı yok.',
+    elsewhere:
+      'Yerel model başka bir ReadDial penceresinde çalışıyor. İki kopya ekran kartı belleğine sığmıyor, bu yüzden aynı anda sadece bir pencere kullanabilir.',
+    'model-missing':
+      'Yerel model bu cihazda eksik. Yeniden indir; burada kalan parçalar saklanır.',
+    tooLong: (message) => `${message} Sadeleşmesi için Ayarlar’da “İstek başına en çok karakter” sınırını yükselt.`,
+    somethingWrong: (detail) => `Bir sorun çıktı: ${detail}`,
+  },
+
+  languages: {
+    nl: 'Hollandaca',
+    en: 'İngilizce',
+    de: 'Almanca',
+    fr: 'Fransızca',
+    tr: 'Türkçe',
+  },
+
+  providers: {
+    webllm: 'Bu bilgisayarda (ücretsiz, gizli)',
+    openrouter: 'OpenRouter (bulut, kendi anahtarın)',
+  },
+
+  modelHint: (id, english) => MODEL_HINTS[id] ?? english,
+};

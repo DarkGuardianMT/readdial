@@ -3,10 +3,8 @@
 
 export type Tab = 'reader' | 'settings';
 
-export const TABS: { id: Tab; label: string }[] = [
-  { id: 'reader', label: 'Reader' },
-  { id: 'settings', label: 'Settings' },
-];
+/** In order; their names are in the reader's language (lib/i18n). */
+export const TABS: Tab[] = ['reader', 'settings'];
 
 const KEYS: Record<string, (index: number, count: number) => number> = {
   ArrowRight: (index, count) => (index + 1) % count,
@@ -19,6 +17,6 @@ const KEYS: Record<string, (index: number, count: number) => number> = {
 export function nextTab(current: Tab, key: string): Tab | null {
   const move = KEYS[key];
   if (!move) return null;
-  const index = TABS.findIndex(({ id }) => id === current);
-  return TABS[move(index, TABS.length)]?.id ?? null;
+  const index = TABS.indexOf(current);
+  return TABS[move(index, TABS.length)] ?? null;
 }

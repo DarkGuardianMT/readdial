@@ -587,10 +587,9 @@ a {
   border-left: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
-.original-block::before {
-  content: 'Original, from the page';
-  display: block;
-  margin-bottom: 2px;
+/* Its label is in the reader's language, so it is text rather than CSS content. */
+.original-label {
+  margin: 0 0 2px;
   font-size: 12px;
   color: var(--muted);
 }

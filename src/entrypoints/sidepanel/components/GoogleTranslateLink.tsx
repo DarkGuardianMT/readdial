@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { googleTranslateTitle, googleTranslateUrl } from '@/lib/translate/google-link';
+import { useUiText } from '../ui-text';
 
 interface GoogleTranslateLinkProps {
   text: string;
@@ -13,17 +14,18 @@ interface GoogleTranslateLinkProps {
 
 /** Opens Google Translate with the text in a new tab; nothing is sent before the click. */
 export function GoogleTranslateLink({ text, from, to, children, className }: GoogleTranslateLinkProps) {
+  const t = useUiText();
   return (
     <a
       className={`translate-link${className ? ` ${className}` : ''}`}
       href={googleTranslateUrl(text, from, to)}
       target="_blank"
       rel="noreferrer"
-      title={googleTranslateTitle(text)}
+      title={googleTranslateTitle(text, t)}
     >
       {children}
       <span aria-hidden="true">{'\u00a0'}↗</span>
-      <span className="visually-hidden"> (new tab; the text goes to Google)</span>
+      <span className="visually-hidden">{t.google.newTab}</span>
     </a>
   );
 }

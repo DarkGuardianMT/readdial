@@ -22,6 +22,8 @@ import { TestConnection } from '../components/TestConnection';
 import { useLocalSupport, useSetupAdvice } from '../hooks/useLocalModel';
 import { describeGpu } from '@/lib/local/device';
 import { useSpend } from '../hooks/useSpend';
+import { useUiText } from '../ui-text';
+import { uiText as uiTextIn, type UiText } from '@/lib/i18n';
 
 interface SettingsViewProps {
   settings: Settings;
@@ -33,45 +35,31 @@ type SaveStatus = { kind: 'idle' } | { kind: 'saved' } | { kind: 'error'; messag
 
 const SAVED_SHOWN_MS = 2000;
 
-const TOOLBAR_CHOICES: { value: ToolbarOpens; label: string }[] = [
-  { value: 'window', label: 'Small window' },
-  { value: 'panel', label: 'Side panel' },
+const TOOLBAR_CHOICES: { value: ToolbarOpens; label: (t: UiText) => string }[] = [
+  { value: 'window', label: (t) => t.settings.smallWindow },
+  { value: 'panel', label: (t) => t.settings.sidePanel },
 ];
 
-const LIMIT_FIELDS: { key: keyof Limits; label: string; hint: string }[] = [
-  {
-    key: 'monthlyBudgetUsd',
-    label: 'Monthly budget (USD)',
-    hint: 'ReadDial adds up what OpenRouter reports for each request and stops sending when this month’s total, plus a little set aside for requests on their way, would pass this amount. The credit limit of the key on OpenRouter is the hard stop, for all months together.',
-  },
-  {
-    key: 'maxCharsPerRequest',
-    label: 'Max characters per request',
-    hint: 'A longer paragraph is not simplified or explained, so it is never sent. Only the paragraph counts, not the instructions sent with it.',
-  },
-  {
-    key: 'maxParagraphsPerPage',
-    label: 'Max paragraphs per page',
-    hint: 'Only the first paragraphs of very long pages are simplified.',
-  },
+const LIMIT_FIELDS: { key: keyof Limits; label: (t: UiText) => string; hint: (t: UiText) => string }[] = [
+  { key: 'monthlyBudgetUsd', label: (t) => t.settings.budget, hint: (t) => t.settings.budgetHint },
+  { key: 'maxCharsPerRequest', label: (t) => t.settings.maxChars, hint: (t) => t.settings.maxCharsHint },
+  { key: 'maxParagraphsPerPage', label: (t) => t.settings.maxParagraphs, hint: (t) => t.settings.maxParagraphsHint },
 ];
 
 function SpendSummary({ budgetUsd }: { budgetUsd: number }) {
+  const t = useUiText();
   const spend = useSpend();
   if (!spend) return null;
   const share = budgetUsd > 0 ? Math.min(1, spend.costUsd / budgetUsd) : 1;
 
   return (
     <div className="field spend">
-      <span className="field-label">Spent this month (estimate)</span>
-      <p className="spend-amount">
-        ${formatUsd(spend.costUsd)} of ${formatUsd(budgetUsd)} · {spend.requests} request
-        {spend.requests === 1 ? '' : 's'}
-      </p>
+      <span className="field-label">{t.settings.spent}</span>
+      <p className="spend-amount">{t.settings.spentAmount(formatUsd(spend.costUsd), formatUsd(budgetUsd), spend.requests)}</p>
       <div
         className="meter"
         role="meter"
-        aria-label="Share of monthly budget spent"
+        aria-label={t.settings.meter}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(share * 100)}
@@ -79,18 +67,15 @@ function SpendSummary({ budgetUsd }: { budgetUsd: number }) {
         <div className="meter-fill" style={{ width: `${share * 100}%` }} />
       </div>
       {spend.requestsWithoutCost > 0 && (
-        <p className="hint">{spend.requestsWithoutCost} request(s) had no reported cost and are not counted.</p>
+        <p className="hint">{t.settings.noCost(spend.requestsWithoutCost)}</p>
       )}
       {(spend.interruptedRequests ?? 0) > 0 && (
-        <p className="hint">
-          {spend.interruptedRequests} request(s) were stopped on the way; OpenRouter may have charged for them, and they
-          are not counted.
-        </p>
+        <p className="hint">{t.settings.interrupted(spend.interruptedRequests ?? 0)}</p>
       )}
       <p className="hint">
-        Counted by ReadDial from what OpenRouter reports. The exact amount is on your{' '}
+        {t.settings.countedBy}
         <a href="https://openrouter.ai/activity" target="_blank" rel="noreferrer">
-          OpenRouter activity page
+          {t.settings.activityPage}
         </a>
         .
       </p>
@@ -99,6 +84,7 @@ function SpendSummary({ budgetUsd }: { budgetUsd: number }) {
 }
 
 export function SettingsView({ settings, apiKey, localModels }: SettingsViewProps) {
+  const t = useUiText();
   const [draft, setDraft] = useState<Settings>(settings);
   const [keyDraft, setKeyDraft] = useState(apiKey);
   const [showKey, setShowKey] = useState(false);
@@ -178,39 +164,41 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
   return (
     <form className="view settings" onSubmit={handleSubmit} noValidate>
       <fieldset>
-        <legend>Reading</legend>
+        <legend>{t.settings.reading}</legend>
 
         <label className="field">
-          <span className="field-label">I am reading in</span>
+          <span className="field-label">{t.settings.readingIn}</span>
           <select
             value={draft.targetLanguage}
             onChange={(e) => update({ targetLanguage: e.target.value as Settings['targetLanguage'] })}
           >
             {TARGET_LANGUAGES.map((lang) => (
               <option key={lang.code} value={lang.code}>
-                {lang.label}
+                {t.languages[lang.code]}
               </option>
             ))}
           </select>
         </label>
 
         <label className="field">
-          <span className="field-label">Explain words in</span>
+          <span className="field-label">{t.settings.explainIn}</span>
           <select
             value={draft.helpLanguage}
             onChange={(e) => update({ helpLanguage: e.target.value as Settings['helpLanguage'] })}
           >
             {HELP_LANGUAGES.map((lang) => (
               <option key={lang.code} value={lang.code}>
-                {lang.label}
+                {/* Each in its own language, so a reader can find theirs whatever the interface shows. */}
+                {uiTextIn(lang.code).languages[lang.code]}
               </option>
             ))}
           </select>
+          <span className="hint">{t.settings.explainHint}</span>
         </label>
 
         <div className="field" role="radiogroup" aria-labelledby={`${id}-toolbar`}>
           <span className="field-label" id={`${id}-toolbar`}>
-            Toolbar button opens
+            {t.settings.toolbarOpens}
           </span>
           <div className="segmented">
             {TOOLBAR_CHOICES.map(({ value, label }) => (
@@ -222,29 +210,26 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
                   checked={draft.toolbarOpens === value}
                   onChange={() => update({ toolbarOpens: value })}
                 />
-                <span>{label}</span>
+                <span>{label(t)}</span>
               </label>
             ))}
           </div>
-          <p className="hint">
-            With the cloud model, the small window lets you simplify the texts you click on a page without this panel.
-            With a local model, the button always opens this panel.
-          </p>
+          <p className="hint">{t.settings.toolbarHint}</p>
         </div>
       </fieldset>
 
       <fieldset>
-        <legend>Model</legend>
+        <legend>{t.settings.model}</legend>
 
         <label className="field">
-          <span className="field-label">Provider</span>
+          <span className="field-label">{t.settings.provider}</span>
           <select
             value={draft.provider}
             onChange={(e) => update({ provider: e.target.value as Settings['provider'] })}
           >
             {PROVIDERS.map((provider) => (
               <option key={provider.id} value={provider.id}>
-                {provider.label}
+                {t.providers[provider.id]}
               </option>
             ))}
           </select>
@@ -254,12 +239,12 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
           <>
             {support?.ok === false && (
               <div className="notice error-notice">
-                <p>{support.reason} Choose the cloud provider instead.</p>
+                <p>{t.settings.cannotLocal(support.reason)}</p>
               </div>
             )}
             <div className="field" role="radiogroup" aria-labelledby={`${id}-local`}>
               <span className="field-label" id={`${id}-local`}>
-                Local model
+                {t.settings.localModel}
               </span>
               {LOCAL_MODELS.map((model) => (
                 <label key={model.id} className="model-option">
@@ -273,12 +258,12 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
                   <span>
                     {model.label}
                     {device?.advice.choice === 'local' && device.advice.model === model.id && (
-                      <span className="suggested"> · suggested for this computer</span>
+                      <span className="suggested">{t.settings.suggestedHere}</span>
                     )}
                     <span className="hint">
                       {' '}
-                      {formatGigabytes(model.downloadBytes)} download, about {formatGigabytes(model.vramMb * 1e6)} of
-                      graphics memory. {model.hint}
+                      {t.settings.modelSize(formatGigabytes(model.downloadBytes), formatGigabytes(model.vramMb * 1e6))}{' '}
+                      {t.modelHint(model.id, model.hint)}
                     </span>
                   </span>
                 </label>
@@ -287,7 +272,7 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
             {device && device.signals.canRunLocal && (
               // Only for those who want to know why a model is suggested.
               <details className="device-details">
-                <summary>This computer</summary>
+                <summary>{t.settings.thisComputer}</summary>
                 <p className="hint">
                   {describeGpu(device.signals)}. {device.advice.reasons.join(' ')}
                 </p>
@@ -302,7 +287,7 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
             <ConnectOpenRouter settings={settings} hasKey={apiKey !== ''} primary={apiKey === ''} />
             <div className="field">
               <label className="field-label" htmlFor={`${id}-key`}>
-                {apiKey === '' ? 'Or paste an API key' : 'API key'}
+                {apiKey === '' ? t.settings.pasteKey : t.settings.apiKey}
               </label>
               <div className="input-row">
                 <input
@@ -319,23 +304,20 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
                   placeholder="sk-or-…"
                 />
                 <button type="button" className="button secondary" onClick={() => setShowKey((v) => !v)}>
-                  {showKey ? 'Hide' : 'Show'}
+                  {showKey ? t.settings.hide : t.settings.show}
                 </button>
               </div>
-              <p className="hint">
-                Stored only in this browser. It is never synced and is sent only to the provider above.
-                Tip: give this key a credit limit in your OpenRouter account as a second safety net.
-              </p>
+              <p className="hint">{t.settings.keyHint}</p>
               {apiKey !== '' && (
                 <button type="button" className="link-button" onClick={handleRemoveKey}>
-                  Remove saved key
+                  {t.settings.removeKey}
                 </button>
               )}
             </div>
 
             <div className="field">
               <label className="field-label" htmlFor={`${id}-model`}>
-                Model id
+                {t.settings.modelId}
               </label>
               <input
                 id={`${id}-model`}
@@ -348,7 +330,7 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
                 aria-invalid={errors.model ? true : undefined}
               />
               <p className="hint">
-                Copy a model id from{' '}
+                {t.settings.modelIdFrom}
                 <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">
                   openrouter.ai/models
                 </a>
@@ -367,7 +349,7 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
       </fieldset>
 
       <fieldset>
-        <legend>Limits</legend>
+        <legend>{t.settings.limits}</legend>
         <SpendSummary budgetUsd={settings.limits.monthlyBudgetUsd} />
         {LIMIT_FIELDS.map(({ key, label, hint }) => {
           const range = LIMIT_RANGES[key];
@@ -375,7 +357,7 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
           return (
             <div className="field" key={key}>
               <label className="field-label" htmlFor={`${id}-${key}`}>
-                {label}
+                {label(t)}
               </label>
               <input
                 id={`${id}-${key}`}
@@ -388,7 +370,7 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
                 onBlur={() => void save(draft)}
                 aria-invalid={errors[key] ? true : undefined}
               />
-              <p className="hint">{hint}</p>
+              <p className="hint">{hint(t)}</p>
               {errors[key] && <p className="error">{errors[key]}</p>}
             </div>
           );
@@ -402,8 +384,8 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
         Save
       </button>
       <p className={`save-status${status.kind === 'idle' ? '' : ' shown'}`} role="status">
-        {status.kind === 'saved' && 'Saved'}
-        {status.kind === 'error' && `Could not save: ${status.message}`}
+        {status.kind === 'saved' && t.settings.saved}
+        {status.kind === 'error' && t.settings.couldNotSave(status.message)}
       </p>
     </form>
   );

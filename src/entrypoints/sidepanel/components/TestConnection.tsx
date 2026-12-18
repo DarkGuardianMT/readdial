@@ -6,6 +6,7 @@ import { createGuardedProvider } from '@/lib/providers/guarded-provider';
 import { fetchOpenRouterKeyInfo, type OpenRouterKeyInfo } from '@/lib/providers/openrouter';
 import { ProviderError } from '@/lib/providers/types';
 import type { Settings } from '@/lib/settings/schema';
+import { useUiText } from '../ui-text';
 
 interface TestConnectionProps {
   /** The values currently in the form, saved or not. */
@@ -21,6 +22,7 @@ type TestState =
   | { kind: 'error'; message: string };
 
 export function TestConnection({ settings, apiKey, disabled }: TestConnectionProps) {
+  const t = useUiText();
   const [state, setState] = useState<TestState>({ kind: 'idle' });
 
   async function handleTest() {
@@ -49,27 +51,28 @@ export function TestConnection({ settings, apiKey, disabled }: TestConnectionPro
           onClick={handleTest}
           disabled={disabled || state.kind === 'testing'}
         >
-          {state.kind === 'testing' ? 'Testing…' : 'Test connection'}
+          {state.kind === 'testing' ? t.test.testing : t.test.test}
         </button>
       </div>
-      <p className="hint">Sends one very short request with the key and model above, even before you save.</p>
+      <p className="hint">{t.test.hint}</p>
 
       {state.kind === 'ok' && (
         <div className="notice" role="status">
           <p>
-            Connected to <strong>{state.model}</strong> in {state.seconds.toFixed(1)} s.
-            {state.costUsd !== undefined && ` This test cost $${formatUsd(state.costUsd)}.`}
+            {t.test.connected}
+            <strong>{state.model}</strong>
+            {t.test.seconds(state.seconds.toFixed(1))}
+            {state.costUsd !== undefined && t.test.cost(formatUsd(state.costUsd))}
           </p>
           {state.keyInfo && state.keyInfo.limit === null && (
-            <p className="warning">
-              This key has no credit limit on OpenRouter. Set one on the Keys page of your OpenRouter account,
-              so a leaked key can never spend more than that.
-            </p>
+            <p className="warning">{t.test.noLimit}</p>
           )}
           {state.keyInfo && state.keyInfo.limit !== null && (
             <p className="hint">
-              Key credit limit: ${formatUsd(state.keyInfo.limit)}
-              {state.keyInfo.limitRemaining !== null && ` ($${formatUsd(state.keyInfo.limitRemaining)} left)`}.
+              {t.test.limit(
+                formatUsd(state.keyInfo.limit),
+                state.keyInfo.limitRemaining === null ? null : formatUsd(state.keyInfo.limitRemaining),
+              )}
             </p>
           )}
         </div>

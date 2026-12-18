@@ -4,6 +4,7 @@ import { formatGigabytes, getLocalModel, type LocalModelId } from '@/lib/local/m
 import { describeProviderError } from '@/lib/providers/errors';
 import { useEngineStatus } from '../hooks/useLocalModel';
 import { ElsewhereNotice } from './ElsewhereNotice';
+import { useUiText } from '../ui-text';
 
 interface LocalModelDownloadProps {
   model: LocalModelId;
@@ -14,6 +15,7 @@ interface LocalModelDownloadProps {
 
 /** Download button, progress and "Remove" for one local model. */
 export function LocalModelDownload({ model, downloaded, onStart }: LocalModelDownloadProps) {
+  const t = useUiText();
   const status = useEngineStatus();
   const { label, downloadBytes } = getLocalModel(model);
   const mine = status.kind !== 'idle' && status.model === model ? status : null;
@@ -25,10 +27,10 @@ export function LocalModelDownload({ model, downloaded, onStart }: LocalModelDow
     const percent = Math.round(mine.progress * 100);
     const text =
       mine.kind === 'downloading'
-        ? `Downloading ${label}: ${percent}% of ${formatGigabytes(downloadBytes)}`
+        ? t.download.downloading(label, percent, formatGigabytes(downloadBytes))
         : mine.kind === 'loading'
-          ? `Loading ${label}: ${percent}%`
-          : `Preparing ${label} for your graphics card. This can take a minute.`;
+          ? t.download.loading(label, percent)
+          : t.download.preparing(label);
     return (
       <div className="local-download">
         <p>{text}</p>
@@ -42,10 +44,10 @@ export function LocalModelDownload({ model, downloaded, onStart }: LocalModelDow
         >
           <div className="meter-fill" style={{ width: `${percent}%` }} />
         </div>
-        <p className="hint">Keep this panel open. If you stop, the parts already downloaded are kept.</p>
+        <p className="hint">{t.download.keepOpen}</p>
         <div>
           <button type="button" className="button secondary" onClick={() => localEngine.stop()}>
-            Stop
+            {t.download.stop}
           </button>
         </div>
       </div>
@@ -56,9 +58,9 @@ export function LocalModelDownload({ model, downloaded, onStart }: LocalModelDow
     return (
       <div className="local-download">
         <p>
-          {label} is on this device ({formatGigabytes(downloadBytes)}).{' '}
+          {t.download.onDevice(label, formatGigabytes(downloadBytes))}{' '}
           <button type="button" className="link-button" onClick={() => void removeLocalModel(model)}>
-            Remove
+            {t.download.remove}
           </button>
         </p>
         {mine?.kind === 'error' &&
@@ -82,20 +84,17 @@ export function LocalModelDownload({ model, downloaded, onStart }: LocalModelDow
             localEngine.download(model).catch(() => {});
           }}
         >
-          Download {label} ({formatGigabytes(downloadBytes)})
+          {t.download.download(label, formatGigabytes(downloadBytes))}
         </button>
       </div>
       <p className="hint">
-        {otherDownloading
-          ? 'Another model is being downloaded.'
-          : 'One-time download from Hugging Face. After that it also works without internet.'}
+        {otherDownloading ? t.download.otherDownloading : t.download.oneTime}
       </p>
       {leftover && (
         <p className="hint">
-          {leftover.bytes > 0 ? formatGigabytes(leftover.bytes) : 'Part'} of an unfinished download is on this
-          device; downloading again goes on from there.{' '}
+          {t.download.leftover(leftover.bytes > 0 ? formatGigabytes(leftover.bytes) : null)}{' '}
           <button type="button" className="link-button" onClick={() => void leftover.remove()}>
-            Delete it
+            {t.download.deleteIt}
           </button>
         </p>
       )}

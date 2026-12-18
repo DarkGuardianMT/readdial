@@ -1,0 +1,387 @@
+// ReadDial's own words on screen, in English. The other languages (tr.ts) have
+// the same keys; TypeScript checks that none is missing. The interface follows
+// the reader's "Explain words in" setting (see index.ts).
+// Pure module: no browser APIs.
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+export const en = {
+  app: {
+    views: 'Views',
+    reader: 'Reader',
+    settings: 'Settings',
+    loading: 'Loading…',
+    level: 'Reading level',
+  },
+
+  reader: {
+    readPage: 'Read this page',
+    readAgain: 'Read the page again',
+    pasteText: 'Paste text',
+    reading: 'Reading…',
+    idle: 'Open an article, then click the ReadDial button in the toolbar. Its main text appears here, without menus or ads.',
+    list: 'This looks like a list of articles. Open one of them in this tab and ReadDial reads it by itself. To read the list, click “Read this page”.',
+    errorRestricted:
+      'Chrome does not let extensions read this page (browser pages, the Web Store and similar). Open an article on a normal website, or paste the text.',
+    errorNoAccess:
+      'ReadDial may only read a page right after you click its button in the toolbar. Click the ReadDial button now and the page is read at once. Or paste the text.',
+    errorNoArticle: 'No article text was found on this page. You can paste the text instead.',
+    errorFailed: 'Something went wrong while reading this page. You can paste the text instead.',
+    details: (detail: string) => `Details: ${detail}`,
+    choosePageText: 'Choose text on the page',
+    pageHelpBlockedSetup: 'Finish setting up ReadDial in its side panel first.',
+    pageHelpBlockedLanguage: (language: string) => `This page looks like ${language}; ReadDial simplifies Dutch.`,
+    pageHelpBlockedSite: (site: string) => `Allow ${site} in the ReadDial side panel to have its paragraphs simplified.`,
+    pageHelpBlockedNoSite: 'ReadDial does not send this text to the cloud: it could not tell which website it comes from.',
+  },
+
+  paste: {
+    back: '← Back',
+    title: 'Paste text',
+    label: 'The text you want to read',
+    placeholder: 'Leave an empty line between paragraphs.',
+    show: 'Show text',
+    pastedTitle: 'Pasted text',
+    staysHere: 'Text you paste stays on this computer: the local model simplifies it.',
+    goesToCloud: (model: string) =>
+      `Text you paste is sent to OpenRouter, which passes it to the model ${model}, to simplify it and to explain phrases.`,
+  },
+
+  article: {
+    paragraphs: (count: number) => plural(count, 'paragraph', 'paragraphs'),
+    simplifying: (done: number, total: number) => `${done}/${total} simplifying…`,
+    simplified: (done: number, total: number) => `${done}/${total} simplified`,
+    onThisComputer: 'on this computer',
+    inTheCloud: 'in the cloud',
+    details: 'Details',
+    originals: 'Originals',
+    more: 'More',
+    pageHelpOn: 'Turn on help on the page',
+    pageHelpOff: 'Turn off help on the page',
+    infoLocal: (model: string) => `Simplified by ${model} on your computer. It was not sent anywhere for that.`,
+    infoCloud: (provider: string, model: string, characters: string, requests: number) =>
+      `Sent to ${provider} (${model}) from this page so far: ${characters} characters in ${plural(requests, 'request', 'requests')}.`,
+    infoNothing: 'Nothing on this page is simplified yet, so nothing was sent anywhere.',
+    infoWords: 'Click a word to see what it means in this sentence.',
+    infoChromeTranslates: ' Chrome translates the sentence on this computer.',
+    pageHelpStarting: 'Adding help to the page…',
+    pageHelpIsOff: 'Help on the page is off. Turn it on in the ⋯ menu.',
+    pageHelpAnyText: 'Click a text on the page to see it simplified there.',
+    pageHelpNoneFound: 'ReadDial found none of these paragraphs on the page itself, but you can click any other text there.',
+    pageHelpFound: (found: number, total: number) =>
+      `Click a paragraph on the page to see it simplified there (${found} of ${total} found). Other text works too, such as the title.`,
+    tipWords: 'Click a word to see what it means in this sentence.',
+    tipPage: 'Click a paragraph on the page to see it simplified right under it.',
+    gotIt: 'Got it',
+    labelledOther: (lang: string, target: string) => `This page says its language is “${lang}”, not ${target}.`,
+    wrongLanguage: (language: string, target: string) =>
+      `This text looks like ${language}, not ${target}. ReadDial makes ${target} text easier to read, so it shows this one as it is.`,
+    simplifyAnyway: 'Simplify anyway',
+    longPage: (limit: number) => `Long page: only the first ${limit} paragraphs are simplified.`,
+    tables: (count: number, cardsOn: boolean) =>
+      `${count === 1 ? 'This page has a table' : `This page has ${count} tables`} that ReadDial does not show here. Read ${count === 1 ? 'it' : 'them'} on the page${cardsOn ? '; click a cell there to see it simplified.' : '.'}`,
+    noSite:
+      'ReadDial could not tell which website this text comes from, so it does not send it to the cloud. You read the original. To have it simplified, copy the text and paste it.',
+    failed: (count: number) => `${plural(count, 'paragraph', 'paragraphs')} could not be simplified.`,
+    tryAgain: 'Try again',
+    loadingModel: (percent: number) => `Loading the local model… ${percent}%`,
+    preparingModel: 'Preparing the local model for your graphics card. This can take a minute.',
+    siteAccessOn: (host: string) => `While this panel is open, ReadDial reads and simplifies articles you open on ${host} by itself.`,
+    remove: 'Remove',
+    alwaysAllow: (host: string) => `Always allow on ${host}`,
+    alwaysAllowWhy: ' so articles you open there are read and simplified by themselves while this panel is open.',
+  },
+
+  consent: {
+    region: 'Send text to the cloud',
+    site: (site: string) => `Paragraphs from ${site} will be sent to OpenRouter, which passes them to the model `,
+    thisPage: (paragraphs: number) =>
+      paragraphs > 0
+        ? `This page: up to ${plural(paragraphs, 'paragraph', 'paragraphs')}, and the texts you click.`
+        : 'This page: only the texts you click.',
+    allow: (site: string) => `Allow for ${site}`,
+    siteHint: (site: string) =>
+      `ReadDial will not ask again for ${site}: the next articles you open there while this panel is open can be sent by themselves. Settings → Privacy lists the sites you allowed. Until then you read the original text.`,
+    paste: 'You pasted this text before a cloud model was set up, so nothing of it was sent to OpenRouter. If you send it, OpenRouter passes it to the model ',
+    pasteEnd: ', to simplify it and to explain phrases.',
+    sendThis: 'Send this text',
+    pasteHint: 'This is only for this text. Until then you read the original.',
+  },
+
+  paragraph: {
+    simplifyingOriginal: 'Original · simplifying…',
+    waiting: 'Original · waiting',
+    simplifyNow: 'Simplify now',
+    readyOriginal: 'Original · Simplified text ready',
+    failedOriginal: 'Original · Could not be simplified',
+    showIt: 'Show it',
+    showWhy: 'Show why',
+    original: 'Original',
+    hideOriginal: 'Hide original',
+    originalFromPage: 'Original, from the page',
+    translateOriginal: 'Translate original with Google',
+    retry: 'Retry',
+  },
+
+  phrase: {
+    keys: 'Choose a word with the arrow keys and press Enter to explain it.',
+    explain: 'Explain phrases',
+    looking: 'Looking up phrases…',
+    region: 'Phrase help',
+    notFound: (word: string) => `No explanation was found for “${word}”.`,
+    openSentence: 'Open the sentence in Google Translate',
+    close: 'Close',
+    sentenceLabel: 'The whole sentence, translated by Chrome',
+    translatorReady: 'Getting the translator ready…',
+    downloadingLanguages: (percent: number) => `Chrome is downloading the languages, only this once… ${percent}%`,
+    translating: 'Translating…',
+    translatingSentence: 'Translating the sentence…',
+    translateFailed: 'Chrome could not translate this sentence. Close this and click again to retry.',
+    translateFailedShort: 'Chrome could not translate this sentence.',
+    cancelled: 'The request was cancelled.',
+  },
+
+  google: {
+    newTab: ' (new tab; the text goes to Google)',
+    linkTitle:
+      'Opens Google Translate in a new tab. The text goes to Google and is part of the page’s address, so it can stay in your browser history.',
+    linkTooLong: (max: number) => ` Google Translate takes at most ${max} characters; the rest is left out.`,
+  },
+
+  card: {
+    label: (level: string, where: string) => `ReadDial · ${level} · ${where}`,
+    cloud: 'cloud',
+    onThisComputer: 'on this computer',
+    simplifying: 'Simplifying…',
+    retry: 'Retry',
+    close: 'Close',
+    textLabel: 'Simplified text. Choose a word with the arrow keys and press Enter to explain it.',
+    stopped: 'ReadDial stopped before the answer came.',
+    stoppedWord: 'ReadDial stopped before the answer came. Click the word again.',
+    nothingSimplified: 'Nothing is simplified right now.',
+    firstParagraphs: (limit: number) =>
+      `Only the first ${limit} paragraphs of a page are simplified. You can raise this in Settings.`,
+    noAccess: 'ReadDial may only work on this page right after a click on its toolbar button. Click it, then try again.',
+    couldNotAdd: (message: string) => `ReadDial could not add cards to this page. (${message})`,
+    otherPage: 'This tab shows another page now. Read it first, then try again.',
+    cloudOnly:
+      'Without its side panel, ReadDial works with the cloud model only. Click the ReadDial button in the toolbar to read this page in the side panel.',
+    siteNotAllowed: 'This site is not allowed to send text to the cloud. Click the ReadDial button in the toolbar to allow it.',
+    settingsChangedText: 'The settings changed while this text was on its way. Click Retry.',
+    settingsChangedWord: 'The settings changed while this word was on its way. Click it again.',
+    unknownSite: 'ReadDial cannot tell which website this page belongs to.',
+    tabMoved: 'The tab shows another page now. Click the ReadDial button again.',
+  },
+
+  launcher: {
+    cannotRead: 'ReadDial cannot read this page. Open an article on a website and click the button again.',
+    clickHint: 'Click a paragraph, the title or other text on the page to see it simplified.',
+    stop: 'Stop on this page',
+    read: 'Read on this page',
+    readHint: 'Only the texts you click are simplified, right under them on the page.',
+    consent: (site: string) => `Texts you click on ${site} will be sent to OpenRouter, which passes them to the model `,
+    allowAndRead: 'Allow and read on this page',
+    consentHint: (site: string) =>
+      `ReadDial will not ask again for ${site}. Settings → Privacy lists the sites you allowed.`,
+    openPanel: 'Open side panel',
+    cloud: 'Cloud',
+    spent: (spent: string, budget: string) => ` · $${spent} of $${budget} this month`,
+    meter: 'Share of monthly budget spent',
+  },
+
+  setup: {
+    title: 'Choose how ReadDial simplifies text',
+    local: 'On this device',
+    localCannot: (reason: string) => `${reason} Use a cloud model instead.`,
+    localText:
+      'Free, no account. The text is simplified on your computer and not sent anywhere for that. It makes more mistakes than a cloud model: check the original when it matters.',
+    thisComputer: (gpu: string) => `This computer: ${gpu}`,
+    memory: (gb: number) => `, ${gb >= 8 ? '8 GB or more' : `about ${gb} GB`} of memory`,
+    cloudSuggested: 'The cloud is suggested.',
+    suggested: 'Suggested',
+    probablyBest: 'Probably best',
+    useInstead: (model: string, current: string) => `Use ${model} instead of ${current}`,
+    guess: 'This is a guess. Once it runs, ReadDial tells you if reading is slow.',
+    cloud: 'In the cloud',
+    cloudText:
+      'Better quality and faster on most computers. You need an OpenRouter account, and the paragraphs you read are sent to OpenRouter.',
+    haveKey: 'Have a key already?',
+    pasteInSettings: 'Paste it in Settings',
+    later: 'You can change this later in Settings. Reading the original text works without a model.',
+  },
+
+  slow: {
+    seconds: (model: string, seconds: number) => `${model} needs about ${seconds} seconds per paragraph on this computer. `,
+    smaller: (smaller: string) =>
+      `${smaller} is smaller and faster, but its word help is weaker; a cloud model is faster and better, but the text leaves this computer.`,
+    cloud: 'A cloud model would be much faster, but the text leaves this computer.',
+    use: (model: string) => `Use ${model}`,
+    openSettings: 'Open Settings',
+    keep: (model: string) => `Keep ${model}`,
+  },
+
+  smaller: {
+    failed: (current: string, memory: boolean, currentGb: string, smaller: string, smallerGb: string, download: string) =>
+      `${current} could not run on this graphics card${memory ? ', most likely because it has too little graphics memory' : ''}. ${current} needs about ${currentGb} of it; ${smaller} needs about ${smallerGb} and is a ${download} download. Its word help is weaker.`,
+    use: (model: string) => `Use ${model}`,
+    inThisWindow: (model: string) => `Use ${model} in this window`,
+  },
+
+  download: {
+    downloading: (model: string, percent: number, size: string) => `Downloading ${model}: ${percent}% of ${size}`,
+    loading: (model: string, percent: number) => `Loading ${model}: ${percent}%`,
+    preparing: (model: string) => `Preparing ${model} for your graphics card. This can take a minute.`,
+    keepOpen: 'Keep this panel open. If you stop, the parts already downloaded are kept.',
+    stop: 'Stop',
+    onDevice: (model: string, size: string) => `${model} is on this device (${size}).`,
+    remove: 'Remove',
+    download: (model: string, size: string) => `Download ${model} (${size})`,
+    otherDownloading: 'Another model is being downloaded.',
+    oneTime: 'One-time download from Hugging Face. After that it also works without internet.',
+    leftover: (size: string | null) =>
+      `${size ?? 'Part'} of an unfinished download is on this device; downloading again goes on from there.`,
+    deleteIt: 'Delete it',
+  },
+
+  settings: {
+    reading: 'Reading',
+    readingIn: 'I am reading in',
+    explainIn: 'Explain words in',
+    explainHint: 'ReadDial’s own buttons and notes use this language too.',
+    toolbarOpens: 'Toolbar button opens',
+    smallWindow: 'Small window',
+    sidePanel: 'Side panel',
+    toolbarHint:
+      'With the cloud model, the small window lets you simplify the texts you click on a page without this panel. With a local model, the button always opens this panel.',
+    model: 'Model',
+    provider: 'Provider',
+    cannotLocal: (reason: string) => `${reason} Choose the cloud provider instead.`,
+    localModel: 'Local model',
+    suggestedHere: ' · suggested for this computer',
+    modelSize: (download: string, memory: string) => `${download} download, about ${memory} of graphics memory.`,
+    thisComputer: 'This computer',
+    pasteKey: 'Or paste an API key',
+    apiKey: 'API key',
+    hide: 'Hide',
+    show: 'Show',
+    keyHint:
+      'Stored only in this browser. It is never synced and is sent only to the provider above. Tip: give this key a credit limit in your OpenRouter account as a second safety net.',
+    removeKey: 'Remove saved key',
+    modelId: 'Model id',
+    modelIdFrom: 'Copy a model id from ',
+    limits: 'Limits',
+    budget: 'Monthly budget (USD)',
+    budgetHint:
+      'ReadDial adds up what OpenRouter reports for each request and stops sending when this month’s total, plus a little set aside for requests on their way, would pass this amount. The credit limit of the key on OpenRouter is the hard stop, for all months together.',
+    maxChars: 'Max characters per request',
+    maxCharsHint:
+      'A longer paragraph is not simplified or explained, so it is never sent. Only the paragraph counts, not the instructions sent with it.',
+    maxParagraphs: 'Max paragraphs per page',
+    maxParagraphsHint: 'Only the first paragraphs of very long pages are simplified.',
+    spent: 'Spent this month (estimate)',
+    spentAmount: (spent: string, budget: string, requests: number) =>
+      `$${spent} of $${budget} · ${plural(requests, 'request', 'requests')}`,
+    meter: 'Share of monthly budget spent',
+    noCost: (count: number) => `${count} request(s) had no reported cost and are not counted.`,
+    interrupted: (count: number) =>
+      `${count} request(s) were stopped on the way; OpenRouter may have charged for them, and they are not counted.`,
+    countedBy: 'Counted by ReadDial from what OpenRouter reports. The exact amount is on your ',
+    activityPage: 'OpenRouter activity page',
+    saved: 'Saved',
+    couldNotSave: (message: string) => `Could not save: ${message}`,
+    errorSpaces: 'Model id cannot contain spaces.',
+    errorNumber: 'Enter a number.',
+    errorRange: (min: number, max: number) => `Must be between ${min} and ${max}.`,
+    errorWhole: 'Must be a whole number.',
+  },
+
+  connect: {
+    waiting: 'Waiting for OpenRouter…',
+    again: 'Connect OpenRouter again',
+    connect: 'Connect OpenRouter',
+    hint: (limit: number) =>
+      `Opens OpenRouter in a new window: sign in or create an account, then allow ReadDial. OpenRouter makes a key named ReadDial for this browser and suggests a $${limit} credit limit for it, which you can change there. Paid models need credit on your OpenRouter account.`,
+    done: 'Connected. The key is saved in this browser only.',
+  },
+
+  test: {
+    testing: 'Testing…',
+    test: 'Test connection',
+    hint: 'Sends one very short request with the key and model above.',
+    connected: 'Connected to ',
+    seconds: (seconds: string) => ` in ${seconds} s.`,
+    cost: (cost: string) => ` This test cost $${cost}.`,
+    noLimit:
+      'This key has no credit limit on OpenRouter. Set one on the Keys page of your OpenRouter account, so a leaked key can never spend more than that.',
+    limit: (limit: string, left: string | null) => `Key credit limit: $${limit}${left === null ? '' : ` ($${left} left)`}.`,
+  },
+
+  privacy: {
+    title: 'Privacy',
+    where: 'Where the text goes',
+    local: (translator: boolean) =>
+      `Simplifying and explaining send it nowhere: the local model runs on this computer${translator ? ', and so does Chrome’s translation of a sentence you click' : ''}. ReadDial has no server of its own.`,
+    cloud: (model: string) =>
+      `The paragraphs ReadDial simplifies, and the ones you ask about, go to OpenRouter, which passes them to the model (${model}). ReadDial asks once per site before the first one is sent; after that, articles you open on that site while the panel is open can be sent by themselves. Text you paste while a cloud model is chosen is sent without asking; a note above the paste box says so. Text you pasted before that is asked about first. OpenRouter’s `,
+    noModel: 'none chosen',
+    policy: 'privacy policy',
+    policyEnd: ' says what happens there. ReadDial has no server of its own.',
+    google:
+      'The “Google Translate” links send a paragraph or sentence to Google, only when you click one. They open a new tab with the text in the address, so it can stay in your browser history.',
+    kept: 'Kept in this browser only',
+    keptSettings: 'Your settings and this month’s spending counter.',
+    keptKey: 'Your OpenRouter key. It is sent only to OpenRouter and never synced to your Google account.',
+    keptSites: 'The sites you allowed, listed below.',
+    keptModels: (count: number, list: string) => `Local model${count === 1 ? '' : 's'}: ${list}. Remove them under Model.`,
+    notSaved:
+      'ReadDial does not save the pages you read or the answers: they are gone when the panel closes. What you sent to OpenRouter or Google is kept by their own rules.',
+    cloudSites: 'Sites allowed to send text to the cloud',
+    none: 'None yet.',
+    forget: 'Forget',
+    forgetNote: 'Forget stops new requests at once, in every window. Text that was already sent cannot be taken back.',
+    readSites: 'Sites ReadDial may read without a click on its button',
+    readSitesNone:
+      'None. ReadDial reads a page when you click its toolbar button, and the next ones you open in that tab on the same site while the panel is open.',
+    remove: 'Remove',
+  },
+
+  errors: {
+    auth: 'The API key was not accepted. Check that it is correct and still active.',
+    credits: 'There are no credits left on this account or key.',
+    forbidden: 'The provider refused this request (a key budget or a content rule).',
+    'rate-limit': 'Too many requests right now. Wait a moment and try again.',
+    timeout: 'The model took too long to answer. Try again.',
+    unavailable: 'The model is not available right now. Try again later or pick another model.',
+    'bad-request': 'The request was rejected. Check that the model id exists.',
+    network: 'Could not reach the provider. Check your internet connection.',
+    aborted: 'The request was cancelled.',
+    'bad-response': 'The model sent an answer ReadDial could not read.',
+    device:
+      'The local model could not run on this graphics card. Close other heavy tabs or programs and try again, or pick a smaller or a cloud model in Settings.',
+    storage: 'There is not enough free disk space for the local model.',
+    elsewhere:
+      'The local model is running in another ReadDial window. Two copies do not fit in graphics memory, so only one window can use it at a time.',
+    'model-missing':
+      'The local model is not complete on this device. Download it again; parts that are still here are kept.',
+    tooLong: (message: string) => `${message} Raise “Max characters per request” in Settings to simplify it.`,
+    somethingWrong: (detail: string) => `Something went wrong: ${detail}`,
+  },
+
+  languages: {
+    nl: 'Dutch',
+    en: 'English',
+    de: 'German',
+    fr: 'French',
+    tr: 'Turkish',
+  },
+
+  providers: {
+    webllm: 'On this device (free, private)',
+    openrouter: 'OpenRouter (cloud, your own key)',
+  },
+
+  /** A local model's one-line description; English is in models.ts itself. */
+  modelHint: (_id: string, english: string): string => english,
+};
+
+export type UiText = typeof en;

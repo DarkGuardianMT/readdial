@@ -1,14 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { browser } from 'wxt/browser';
 import { afterLoad, rememberArticle } from '@/lib/extract/auto-read';
-import { languageName, otherLanguage, type GuessedLanguage } from '@/lib/extract/language';
+import { otherLanguage, type GuessedLanguage } from '@/lib/extract/language';
 import { isActionClickedMessage } from '@/lib/extract/messages';
 import { countParagraphs, splitPastedText } from '@/lib/extract/paragraphs';
 import { readActivePage } from '@/lib/extract/read-page';
 import { hasSiteAccess, removeSiteAccess, requestSiteAccess, siteMatchPattern } from '@/lib/extract/site-access';
 import type { LocalModelId } from '@/lib/local/models';
 import type { Article, ReadPageError } from '@/lib/extract/types';
-import { TARGET_LANGUAGES, type HelpLanguage, type Settings } from '@/lib/settings/schema';
+import type { HelpLanguage, Settings } from '@/lib/settings/schema';
+import type { UiText } from '@/lib/i18n';
 import { updateSettings } from '@/lib/settings/storage';
 import { allowCloudSite, cloudPermission, cloudSiteLabel, type CloudPermission } from '@/lib/settings/cloud-sites';
 import type { ParagraphState } from '@/lib/simplify/queue';
@@ -24,6 +25,7 @@ import { useOriginals, type Originals } from '../hooks/useOriginals';
 import { usePageCards, type PageCards } from '../hooks/usePageCards';
 import { usePhraseHelp, type PhraseHelp } from '../hooks/usePhraseHelp';
 import { useSimplification, type Simplification } from '../hooks/useSimplification';
+import { useUiText } from '../ui-text';
 
 interface ReaderViewProps {
   settings: Settings;
@@ -44,16 +46,21 @@ type ReaderState =
 /** Wait after a page loaded, before it is read by itself. */
 const AFTER_LOAD_MS = 700;
 
-const ERROR_MESSAGES: Record<ReadPageError, string> = {
-  restricted:
-    'Chrome does not let extensions read this page (browser pages, the Web Store and similar). Open an article on a normal website, or paste the text.',
-  'no-access':
-    'ReadDial may only read a page right after you click its button in the toolbar. Click the ReadDial button now and the page is read at once. Or paste the text.',
-  'no-article': 'No article text was found on this page. You can paste the text instead.',
-  failed: 'Something went wrong while reading this page. You can paste the text instead.',
-};
+function errorMessage(t: UiText, error: ReadPageError): string {
+  switch (error) {
+    case 'restricted':
+      return t.reader.errorRestricted;
+    case 'no-access':
+      return t.reader.errorNoAccess;
+    case 'no-article':
+      return t.reader.errorNoArticle;
+    case 'failed':
+      return t.reader.errorFailed;
+  }
+}
 
 export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpenSettings }: ReaderViewProps) {
+  const t = useUiText();
   const [state, setState] = useState<ReaderState>({ status: 'idle' });
   const article = state.status === 'ready' ? state.article : null;
   // In cloud mode nothing from a site is sent before the reader allowed that
@@ -85,13 +92,13 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
     settings,
     phraseHelp,
     !setupComplete
-      ? 'Finish setting up ReadDial in its side panel first.'
+      ? t.reader.pageHelpBlockedSetup
       : wrongLanguage
-        ? `This page looks like ${languageName(wrongLanguage)}; ReadDial simplifies Dutch.`
+        ? t.reader.pageHelpBlockedLanguage(t.languages[wrongLanguage])
         : askCloud?.kind === 'site'
-        ? `Allow ${cloudSiteLabel(askCloud.site)} in the ReadDial side panel to have its paragraphs simplified.`
+        ? t.reader.pageHelpBlockedSite(cloudSiteLabel(askCloud.site))
         : cloudBlocked
-          ? 'ReadDial does not send this text to the cloud: it could not tell which website it comes from.'
+          ? t.reader.pageHelpBlockedNoSite
           : null,
   );
   // The help on the page comes with every article, unless the reader turned it
@@ -229,7 +236,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       status: 'ready',
       article: {
         source: 'paste',
-        title: 'Pasted text',
+        title: t.paste.pastedTitle,
         url: null,
         siteName: null,
         lang: '',
@@ -256,22 +263,22 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         <div className="paste" role="region" aria-labelledby={`${pasteId}-title`}>
           <div className="paste-head">
             <button type="button" className="link-button" onClick={() => setPasteOpen(false)}>
-              ← Back
+              {t.paste.back}
             </button>
             <h2 className="paste-title" id={`${pasteId}-title`}>
-              Paste text
+              {t.paste.title}
             </h2>
           </div>
-          {setupComplete && <p className="hint paste-destination">{pasteDestination(settings)}</p>}
+          {setupComplete && <p className="hint paste-destination">{pasteDestination(t, settings)}</p>}
           <label className="visually-hidden" htmlFor={`${pasteId}-text`}>
-            The text you want to read
+            {t.paste.label}
           </label>
           <textarea
             id={`${pasteId}-text`}
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
             rows={14}
-            placeholder="Leave an empty line between paragraphs."
+            placeholder={t.paste.placeholder}
             autoFocus
           />
           <button
@@ -280,36 +287,32 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
             onClick={handleUsePastedText}
             disabled={pasteText.trim() === ''}
           >
-            Show text
+            {t.paste.show}
           </button>
         </div>
       )}
 
       {!pasteOpen && state.status === 'error' && (
         <div className="notice error-notice" role="alert">
-          <p>{ERROR_MESSAGES[state.error]}</p>
-          {state.detail && <p className="hint">Details: {state.detail}</p>}
+          <p>{errorMessage(t, state.error)}</p>
+          {state.detail && <p className="hint">{t.reader.details(state.detail)}</p>}
           {state.page?.url && (
             <button type="button" className="button secondary" onClick={() => handlePickOnPage(state.page as Article)}>
-              Choose text on the page
+              {t.reader.choosePageText}
             </button>
           )}
         </div>
       )}
 
-      {!pasteOpen && state.status === 'reading' && <p className="placeholder">Reading…</p>}
+      {!pasteOpen && state.status === 'reading' && <p className="placeholder">{t.reader.reading}</p>}
 
       {!pasteOpen && state.status === 'idle' && (
-        <p className="placeholder">
-          Open an article, then click the ReadDial button in the toolbar. Its main text appears here, without menus or
-          ads.
-        </p>
+        <p className="placeholder">{t.reader.idle}</p>
       )}
 
       {!pasteOpen && state.status === 'list' && (
         <p className="placeholder" role="status">
-          This looks like a list of articles. Open one of them in this tab and ReadDial reads it by itself. To read the
-          list, click “Read this page”.
+          {t.reader.list}
         </p>
       )}
 
@@ -317,10 +320,10 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       {!pasteOpen && (state.status === 'idle' || state.status === 'list' || state.status === 'error') && (
         <div className="reader-actions">
           <button type="button" className="button" onClick={() => void handleReadPage('asked')}>
-            Read this page
+            {t.reader.readPage}
           </button>
           <button type="button" className="button secondary" onClick={() => setPasteOpen(true)}>
-            Paste text
+            {t.reader.pasteText}
           </button>
         </div>
       )}
@@ -357,9 +360,9 @@ function articleText(article: Article): string {
 }
 
 /** Said next to the paste box, so nobody pastes private text without knowing where it goes. */
-function pasteDestination(settings: Settings): string {
-  if (settings.provider === 'webllm') return 'Text you paste stays on this computer: the local model simplifies it.';
-  return `Text you paste is sent to OpenRouter, which passes it to the model ${settings.model}, to simplify it and to explain phrases.`;
+function pasteDestination(t: UiText, settings: Settings): string {
+  if (settings.provider === 'webllm') return t.paste.staysHere;
+  return t.paste.goesToCloud(settings.model);
 }
 
 function ArticleView({
@@ -399,10 +402,11 @@ function ArticleView({
   onReadPage: () => void;
   onPaste: () => void;
 }) {
+  const t = useUiText();
   const paragraphs = countParagraphs(article.blocks);
   const limit = settings.limits.maxParagraphsPerPage;
   const host = article.url ? safeHost(article.url) : null;
-  const target = TARGET_LANGUAGES.find((lang) => lang.code === settings.targetLanguage);
+  const target = t.languages[settings.targetLanguage];
   const pageLang = article.lang.toLowerCase();
   // The page's own label, when the words themselves do not tell.
   const labelledOther = textLanguage === null && pageLang !== '' && !pageLang.startsWith(settings.targetLanguage);
@@ -420,21 +424,25 @@ function ArticleView({
   const progress =
     provider && indices.length > 0
       ? counts.pending > 0
-        ? `${counts.done}/${indices.length} simplifying…`
-        : `${counts.done}/${indices.length} simplified`
+        ? t.article.simplifying(counts.done, indices.length)
+        : t.article.simplified(counts.done, indices.length)
       : paragraphs > 0
-        ? `${paragraphs} paragraph${paragraphs === 1 ? '' : 's'}`
+        ? t.article.paragraphs(paragraphs)
         : null;
-  const where = provider ? (provider.sendsTextOffDevice ? 'in the cloud' : 'on this computer') : 'Details';
+  const where = provider
+    ? provider.sendsTextOffDevice
+      ? t.article.inTheCloud
+      : t.article.onThisComputer
+    : t.article.details;
 
   const menuItems: MenuItem[] = [
-    { label: article.source === 'page' ? 'Read the page again' : 'Read this page', onSelect: onReadPage },
-    { label: 'Paste text', onSelect: onPaste },
+    { label: article.source === 'page' ? t.reader.readAgain : t.reader.readPage, onSelect: onReadPage },
+    { label: t.reader.pasteText, onSelect: onPaste },
   ];
   if (pageHelpShown) {
     const on = pageCards.status.kind === 'on';
     menuItems.push({
-      label: on ? 'Turn off help on the page' : 'Turn on help on the page',
+      label: on ? t.article.pageHelpOff : t.article.pageHelpOn,
       // Turning it on starts it on this page too; when it was on already, this page is tried again.
       onSelect: () => {
         if (on) {
@@ -472,7 +480,7 @@ function ArticleView({
                 aria-pressed={originals.showAll}
                 onClick={() => originals.setShowAll(!originals.showAll)}
               >
-                Originals
+                {t.article.originals}
               </button>
             )}
             <MoreMenu items={menuItems} />
@@ -480,20 +488,23 @@ function ArticleView({
         </div>
         <div className="info-box" id={infoId} hidden={!infoOpen}>
           {provider && !provider.sendsTextOffDevice && (
-            <p>Simplified by {provider.label} on your computer. It was not sent anywhere for that.</p>
+            <p>{t.article.infoLocal(provider.label)}</p>
           )}
           {provider?.sendsTextOffDevice && (
             <p>
-              Sent to {provider.label} ({settings.model}) from this page so far:{' '}
-              {simplification.sent.characters.toLocaleString('en')} characters in {simplification.sent.requests} request
-              {simplification.sent.requests === 1 ? '' : 's'}.
+              {t.article.infoCloud(
+                provider.label,
+                settings.model,
+                simplification.sent.characters.toLocaleString(settings.helpLanguage),
+                simplification.sent.requests,
+              )}
             </p>
           )}
-          {!provider && <p>Nothing on this page is simplified yet, so nothing was sent anywhere.</p>}
+          {!provider && <p>{t.article.infoNothing}</p>}
           {phraseHelp.available && (
             <p>
-              Click a word to see what it means in this sentence.
-              {phraseHelp.sentences && ' Chrome translates the sentence on this computer.'}
+              {t.article.infoWords}
+              {phraseHelp.sentences && t.article.infoChromeTranslates}
             </p>
           )}
           {article.source === 'page' && article.url && <SiteAccess url={article.url} />}
@@ -505,30 +516,21 @@ function ArticleView({
           </p>
         )}
         {labelledOther && (
-          <p className="hint">
-            This page says its language is “{article.lang}”, not {target?.label ?? settings.targetLanguage}.
-          </p>
+          <p className="hint">{t.article.labelledOther(article.lang, target)}</p>
         )}
         {wrongLanguage && (
           <div className="notice" role="status">
-            <p>
-              This text looks like {languageName(wrongLanguage)}, not {target?.label ?? settings.targetLanguage}. ReadDial
-              makes {target?.label ?? settings.targetLanguage} text easier to read, so it shows this one as it is.
-            </p>
+            <p>{t.article.wrongLanguage(t.languages[wrongLanguage], target)}</p>
             <button type="button" className="button secondary" onClick={onSimplifyAnyway}>
-              Simplify anyway
+              {t.article.simplifyAnyway}
             </button>
           </div>
         )}
         {provider && paragraphs > limit && (
-          <p className="hint">Long page: only the first {limit} paragraphs are simplified.</p>
+          <p className="hint">{t.article.longPage(limit)}</p>
         )}
         {article.tables !== undefined && article.tables > 0 && (
-          <p className="hint">
-            {article.tables === 1 ? 'This page has a table' : `This page has ${article.tables} tables`} that ReadDial does
-            not show here. Read {article.tables === 1 ? 'it' : 'them'} on the page
-            {pageCards.status.kind === 'on' ? '; click a cell there to see it simplified.' : '.'}
-          </p>
+          <p className="hint">{t.article.tables(article.tables, pageCards.status.kind === 'on')}</p>
         )}
         {article.source === 'page' && article.url && <SiteAccess url={article.url} />}
         {askCloud?.kind === 'site' && (
@@ -537,10 +539,7 @@ function ArticleView({
         {askCloud?.kind === 'paste' && <PasteConsent settings={settings} onAllow={onAllowPaste} />}
         {cloudBlocked && (
           <div className="notice" role="status">
-            <p>
-              ReadDial could not tell which website this text comes from, so it does not send it to the cloud. You
-              read the original. To have it simplified, copy the text and paste it.
-            </p>
+            <p>{t.article.noSite}</p>
           </div>
         )}
         {provider && paragraphs > 0 && <SimplifyProblems simplification={simplification} counts={counts} />}
@@ -629,30 +628,32 @@ function useOnScreen(
 
 /** What the simplified paragraph in a card on the page does now. On and off are in the "More" menu. */
 function PageCardsInfo({ pageCards }: { pageCards: PageCards }) {
+  const t = useUiText();
   const { status } = pageCards;
-  if (status.kind === 'starting') return <p>Adding help to the page…</p>;
-  if (status.kind !== 'on') return <p>Help on the page is off. Turn it on in the ⋯ menu.</p>;
+  if (status.kind === 'starting') return <p>{t.article.pageHelpStarting}</p>;
+  if (status.kind !== 'on') return <p>{t.article.pageHelpIsOff}</p>;
   return (
     <p>
       {status.total === 0
-        ? 'Click a text on the page to see it simplified there.'
+        ? t.article.pageHelpAnyText
         : status.found === 0
-          ? 'ReadDial found none of these paragraphs on the page itself, but you can click any other text there.'
-          : `Click a paragraph on the page to see it simplified there (${status.found} of ${status.total} found). Other text works too, such as the title.`}
+          ? t.article.pageHelpNoneFound
+          : t.article.pageHelpFound(status.found, status.total)}
     </p>
   );
 }
 
 /** How to get help, shown until the reader closes it; the same is in the "ⓘ" details. */
 function FirstUseTip({ words, page }: { words: boolean; page: boolean }) {
+  const t = useUiText();
   return (
     <div className="tip" role="note">
       <div>
-        {words && <p>Click a word to see what it means in this sentence.</p>}
-        {page && <p>Click a paragraph on the page to see it simplified right under it.</p>}
+        {words && <p>{t.article.tipWords}</p>}
+        {page && <p>{t.article.tipPage}</p>}
       </div>
       <button type="button" className="link-button" onClick={() => void updateSettings({ readerTipSeen: true })}>
-        Got it
+        {t.article.gotIt}
       </button>
     </div>
   );
@@ -665,6 +666,7 @@ interface MenuItem {
 
 /** The article's less used actions, behind one small button. */
 function MoreMenu({ items }: { items: MenuItem[] }) {
+  const t = useUiText();
   const [open, setOpen] = useState(false);
   const id = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -694,7 +696,7 @@ function MoreMenu({ items }: { items: MenuItem[] }) {
         ref={buttonRef}
         type="button"
         className="tool-button"
-        aria-label="More"
+        aria-label={t.article.more}
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((value) => !value)}
@@ -721,46 +723,47 @@ function MoreMenu({ items }: { items: MenuItem[] }) {
 
 /** Asked once per site in cloud mode, before any text of it leaves the computer. */
 function CloudConsent({ site, settings, paragraphs }: { site: string; settings: Settings; paragraphs: number }) {
+  const t = useUiText();
   const label = cloudSiteLabel(site);
   return (
-    <div className="notice cloud-consent" role="region" aria-label="Send text to the cloud">
+    <div className="notice cloud-consent" role="region" aria-label={t.consent.region}>
       <p>
-        Paragraphs from {label} will be sent to OpenRouter, which passes them to the model <strong>{settings.model}</strong>. This page:{' '}
-        {paragraphs > 0 ? `up to ${paragraphs} paragraph${paragraphs === 1 ? '' : 's'}, and the texts you click.` : 'only the texts you click.'}
+        {t.consent.site(label)}
+        <strong>{settings.model}</strong>. {t.consent.thisPage(paragraphs)}
       </p>
       <div className="consent-actions">
         <button type="button" className="button" onClick={() => void allowCloudSite(site)}>
-          Allow for {label}
+          {t.consent.allow(label)}
         </button>
       </div>
-      <p className="hint">
-        ReadDial will not ask again for {label}: the next articles you open there while this panel is open can be
-        sent by themselves. Settings → Privacy lists the sites you allowed. Until then you read the original text.
-      </p>
+      <p className="hint">{t.consent.siteHint(label)}</p>
     </div>
   );
 }
 
 /** Asked when pasted text was opened to stay on this computer and a cloud model was set up after that. */
 function PasteConsent({ settings, onAllow }: { settings: Settings; onAllow: () => void }) {
+  const t = useUiText();
   return (
-    <div className="notice cloud-consent" role="region" aria-label="Send text to the cloud">
+    <div className="notice cloud-consent" role="region" aria-label={t.consent.region}>
       <p>
-        You pasted this text before a cloud model was set up, so nothing of it was sent to OpenRouter. If you send it,
-        OpenRouter passes it to the model <strong>{settings.model}</strong>, to simplify it and to explain phrases.
+        {t.consent.paste}
+        <strong>{settings.model}</strong>
+        {t.consent.pasteEnd}
       </p>
       <div className="consent-actions">
         <button type="button" className="button" onClick={onAllow}>
-          Send this text
+          {t.consent.sendThis}
         </button>
       </div>
-      <p className="hint">This is only for this text. Until then you read the original.</p>
+      <p className="hint">{t.consent.pasteHint}</p>
     </div>
   );
 }
 
 /** Offers lasting access to this one site, so new pages there need no toolbar click. */
 function SiteAccess({ url }: { url: string }) {
+  const t = useUiText();
   const [granted, setGranted] = useState<boolean | null>(null);
   const host = safeHost(url);
 
@@ -780,9 +783,9 @@ function SiteAccess({ url }: { url: string }) {
   if (granted) {
     return (
       <p className="hint">
-        While this panel is open, ReadDial reads and simplifies articles you open on {host} by itself.{' '}
+        {t.article.siteAccessOn(host)}{' '}
         <button type="button" className="link-button" onClick={() => void removeSiteAccess(url).then((removed) => removed && setGranted(false))}>
-          Remove
+          {t.article.remove}
         </button>
       </p>
     );
@@ -796,9 +799,9 @@ function SiteAccess({ url }: { url: string }) {
         // Chrome only shows its permission prompt when this runs straight from the click.
         onClick={() => void requestSiteAccess(url).then(setGranted).catch(() => setGranted(false))}
       >
-        Always allow on {host}
-      </button>{' '}
-      so articles you open there are read and simplified by themselves while this panel is open.
+        {t.article.alwaysAllow(host)}
+      </button>
+      {t.article.alwaysAllowWhy}
     </p>
   );
 }
@@ -822,6 +825,7 @@ function countStates({ states, indices }: Simplification): StateCounts {
 
 /** What the reader must see or can act on: failed paragraphs and a model that is still loading. */
 function SimplifyProblems({ simplification, counts }: { simplification: Simplification; counts: StateCounts }) {
+  const t = useUiText();
   const { retryFailed } = simplification;
   const engine = useEngineStatus();
   if (counts.error === 0 && !(counts.pending > 0 && (engine.kind === 'loading' || engine.kind === 'preparing'))) {
@@ -832,17 +836,17 @@ function SimplifyProblems({ simplification, counts }: { simplification: Simplifi
     <div className="simplify-status" aria-live="polite">
       {counts.error > 0 && (
         <p className="hint">
-          {counts.error} paragraph{counts.error === 1 ? '' : 's'} could not be simplified.{' '}
+          {t.article.failed(counts.error)}{' '}
           <button type="button" className="link-button" onClick={retryFailed}>
-            Try again
+            {t.article.tryAgain}
           </button>
         </p>
       )}
       {counts.pending > 0 && engine.kind === 'loading' && (
-        <p className="hint">Loading the local model… {Math.round(engine.progress * 100)}%</p>
+        <p className="hint">{t.article.loadingModel(Math.round(engine.progress * 100))}</p>
       )}
       {counts.pending > 0 && engine.kind === 'preparing' && (
-        <p className="hint">Preparing the local model for your graphics card. This can take a minute.</p>
+        <p className="hint">{t.article.preparingModel}</p>
       )}
     </div>
   );
@@ -872,6 +876,7 @@ export function SimplifiedParagraph({
   /** The reader asked for this paragraph: simplify it before the others. */
   onStartNow: () => void;
 }) {
+  const t = useUiText();
   const originalId = useId();
   // While the reader has phrase help open on the original, the simplified
   // text (or an error) waits: replacing the original would close the card.
@@ -895,19 +900,19 @@ export function SimplifiedParagraph({
           onHelpOpenChange={setHelpOpen}
           actions={
             state.status === 'working' ? (
-              <span className="pending-label working">Original · simplifying…</span>
+              <span className="pending-label working">{t.paragraph.simplifyingOriginal}</span>
             ) : state.status === 'waiting' ? (
               <span className="pending-label">
-                Original · waiting{' '}
+                {t.paragraph.waiting}{' '}
                 <button type="button" className="link-button" onClick={onStartNow}>
-                  Simplify now
+                  {t.paragraph.simplifyNow}
                 </button>
               </span>
             ) : (
               <span className="pending-label" role="status">
-                Original · {state.status === 'done' ? 'Simplified text ready' : 'Could not be simplified'}{' '}
+                {state.status === 'done' ? t.paragraph.readyOriginal : t.paragraph.failedOriginal}{' '}
                 <button type="button" className="link-button" onClick={() => setHelpOpen(false)}>
-                  {state.status === 'done' ? 'Show it' : 'Show why'}
+                  {state.status === 'done' ? t.paragraph.showIt : t.paragraph.showWhy}
                 </button>
               </span>
             )
@@ -934,16 +939,17 @@ export function SimplifiedParagraph({
                   aria-controls={originalId}
                   onClick={onToggleOriginal}
                 >
-                  {originalShown ? 'Hide original' : 'Original'}
+                  {originalShown ? t.paragraph.hideOriginal : t.paragraph.original}
                 </button>
                 {/* The original, not the simplified text: a translation of the real source. */}
                 <GoogleTranslateLink text={original} from={originalLang} to={helpLanguage}>
-                  Translate original with Google
+                  {t.paragraph.translateOriginal}
                 </GoogleTranslateLink>
               </>
             }
           />
           <div id={originalId} className="original-block" hidden={!originalShown}>
+            <p className="original-label">{t.paragraph.originalFromPage}</p>
             {originalShown && (
               <ReadableText
                 text={original}
@@ -963,7 +969,7 @@ export function SimplifiedParagraph({
           <div className="notice error-notice">
             <p>{state.message}</p>
             <button type="button" className="button secondary" onClick={onRetry}>
-              Retry
+              {t.paragraph.retry}
             </button>
           </div>
           <p className="article-paragraph original-text" lang={originalLang}>
