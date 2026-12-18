@@ -1,5 +1,7 @@
 import { defineConfig } from 'wxt';
 
+const ICONS = { 16: 'icon/16.png', 32: 'icon/32.png', 48: 'icon/48.png', 128: 'icon/128.png' };
+
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   srcDir: 'src',
@@ -35,8 +37,11 @@ export default defineConfig({
     optional_host_permissions: ['https://*/*', 'http://*/*'],
     // An empty action gives the extension a toolbar button.
     // Clicking it opens the side panel and grants activeTab (see background.ts).
+    // Three lines that get shorter: a text made simpler (sources in docs/icon/).
+    icons: ICONS,
     action: {
       default_title: 'Open ReadDial',
+      default_icon: ICONS,
     },
   },
 });

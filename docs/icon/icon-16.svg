@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Drawn on a 16 px grid for the 16 and 32 px icons; three lines that get shorter, like a text made simpler. -->
+  <rect width="16" height="16" rx="3.5" fill="#0969da"/>
+  <rect x="3" y="3" width="10" height="2" rx="1" fill="#fff"/>
+  <rect x="3" y="7" width="7" height="2" rx="1" fill="#fff"/>
+  <rect x="3" y="11" width="4" height="2" rx="1" fill="#fff"/>
+</svg>
