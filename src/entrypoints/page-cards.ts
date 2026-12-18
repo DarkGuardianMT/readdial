@@ -256,11 +256,47 @@ export default defineUnlistedScript(() => {
     card.classList.toggle('dark', pageIsDark());
     if (!host.isConnected) document.documentElement.append(host);
     place();
+    makeRoom();
     send(typeof what === 'number' ? { type: 'open', index: what } : { type: 'pick', text: what });
   }
 
+  /** The open text's own bottom margin, kept while the card makes room under it. */
+  let room: { element: HTMLElement; value: string; priority: string } | null = null;
+
+  /**
+   * Moves the rest of the page down by the card's height, so the card covers
+   * no text (before, the next paragraph showed beside a narrow card). A larger
+   * bottom margin on the open text does it; an element without one (inline
+   * text, a table cell) keeps the card over the page as before.
+   */
+  function makeRoom() {
+    if (!(openElement instanceof HTMLElement) || !host.isConnected) return;
+    if (room?.element !== openElement) {
+      freeRoom();
+      room = {
+        element: openElement,
+        value: openElement.style.getPropertyValue('margin-bottom'),
+        priority: openElement.style.getPropertyPriority('margin-bottom'),
+      };
+    }
+    openElement.style.setProperty('margin-bottom', `${card.offsetHeight + 20}px`, 'important');
+  }
+
+  /** Gives the open text its own margin back. */
+  function freeRoom() {
+    if (!room) return;
+    const { element, value, priority } = room;
+    if (value) element.style.setProperty('margin-bottom', value, priority);
+    else element.style.removeProperty('margin-bottom');
+    room = null;
+  }
+
+  // The card grows when its text or the help on a word arrives.
+  new ResizeObserver(() => makeRoom()).observe(card);
+
   function closeCard() {
     if (openElement === null) return;
+    freeRoom();
     openElement.removeAttribute(OPEN);
     openElement = null;
     openIndex = null;
