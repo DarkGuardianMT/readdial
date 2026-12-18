@@ -31,8 +31,14 @@ export function tokenize(text: string): Token[] {
   return tokens;
 }
 
+/**
+ * Matching the model's parts to the page needs no page language: only
+ * Turkish, Azerbaijani and Lithuanian lower-case differently from the
+ * default, and none of them is a page language. For Dutch and English this
+ * gives exactly what toLocaleLowerCase('nl') gave.
+ */
 function normalize(word: string): string {
-  return word.toLocaleLowerCase('nl').replace(/’/g, "'");
+  return word.toLowerCase().replace(/’/g, "'");
 }
 
 /**

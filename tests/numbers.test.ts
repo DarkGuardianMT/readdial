@@ -3,50 +3,50 @@ import { changedNumbers, dutchNumberWord, numberProblem } from '@/lib/simplify/n
 
 describe('changedNumbers', () => {
   it('finds a number the original does not have', () => {
-    expect(changedNumbers('In 1953 brak de dijk door.', 'In 1935 brak de dijk door.')).toEqual(['1935']);
-    expect(changedNumbers('Het kost 619 euro.', 'Het kost 691 euro. Dat is 691 euro.')).toEqual(['691']);
+    expect(changedNumbers('In 1953 brak de dijk door.', 'In 1935 brak de dijk door.', 'nl')).toEqual(['1935']);
+    expect(changedNumbers('Het kost 619 euro.', 'Het kost 691 euro. Dat is 691 euro.', 'nl')).toEqual(['691']);
   });
 
   it('accepts the same numbers, also written in another way', () => {
-    expect(changedNumbers('Om 03:00 uur, met 10.930 mensen.', 'Om 3.00 uur kwamen 10930 mensen.')).toEqual([]);
-    expect(changedNumbers('Er waren vijftien huizen.', 'Er waren 15 huizen.')).toEqual([]);
-    expect(changedNumbers('Op 6 december, 5 december en 6 december.', 'Op 5 december en 6 december.')).toEqual([]);
+    expect(changedNumbers('Om 03:00 uur, met 10.930 mensen.', 'Om 3.00 uur kwamen 10930 mensen.', 'nl')).toEqual([]);
+    expect(changedNumbers('Er waren vijftien huizen.', 'Er waren 15 huizen.', 'nl')).toEqual([]);
+    expect(changedNumbers('Op 6 december, 5 december en 6 december.', 'Op 5 december en 6 december.', 'nl')).toEqual([]);
   });
 
   it('does not flag numbers that were left out or written as words', () => {
-    expect(changedNumbers('In 2023 en 2024 waren er 619 zaken.', 'In 2023 waren er veel zaken.')).toEqual([]);
-    expect(changedNumbers('Het kabinet wil meer kennis.', 'Het kabinet doet twee dingen.')).toEqual([]);
+    expect(changedNumbers('In 2023 en 2024 waren er 619 zaken.', 'In 2023 waren er veel zaken.', 'nl')).toEqual([]);
+    expect(changedNumbers('Het kabinet wil meer kennis.', 'Het kabinet doet twee dingen.', 'nl')).toEqual([]);
   });
 
   it('finds a wrong number that the answer writes as a word', () => {
     // Seen with Qwen3.5 4B at A2 (2026-12-16).
     // The year ends in 29 too, which must not hide it.
     expect(
-      changedNumbers('Het ministerie stelt tot 2029 € 93 miljoen beschikbaar.', 'Tot 2029. Nog negenentwintig miljoen euro.'),
+      changedNumbers('Het ministerie stelt tot 2029 € 93 miljoen beschikbaar.', 'Tot 2029. Nog negenentwintig miljoen euro.', 'nl'),
     ).toEqual(['negenentwintig']);
-    expect(changedNumbers('Er kwamen 93 mensen.', 'Er kwamen drieënnegentig mensen.')).toEqual([]);
+    expect(changedNumbers('Er kwamen 93 mensen.', 'Er kwamen drieënnegentig mensen.', 'nl')).toEqual([]);
   });
 
   it('accepts number words that say the same in another way', () => {
-    expect(changedNumbers('Er kwamen 2500 mensen.', 'Er kwamen tweeduizend vijfhonderd mensen.')).toEqual([]);
-    expect(changedNumbers('Er kwamen tweeduizend vijfhonderd mensen.', 'Er kwamen 2500 mensen.')).toEqual([]);
-    expect(changedNumbers('Dat was rond 1980.', 'Dat was in de jaren tachtig.')).toEqual([]);
-    expect(changedNumbers('De trein gaat om 15.20 uur.', 'De trein gaat om twintig over drie.')).toEqual([]);
+    expect(changedNumbers('Er kwamen 2500 mensen.', 'Er kwamen tweeduizend vijfhonderd mensen.', 'nl')).toEqual([]);
+    expect(changedNumbers('Er kwamen tweeduizend vijfhonderd mensen.', 'Er kwamen 2500 mensen.', 'nl')).toEqual([]);
+    expect(changedNumbers('Dat was rond 1980.', 'Dat was in de jaren tachtig.', 'nl')).toEqual([]);
+    expect(changedNumbers('De trein gaat om 15.20 uur.', 'De trein gaat om twintig over drie.', 'nl')).toEqual([]);
   });
 
   it('accepts "1" for "een" before the same word only', () => {
-    expect(changedNumbers('Dit wordt nog een uur meer.', 'Dit is 1 uur meer.')).toEqual([]);
-    expect(changedNumbers('Dit wordt nog een uur meer.', 'Dit begint op 1 juli.')).toEqual(['1']);
+    expect(changedNumbers('Dit wordt nog een uur meer.', 'Dit is 1 uur meer.', 'nl')).toEqual([]);
+    expect(changedNumbers('Dit wordt nog een uur meer.', 'Dit begint op 1 juli.', 'nl')).toEqual(['1']);
   });
 
   it('treats digits inside codes as part of a word', () => {
-    expect(changedNumbers('Rijbewijs A, A1 of A2.', 'Rijbewijs A of B.')).toEqual([]);
-    expect(changedNumbers('Rijbewijs B.', 'Rijbewijs B1.')).toEqual([]);
+    expect(changedNumbers('Rijbewijs A, A1 of A2.', 'Rijbewijs A of B.', 'nl')).toEqual([]);
+    expect(changedNumbers('Rijbewijs B.', 'Rijbewijs B1.', 'nl')).toEqual([]);
   });
 
   it('keeps a decimal comma apart from a thousands point', () => {
-    expect(changedNumbers('De dijk werd 7,4 meter hoog.', 'De dijk werd 7,4 meter hoog.')).toEqual([]);
-    expect(changedNumbers('De dijk werd 7,4 meter hoog.', 'De dijk werd 74 meter hoog.')).toEqual(['74']);
+    expect(changedNumbers('De dijk werd 7,4 meter hoog.', 'De dijk werd 7,4 meter hoog.', 'nl')).toEqual([]);
+    expect(changedNumbers('De dijk werd 7,4 meter hoog.', 'De dijk werd 74 meter hoog.', 'nl')).toEqual(['74']);
   });
 });
 
@@ -71,31 +71,31 @@ describe('dutchNumberWord', () => {
   });
 
   it('accepts digits for a compound number word in the original', () => {
-    expect(changedNumbers('meer dan zeshonderd euro', 'meer dan 600 euro')).toEqual([]);
+    expect(changedNumbers('meer dan zeshonderd euro', 'meer dan 600 euro', 'nl')).toEqual([]);
   });
 });
 
 describe('numberProblem', () => {
   it('names the numbers that the original does not have', () => {
-    expect(numberProblem('In 1953 en 1960.', 'In 1935 en 1960.')).toBe('1935 is not in the paragraph');
-    expect(numberProblem('In 1953 en 1960.', 'In 1935 en 1906.')).toBe('1935, 1906 are not in the paragraph');
+    expect(numberProblem('In 1953 en 1960.', 'In 1935 en 1960.', 'nl')).toBe('1935 is not in the paragraph');
+    expect(numberProblem('In 1953 en 1960.', 'In 1935 en 1906.', 'nl')).toBe('1935, 1906 are not in the paragraph');
   });
 
   it('notices a year that was replaced by another year of the paragraph', () => {
     // Seen with Qwen3.5 4B (nl-019): both years are in the original.
     const original = 'In 1934 werd dit duidelijk. Een storm uit 1937 was te sterk.';
-    expect(numberProblem(original, 'In 1934 bleek dit. Een storm uit 1934 was te sterk.')).toBe(
+    expect(numberProblem(original, 'In 1934 bleek dit. Een storm uit 1934 was te sterk.', 'nl')).toBe(
       '1937 is missing and 1934 is there more often than in the paragraph',
     );
-    expect(numberProblem(original, 'In 1934 bleek dit. Een storm uit 1937 was te sterk.')).toBeNull();
+    expect(numberProblem(original, 'In 1934 bleek dit. Een storm uit 1937 was te sterk.', 'nl')).toBeNull();
   });
 
   it('accepts a year that is only left out, or only repeated', () => {
-    expect(numberProblem('In 1950 en 1952.', 'In 1950.')).toBeNull();
-    expect(numberProblem('In 1950 en 1952.', 'In 1950 en 1952. Dat was na 1950.')).toBeNull();
+    expect(numberProblem('In 1950 en 1952.', 'In 1950.', 'nl')).toBeNull();
+    expect(numberProblem('In 1950 en 1952.', 'In 1950 en 1952. Dat was na 1950.', 'nl')).toBeNull();
   });
 
   it('does not look at shorter numbers, which are often repeated', () => {
-    expect(numberProblem('Winkels van 200 m² vanaf 1 juli.', 'Winkels van 200 m². Minder dan 200 m² telt niet.')).toBeNull();
+    expect(numberProblem('Winkels van 200 m² vanaf 1 juli.', 'Winkels van 200 m². Minder dan 200 m² telt niet.', 'nl')).toBeNull();
   });
 });

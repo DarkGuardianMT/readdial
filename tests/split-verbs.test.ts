@@ -11,26 +11,26 @@ const words = (text: string, tokens: number[]) => tokens.map((index) => tokenize
 describe('splitVerbParticle', () => {
   it('finds a particle at the end of the clicked verb clause', () => {
     const text = 'De vraag naar fossiele brandstoffen neemt immers langzaam af, terwijl de vraag naar laden toeneemt.';
-    expect(splitVerbParticle(text, at(text, 'neemt'))).toBe('af');
+    expect(splitVerbParticle(text, at(text, 'neemt'), 'nl')).toBe('af');
     // Not past the comma: "toeneemt" is in the next clause.
-    expect(splitVerbParticle(text, at(text, 'toeneemt'))).toBeNull();
+    expect(splitVerbParticle(text, at(text, 'toeneemt'), 'nl')).toBeNull();
   });
 
   it('accepts a particle before a preposition or a new clause', () => {
     const clock = 'In West-Europa loopt de klok normaal gesproken al voor op de zonnetijd.';
-    expect(splitVerbParticle(clock, at(clock, 'loopt'))).toBe('voor');
+    expect(splitVerbParticle(clock, at(clock, 'loopt'), 'nl')).toBe('voor');
     const contribute = 'Hiermee draagt Nederland eraan bij dat Oekraïne wapens krijgt.';
-    expect(splitVerbParticle(contribute, at(contribute, 'draagt'))).toBe('bij');
+    expect(splitVerbParticle(contribute, at(contribute, 'draagt'), 'nl')).toBe('bij');
     const depends = 'Verder hangt de korting af van uw inkomen.';
-    expect(splitVerbParticle(depends, at(depends, 'hangt'))).toBe('af');
+    expect(splitVerbParticle(depends, at(depends, 'hangt'), 'nl')).toBe('af');
   });
 
   it('gives no hint for a preposition in the middle of a clause or for small words', () => {
     const text = 'U krijgt het rijbewijs automatisch bijgeschreven op uw rijbewijs.';
-    expect(splitVerbParticle(text, at(text, 'krijgt'))).toBeNull();
+    expect(splitVerbParticle(text, at(text, 'krijgt'), 'nl')).toBeNull();
     const depends = 'Verder hangt de korting af van uw inkomen.';
-    expect(splitVerbParticle(depends, at(depends, ' de ') + 1)).toBeNull();
-    expect(splitVerbParticle(depends, at(depends, 'af'))).toBeNull();
+    expect(splitVerbParticle(depends, at(depends, ' de ') + 1, 'nl')).toBeNull();
+    expect(splitVerbParticle(depends, at(depends, 'af'), 'nl')).toBeNull();
   });
 });
 
@@ -38,7 +38,7 @@ describe('completePhrase', () => {
   it('adds the particle that the dictionary form shows', () => {
     const text = 'De vraag neemt immers langzaam af, terwijl de vraag naar laden toeneemt.';
     const [located] = locatePhrases(text, [phrase(['neemt'], 'afnemen')]);
-    const completed = located && completePhrase(text, located);
+    const completed = located && completePhrase(text, located, 'nl');
     expect(completed && words(text, completed.tokens)).toBe('neemt af');
     expect(completed?.spans).toEqual([
       { start: at(text, 'neemt'), end: at(text, 'neemt') + 5 },
@@ -49,18 +49,18 @@ describe('completePhrase', () => {
   it('adds the missing words of a fixed expression next to it', () => {
     const map = 'Zo kunnen zij hun innovaties op de kaart te zetten en nieuwe markten bereiken.';
     const [kaart] = locatePhrases(map, [phrase(['op de kaart'], 'op de kaart zetten')]);
-    expect(kaart && words(map, completePhrase(map, kaart).tokens)).toBe('op de kaart zetten');
+    expect(kaart && words(map, completePhrase(map, kaart, 'nl').tokens)).toBe('op de kaart zetten');
     const good = 'Leerlingen gebruiken AI alleen als dat het leren ten goede komt.';
     const [goede] = locatePhrases(good, [phrase(['ten', 'goede'], 'ten goede komen')]);
-    expect(goede && words(good, completePhrase(good, goede).tokens)).toBe('ten goede komt');
+    expect(goede && words(good, completePhrase(good, goede, 'nl').tokens)).toBe('ten goede komt');
   });
 
   it('leaves a phrase alone when nothing is missing or the word belongs to another phrase', () => {
     const text = 'Het aantal neemt af, terwijl de vraag toeneemt.';
     const [joined] = locatePhrases(text, [phrase(['toeneemt'], 'toenemen')]);
-    expect(joined && completePhrase(text, joined)).toBe(joined);
+    expect(joined && completePhrase(text, joined, 'nl')).toBe(joined);
     const [verb, other] = locatePhrases(text, [phrase(['neemt'], 'afnemen'), phrase(['af'], 'af')]);
-    expect(verb && other && words(text, completePhrase(text, verb, new Set(other.tokens)).tokens)).toBe('neemt');
+    expect(verb && other && words(text, completePhrase(text, verb, 'nl', new Set(other.tokens)).tokens)).toBe('neemt');
   });
 });
 
@@ -139,9 +139,9 @@ describe('checking a left-out particle', () => {
 
 describe('wholeVerb', () => {
   it('writes the particle before a one-word dictionary form', () => {
-    expect(wholeVerb('voor', 'lopen')).toBe('voorlopen');
-    expect(wholeVerb('Af', 'Nemen')).toBe('afnemen');
-    expect(wholeVerb('af', 'afnemen')).toBeNull();
-    expect(wholeVerb('op', 'op de kaart zetten')).toBeNull();
+    expect(wholeVerb('voor', 'lopen', 'nl')).toBe('voorlopen');
+    expect(wholeVerb('Af', 'Nemen', 'nl')).toBe('afnemen');
+    expect(wholeVerb('af', 'afnemen', 'nl')).toBeNull();
+    expect(wholeVerb('op', 'op de kaart zetten', 'nl')).toBeNull();
   });
 });

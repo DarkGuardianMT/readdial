@@ -84,10 +84,10 @@ export async function simplifyParagraph(
   // A model sometimes drops most of a paragraph instead of simplifying it, above
   // all at A2, or changes a number. It gets one more try; when that goes wrong
   // too, it is an error below and the reader sees the original.
-  const note = secondTryNote(text, first.text);
+  const note = secondTryNote(text, first.text, options.language);
   const askAgain = note !== null;
   const result = askAgain ? await askForAnswer(provider, withNote(messages, note), options) : first;
-  const problem = answerProblem(text, result.text);
+  const problem = answerProblem(text, result.text, options.language);
   if (problem) throw new ProviderError('bad-response', problem);
   return {
     text: result.text,
@@ -127,10 +127,10 @@ const COMPLETENESS_NOTE =
   'Your last answer left out most of the paragraph. Simplify every sentence of it and keep every fact. Use as many short sentences as you need: the text may become as long as the original.';
 
 /** What to tell the model when its first answer is not good enough, or null when it is. */
-function secondTryNote(original: string, simplified: string): string | null {
+function secondTryNote(original: string, simplified: string, language: TargetLanguage): string | null {
   if (leavesOutMost(original, simplified)) return COMPLETENESS_NOTE;
   // Only numbers and number words from the answer are quoted, no other text.
-  const wrong = numberProblem(original, simplified);
+  const wrong = numberProblem(original, simplified, language);
   if (wrong === null) return null;
   return `Your last answer got a number wrong: ${wrong}. Copy every number, year and amount from the paragraph exactly, with the same digits, and keep each one with the fact it belongs to.`;
 }
@@ -178,7 +178,7 @@ const WEB_ADDRESS = /\bhttps?:\/\/\S+|\bwww\.\S+/gi;
  * the model went wrong on its own: either way the reader sees the original
  * and a Retry button instead. Pure, unit-tested.
  */
-export function answerProblem(original: string, simplified: string): string | null {
+export function answerProblem(original: string, simplified: string, language: TargetLanguage): string | null {
   const from = guessLanguage(original);
   const to = guessLanguage(simplified);
   if (from && to && from.language !== to.language) {
@@ -190,7 +190,7 @@ export function answerProblem(original: string, simplified: string): string | nu
   if (leavesOutMost(original, simplified)) {
     return uiText().details.answerShort;
   }
-  const wrongNumber = numberProblem(original, simplified);
+  const wrongNumber = numberProblem(original, simplified, language);
   if (wrongNumber) return uiText().details.answerNumber(wrongNumber);
   const known = new Set((original.match(WEB_ADDRESS) ?? []).map((address) => address.toLowerCase()));
   if ((simplified.match(WEB_ADDRESS) ?? []).some((address) => !known.has(address.toLowerCase()))) {

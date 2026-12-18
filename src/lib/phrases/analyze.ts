@@ -115,7 +115,7 @@ export function buildPhraseMessages(
   }
   const withTranslation = clicked && word !== undefined && Boolean(options.sentenceTranslation);
   if (withTranslation) after += `\n${SENTENCE_TRANSLATION_MARKER} "${options.sentenceTranslation}"`;
-  const particle = clicked && word !== undefined && options.focus !== undefined ? splitVerbParticle(text, options.focus) : null;
+  const particle = clicked && word !== undefined && options.focus !== undefined ? splitVerbParticle(text, options.focus, options.language) : null;
   if (particle) after += `\n${SPLIT_PARTICLE_MARKER} "${particle}"`;
   return [
     { role: 'system', content: prompt({ ...options, withTranslation, withParticle: particle !== null }) },
@@ -189,7 +189,7 @@ export async function analyzePhrases(
   const located: LocatedPhrase[] = [];
   placed.forEach((phrase, index) => {
     const others = [...already, ...located, ...placed.slice(index + 1)];
-    located.push(completePhrase(text, phrase, new Set(others.flatMap((other) => other.tokens))));
+    located.push(completePhrase(text, phrase, options.language, new Set(others.flatMap((other) => other.tokens))));
   });
   const answer: PhraseResult = {
     phrases: located,
@@ -216,7 +216,7 @@ async function checkSplitVerb(
 ): Promise<PhraseResult> {
   const phrase = answer.phrases[0];
   if (!phrase || options.focus === undefined) return answer;
-  const particle = findSplitParticle(text, options.focus);
+  const particle = findSplitParticle(text, options.focus, options.language);
   const focus = options.focus;
   const clicked = tokenize(text).findIndex((token) => focus >= token.start && focus < token.end);
   if (!particle || !phrase.tokens.includes(clicked) || phrase.tokens.includes(particle.index)) return answer;
@@ -226,7 +226,7 @@ async function checkSplitVerb(
   const lines = [`Sentence: "${sentenceAt(text, focus)}"`, `Verb: "${verb}"`, `Later word: "${particle.word}"`];
   // The whole verb, from the model's own dictionary form ("lopen" → "voorlopen"): a small
   // model knows the word "voorlopen" better than it sees it in "loopt … voor".
-  const whole = wholeVerb(particle.word, phrase.lemma);
+  const whole = wholeVerb(particle.word, phrase.lemma, options.language);
   if (whole) lines.push(`Whole verb: "${whole}"`);
   // Page words without page-text markers, like the lines after the text (see buildPhraseMessages).
   const user = stripPageTextMarkers(lines.join('\n'));
@@ -259,10 +259,10 @@ async function checkSplitVerb(
 }
 
 /** The particle written before a one-word dictionary form, unless it is already there. */
-export function wholeVerb(particle: string, lemma: string): string | null {
-  const words = lemma.trim().toLocaleLowerCase('nl').split(/\s+/);
+export function wholeVerb(particle: string, lemma: string, language: TargetLanguage): string | null {
+  const words = lemma.trim().toLocaleLowerCase(language).split(/\s+/);
   const verb = words[0];
-  const lower = particle.toLocaleLowerCase('nl');
+  const lower = particle.toLocaleLowerCase(language);
   if (words.length !== 1 || !verb || !/^\p{L}+$/u.test(verb) || verb.startsWith(lower)) return null;
   return lower + verb;
 }

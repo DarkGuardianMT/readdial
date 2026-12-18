@@ -34,6 +34,67 @@ function languageName(code: TargetLanguage): string {
   return TARGET_LANGUAGES.find((language) => language.code === code)?.label ?? code;
 }
 
+/**
+ * The page-language words and examples of rule 4: it keeps the meaning of
+ * "not", conditions and uncertainty, and the words that carry them differ per
+ * language. The sentences around them are the same for every language.
+ * The Dutch entry is what was measured: tests/dutch-prompts.test.ts checks
+ * that the Dutch prompts stay exactly as they were.
+ */
+interface KeepRuleWords {
+  /** v1: examples of a negation. */
+  negations: string[];
+  /** v1: examples of a condition. */
+  conditions: string[];
+  /** v3, v4: the words that say "not". */
+  not: string;
+  /** v3, v4: the words that make a condition. */
+  condition: string;
+  /** v3, v4: the words that make a statement uncertain. */
+  uncertainty: string;
+  /** v4: how a part starts that says which people or things are meant. */
+  whichPart: string[];
+  /** v3, v4: how to split a sentence with a condition. */
+  splitCondition: string;
+  /** v3: original → rewritten. Made up, not from the eval set. */
+  examplesV3: [string, string][];
+  /** v4: as v3, about topics no news paragraph is about. */
+  examplesV4: [string, string][];
+}
+
+const KEEP_RULE_WORDS: Record<TargetLanguage, KeepRuleWords> = {
+  nl: {
+    negations: ['niet', 'geen', 'nooit', 'niemand', 'niets'],
+    conditions: ['als', 'tenzij', 'alleen als', 'Heeft u …? Dan …'],
+    not: 'niet, geen, nooit, niemand, niets, and words like "onvoldoende" or "zonder"',
+    condition: 'als, tenzij, alleen als, zolang, indien',
+    uncertainty: 'misschien, waarschijnlijk, mogelijk, vermoedelijk, zou',
+    whichPart: ['die …', 'dat …'],
+    splitCondition: 'To split a sentence with a condition, ask a question and answer with "Dan".',
+    examplesV3: [
+      ['Als u minder dan 20 uur per week werkt, krijgt u geen toeslag.', 'Werkt u minder dan 20 uur per week? Dan krijgt u geen toeslag.'],
+      ['Huurders die hun huur niet op tijd betalen, krijgen een boete.', 'Betaalt een huurder de huur niet op tijd? Dan krijgt hij een boete.'],
+      ['De brand is vermoedelijk door kortsluiting ontstaan.', 'De brand komt waarschijnlijk door kortsluiting.'],
+      ['Tenzij het gaat sneeuwen, rijdt de bus.', 'De bus rijdt. Alleen als het gaat sneeuwen, rijdt de bus niet.'],
+    ],
+    examplesV4: [
+      ["Als de kat 's ochtends honger heeft, krijgt hij geen brokjes maar vis.", "Heeft de kat 's ochtends honger? Dan krijgt hij vis en geen brokjes."],
+      ['Planten die je in de winter niet binnen zet, gaan dood.', 'Zet je een plant in de winter niet binnen? Dan gaat hij dood.'],
+      ['De taart is vermoedelijk door de hond opgegeten.', 'De hond heeft de taart waarschijnlijk opgegeten.'],
+      ['Tenzij het regent, spelen de kinderen buiten.', 'Regent het niet? Dan spelen de kinderen buiten.'],
+    ],
+  },
+};
+
+const quoted = (words: string[]) => words.map((word) => `"${word}"`).join(', ');
+const exampleLines = (examples: [string, string][]) =>
+  examples.map(([original, rewritten]) => `   - "${original}" → "${rewritten}"`).join('\n');
+
+function keepRuleV1(language: TargetLanguage): string {
+  const words = KEEP_RULE_WORDS[language];
+  return `4. Keep every negation (for example ${quoted(words.negations)}) and every condition (for example ${quoted(words.conditions)}). A condition must stay a condition; never turn it into a general fact.`;
+}
+
 /** Version 1 of the system prompt. The paragraph itself is the user message. */
 export function SIMPLIFY_PROMPT_V1(level: Level, language: TargetLanguage): string {
   const name = languageName(language);
@@ -47,7 +108,7 @@ Rules:
 1. Write in ${name}, the language of the paragraph. Never translate it into another language.
 2. Keep the meaning exactly. Do not add facts, opinions or explanations that are not in the paragraph, and do not leave out facts.
 3. Keep every number, amount, date, time and unit exactly as written, with the same digits. Keep names of people, places and organisations.
-4. Keep every negation (for example "niet", "geen", "nooit", "niemand", "niets") and every condition (for example "als", "tenzij", "alleen als", "Heeft u …? Dan …"). A condition must stay a condition; never turn it into a general fact.
+${keepRuleV1(language)}
 5. Keep the order of the information.
 6. If the paragraph is already easy enough for level ${level}, change only what is needed.
 7. Reply with the rewritten paragraph only: no title, no introduction, no notes, no quotation marks, no Markdown.`;
@@ -66,34 +127,29 @@ export function SIMPLIFY_PROMPT_V2(level: Level, language: TargetLanguage): stri
 8. ${PAGE_TEXT_RULE}`;
 }
 
-const KEEP_RULE_V1 =
-  '4. Keep every negation (for example "niet", "geen", "nooit", "niemand", "niets") and every condition (for example "als", "tenzij", "alleen als", "Heeft u …? Dan …"). A condition must stay a condition; never turn it into a general fact.';
-
 /**
  * Rule 4 of version 3: instead of "keep these words", how to rewrite them
  * safely. Simplifying (above all at A2: short sentences, almost no
  * subordinate clauses) means splitting sentences and changing conjunctions;
  * a rule that only says "keep" can push the model to drop the condition or
- * to keep the long sentence. The examples are made up, not from the eval set.
+ * to keep the long sentence.
  */
-const KEEP_RULE_V3 = `4. You may split sentences, change the word order and replace conjunctions, but three kinds of meaning must stay in the text:
-   - "not": niet, geen, nooit, niemand, niets, and words like "onvoldoende" or "zonder";
-   - a condition: als, tenzij, alleen als, zolang, indien;
-   - uncertainty: misschien, waarschijnlijk, mogelijk, vermoedelijk, zou.
-   A condition stays a condition and uncertainty stays uncertainty; never turn them into a plain fact. To split a sentence with a condition, ask a question and answer with "Dan". For example:
-   - "Als u minder dan 20 uur per week werkt, krijgt u geen toeslag." → "Werkt u minder dan 20 uur per week? Dan krijgt u geen toeslag."
-   - "Huurders die hun huur niet op tijd betalen, krijgen een boete." → "Betaalt een huurder de huur niet op tijd? Dan krijgt hij een boete."
-   - "De brand is vermoedelijk door kortsluiting ontstaan." → "De brand komt waarschijnlijk door kortsluiting."
-   - "Tenzij het gaat sneeuwen, rijdt de bus." → "De bus rijdt. Alleen als het gaat sneeuwen, rijdt de bus niet."`;
+function keepRuleV3(language: TargetLanguage): string {
+  const words = KEEP_RULE_WORDS[language];
+  return `4. You may split sentences, change the word order and replace conjunctions, but three kinds of meaning must stay in the text:
+   - "not": ${words.not};
+   - a condition: ${words.condition};
+   - uncertainty: ${words.uncertainty}.
+   A condition stays a condition and uncertainty stays uncertainty; never turn them into a plain fact. ${words.splitCondition} For example:
+${exampleLines(words.examplesV3)}`;
+}
 
 /**
  * Version 3: version 2 with rule 4 rewritten from "keep these words" to "how
  * to rewrite them safely" (2026-12-12; reports/2026-12-12-meaning-check-precision.md).
  */
 export function SIMPLIFY_PROMPT_V3(level: Level, language: TargetLanguage): string {
-  const v2 = SIMPLIFY_PROMPT_V2(level, language);
-  if (!v2.includes(KEEP_RULE_V1)) throw new Error('Prompt v2 changed: rule 4 not found.');
-  return v2.replace(KEEP_RULE_V1, KEEP_RULE_V3);
+  return withRule4(SIMPLIFY_PROMPT_V2(level, language), language, keepRuleV3(language));
 }
 
 /**
@@ -104,22 +160,27 @@ export function SIMPLIFY_PROMPT_V3(level: Level, language: TargetLanguage): stri
  * form only. A part that says which people or things are meant ("die …") must
  * stay: v3 still dropped one, and its "niet" with it.
  */
-const KEEP_RULE_V4 = `4. You may split sentences, change the word order and replace conjunctions, but three kinds of meaning must stay in the text:
-   - "not": niet, geen, nooit, niemand, niets, and words like "onvoldoende" or "zonder";
-   - a condition: als, tenzij, alleen als, zolang, indien;
-   - uncertainty: misschien, waarschijnlijk, mogelijk, vermoedelijk, zou.
-   A condition stays a condition and uncertainty stays uncertainty; never turn them into a plain fact. A part that says which people or things are meant ("die …", "dat …") must stay too; make it a sentence of its own if needed. To split a sentence with a condition, ask a question and answer with "Dan".
+function keepRuleV4(language: TargetLanguage): string {
+  const words = KEEP_RULE_WORDS[language];
+  return `4. You may split sentences, change the word order and replace conjunctions, but three kinds of meaning must stay in the text:
+   - "not": ${words.not};
+   - a condition: ${words.condition};
+   - uncertainty: ${words.uncertainty}.
+   A condition stays a condition and uncertainty stays uncertainty; never turn them into a plain fact. A part that says which people or things are meant (${quoted(words.whichPart)}) must stay too; make it a sentence of its own if needed. ${words.splitCondition}
    The examples below only show the form. Use the words, facts and topic of the paragraph itself; never take words, numbers or topics from the examples.
-   - "Als de kat 's ochtends honger heeft, krijgt hij geen brokjes maar vis." → "Heeft de kat 's ochtends honger? Dan krijgt hij vis en geen brokjes."
-   - "Planten die je in de winter niet binnen zet, gaan dood." → "Zet je een plant in de winter niet binnen? Dan gaat hij dood."
-   - "De taart is vermoedelijk door de hond opgegeten." → "De hond heeft de taart waarschijnlijk opgegeten."
-   - "Tenzij het regent, spelen de kinderen buiten." → "Regent het niet? Dan spelen de kinderen buiten."`;
+${exampleLines(words.examplesV4)}`;
+}
 
 /** Version 4: version 3 with examples that cannot be mistaken for content (2026-12-12). */
 export function SIMPLIFY_PROMPT_V4(level: Level, language: TargetLanguage): string {
-  const v2 = SIMPLIFY_PROMPT_V2(level, language);
-  if (!v2.includes(KEEP_RULE_V1)) throw new Error('Prompt v2 changed: rule 4 not found.');
-  return v2.replace(KEEP_RULE_V1, KEEP_RULE_V4);
+  return withRule4(SIMPLIFY_PROMPT_V2(level, language), language, keepRuleV4(language));
+}
+
+/** Version 2 with its rule 4 replaced by another one. */
+function withRule4(v2: string, language: TargetLanguage, rule: string): string {
+  const ruleV1 = keepRuleV1(language);
+  if (!v2.includes(ruleV1)) throw new Error('Prompt v2 changed: rule 4 not found.');
+  return v2.replace(ruleV1, () => rule);
 }
 
 export const SIMPLIFY_PROMPTS = {

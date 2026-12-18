@@ -16,6 +16,10 @@
 //   replaced another year (swappedYears);
 // - "10.930" and "10930" are the same number (Dutch thousands separator);
 // - digits glued to letters ("A1", "B2") are codes, not numbers.
+// Number words, the word for "one" and the thousands separator are per page
+// language (NUMBER_RULES); the examples above are Dutch.
+
+import type { TargetLanguage } from '../settings/schema';
 
 const UNITS: Record<string, number> = { een: 1, twee: 2, drie: 3, vier: 4, vijf: 5, zes: 6, zeven: 7, acht: 8, negen: 9 };
 const TEENS: Record<string, number> = {
@@ -65,29 +69,45 @@ export function dutchNumberWord(word: string): number | null {
   return thousands === null || rest === null ? null : thousands * 1000 + rest;
 }
 
+interface NumberRules {
+  /** The value of a lower-case number word, or null. */
+  numberWord: (word: string) => number | null;
+  /** The word for "one" that is also the article "a": "een uur" may become "1 uur". */
+  one: string;
+  /** The thousands separator: "10.930" is 10930. */
+  thousandsSeparator: string;
+}
+
+const NUMBER_RULES: Record<TargetLanguage, NumberRules> = {
+  nl: { numberWord: dutchNumberWord, one: 'een', thousandsSeparator: '.' },
+};
+
 const DIGITS = /(?<![\p{L}\p{N}])\d+(?:[.,:]\d+)*/gu;
 const WORD = /\p{L}+/gu;
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** One spelling per value: "03:00" → "3.00", "10.930" → "10930". */
-function normalize(raw: string): string {
+function normalize(raw: string, rules: NumberRules): string {
   let value = raw.replace(/:/g, '.');
-  if (/^\d{1,3}(?:\.\d{3})+$/.test(value)) value = value.replace(/\./g, '');
+  const separator = rules.thousandsSeparator;
+  if (new RegExp(`^\\d{1,3}(?:${escapeRegExp(separator)}\\d{3})+$`).test(value)) value = value.split(separator).join('');
   return value.replace(/^0+(?=\d)/, '');
 }
 
-function digitNumbers(text: string): string[] {
-  return [...text.matchAll(DIGITS)].map((match) => normalize(match[0]));
+function digitNumbers(text: string, rules: NumberRules): string[] {
+  return [...text.matchAll(DIGITS)].map((match) => normalize(match[0], rules));
 }
 
 /**
  * The number words of a text, with their place and value. "tweeduizend
  * vijfhonderd" is written as two words but is one number.
  */
-function wordNumbers(text: string): { at: number; raw: string; value: number }[] {
+function wordNumbers(text: string, rules: NumberRules): { at: number; raw: string; value: number }[] {
   const found: { at: number; raw: string; value: number }[] = [];
   for (const match of text.matchAll(WORD)) {
     const raw = match[0];
-    const value = dutchNumberWord(raw.toLowerCase());
+    const value = rules.numberWord(raw.toLowerCase());
     if (value === null) continue;
     const last = found.at(-1);
     const gap = last ? text.slice(last.at + last.raw.length, match.index) : '';
@@ -102,9 +122,9 @@ function wordNumbers(text: string): { at: number; raw: string; value: number }[]
 }
 
 /** Whether the original says "een uur" where the answer says "1 uur". */
-function saysOneAs(original: string, afterOne: string): boolean {
+function saysOneAs(original: string, afterOne: string, rules: NumberRules): boolean {
   const next = /^\s+(\p{L}+)/u.exec(afterOne)?.[1];
-  return next !== undefined && new RegExp(`(?<!\\p{L})een\\s+${next}(?!\\p{L})`, 'iu').test(original);
+  return next !== undefined && new RegExp(`(?<!\\p{L})${rules.one}\\s+${next}(?!\\p{L})`, 'iu').test(original);
 }
 
 /**
@@ -117,9 +137,10 @@ const LARGEST_COUNTING_WORD = 12;
 const YEAR = /^\d{4}$/;
 
 /** Numbers in `simplified`, in digits or words, that `original` does not have, in order of appearance. */
-export function changedNumbers(original: string, simplified: string): string[] {
-  const digits = digitNumbers(original);
-  const known = new Set([...digits, ...wordNumbers(original).map(({ value }) => String(value))]);
+export function changedNumbers(original: string, simplified: string, language: TargetLanguage): string[] {
+  const rules = NUMBER_RULES[language];
+  const digits = digitNumbers(original, rules);
+  const known = new Set([...digits, ...wordNumbers(original, rules).map(({ value }) => String(value))]);
   // A word may say part of a number: "jaren tachtig" for 1980, "twintig over drie" for 15.20.
   // Of a year only the decade: 2029 must not excuse "negenentwintig miljoen".
   const parts = new Set(
@@ -127,8 +148,8 @@ export function changedNumbers(original: string, simplified: string): string[] {
   );
   const inDigits = [...simplified.matchAll(DIGITS)]
     .map((match) => ({ at: match.index, raw: match[0] }))
-    .filter(({ at, raw }) => !known.has(normalize(raw)) && !(raw === '1' && saysOneAs(original, simplified.slice(at + 1))));
-  const inWords = wordNumbers(simplified).filter(
+    .filter(({ at, raw }) => !known.has(normalize(raw, rules)) && !(raw === '1' && saysOneAs(original, simplified.slice(at + 1), rules)));
+  const inWords = wordNumbers(simplified, rules).filter(
     ({ value }) => value > LARGEST_COUNTING_WORD && !known.has(String(value)) && !parts.has(value),
   );
   return [...new Set([...inDigits, ...inWords].sort((a, b) => a.at - b.at).map(({ raw }) => raw))];
@@ -140,9 +161,9 @@ export function changedNumbers(original: string, simplified: string): string[] {
  * year is gone while another is there more often. Years only: shorter numbers
  * are often repeated when a long sentence is split.
  */
-function swappedYears(original: string, simplified: string): { missing: string[]; repeated: string[] } | null {
-  const before = digitNumbers(original).filter((number) => YEAR.test(number));
-  const after = digitNumbers(simplified).filter((number) => YEAR.test(number));
+function swappedYears(original: string, simplified: string, rules: NumberRules): { missing: string[]; repeated: string[] } | null {
+  const before = digitNumbers(original, rules).filter((number) => YEAR.test(number));
+  const after = digitNumbers(simplified, rules).filter((number) => YEAR.test(number));
   const count = (years: string[], year: string) => years.filter((other) => other === year).length;
   const missing = [...new Set(before)].filter((year) => !after.includes(year));
   const repeated = [...new Set(after)].filter((year) => count(after, year) > count(before, year));
@@ -150,11 +171,11 @@ function swappedYears(original: string, simplified: string): { missing: string[]
 }
 
 /** What is wrong with the numbers of a simplified paragraph, or null: "1935 is not in the paragraph". */
-export function numberProblem(original: string, simplified: string): string | null {
+export function numberProblem(original: string, simplified: string, language: TargetLanguage): string | null {
   const are = (numbers: string[]) => `${numbers.join(', ')} ${numbers.length === 1 ? 'is' : 'are'}`;
-  const changed = changedNumbers(original, simplified);
+  const changed = changedNumbers(original, simplified, language);
   if (changed.length > 0) return `${are(changed)} not in the paragraph`;
-  const swapped = swappedYears(original, simplified);
+  const swapped = swappedYears(original, simplified, NUMBER_RULES[language]);
   if (!swapped) return null;
   return `${are(swapped.missing)} missing and ${are(swapped.repeated)} there more often than in the paragraph`;
 }

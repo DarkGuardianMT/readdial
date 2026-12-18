@@ -200,16 +200,16 @@ describe('answerProblem', () => {
     'De gemeente heeft besloten dat de bibliotheek vanaf volgend jaar op zondag open is. Dat komt door de vele vragen van bewoners, die ook in het weekend boeken willen lenen en er willen studeren.';
 
   it('accepts a normal simplified paragraph', () => {
-    expect(answerProblem(dutch, 'De bibliotheek is vanaf volgend jaar ook op zondag open. Veel bewoners vroegen daarom. Zij willen ook in het weekend boeken lenen.')).toBeNull();
+    expect(answerProblem(dutch, 'De bibliotheek is vanaf volgend jaar ook op zondag open. Veel bewoners vroegen daarom. Zij willen ook in het weekend boeken lenen.', 'nl')).toBeNull();
   });
 
   it('rejects an answer in another language, far too long, or with a new web address', () => {
     expect(
-      answerProblem(dutch, 'The library will be open on Sundays from next year, because many residents asked for it and they want to borrow books in the weekend too.'),
+      answerProblem(dutch, 'The library will be open on Sundays from next year, because many residents asked for it and they want to borrow books in the weekend too.', 'nl'),
     ).toContain('another language');
-    expect(answerProblem(dutch, `${dutch} ${dutch} ${dutch} ${dutch}`)).toContain('much longer');
-    expect(answerProblem(dutch, 'De bibliotheek is op zondag open. Kijk op www.example.com voor meer.')).toContain('web address');
-    expect(answerProblem(`${dutch} Zie www.example.com.`, 'De bibliotheek is vanaf volgend jaar ook op zondag open. Veel bewoners vroegen daarom. Zie www.example.com.')).toBeNull();
+    expect(answerProblem(dutch, `${dutch} ${dutch} ${dutch} ${dutch}`, 'nl')).toContain('much longer');
+    expect(answerProblem(dutch, 'De bibliotheek is op zondag open. Kijk op www.example.com voor meer.', 'nl')).toContain('web address');
+    expect(answerProblem(`${dutch} Zie www.example.com.`, 'De bibliotheek is vanaf volgend jaar ook op zondag open. Veel bewoners vroegen daarom. Zie www.example.com.', 'nl')).toBeNull();
   });
 
   it('removes page-text markers that the model repeats', () => {
