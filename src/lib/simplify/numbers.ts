@@ -14,10 +14,13 @@
 //   "600" out is fine);
 // - a year that is in the original is flagged only when it seems to have
 //   replaced another year (swappedYears);
-// - "10.930" and "10930" are the same number (Dutch thousands separator);
+// - "10.930" and "10930" are the same number (Dutch thousands separator;
+//   English uses a comma: "10,930");
 // - digits glued to letters ("A1", "B2") are codes, not numbers.
 // Number words, the word for "one" and the thousands separator are per page
-// language (NUMBER_RULES); the examples above are Dutch.
+// language (NUMBER_RULES); the examples above are Dutch. A Dutch number word
+// is one word ("tweeduizendvijfhonderd"); an English one can be several
+// ("two thousand five hundred", "twenty-five").
 
 import type { PageLanguage } from '../settings/schema';
 
@@ -69,20 +72,44 @@ export function dutchNumberWord(word: string): number | null {
   return thousands === null || rest === null ? null : thousands * 1000 + rest;
 }
 
+const EN_UNITS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
+const EN_TEENS: Record<string, number> = {
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+  seventeen: 17, eighteen: 18, nineteen: 19,
+};
+const EN_TENS: Record<string, number> = {
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+
+/**
+ * The value of one English number word ("six", "sixteen", "sixty", "hundred",
+ * "thousand"), or null. Several words make one number: englishWordNumbers.
+ */
+export function englishNumberWord(word: string): number | null {
+  if (word === 'hundred') return 100;
+  if (word === 'thousand') return 1000;
+  return EN_UNITS[word] ?? EN_TEENS[word] ?? EN_TENS[word] ?? null;
+}
+
+interface FoundNumber {
+  at: number;
+  raw: string;
+  value: number;
+}
+
 interface NumberRules {
-  /** The value of a lower-case number word, or null. */
-  numberWord: (word: string) => number | null;
-  /** The word for "one" that is also the article "a": "een uur" may become "1 uur". */
-  one: string;
+  /** The number words of a text, with their place and value. */
+  wordNumbers: (text: string) => FoundNumber[];
+  /** Words for "one" that are also the article "a": "een uur" may become "1 uur". */
+  one: string[];
   /** The thousands separator: "10.930" is 10930. */
   thousandsSeparator: string;
 }
 
 const NUMBER_RULES: Record<PageLanguage, NumberRules> = {
-  nl: { numberWord: dutchNumberWord, one: 'een', thousandsSeparator: '.' },
-  // Digits only for now: English number words come later, with tests of their
-  // own. "10,930" is 10930; "10.5" stays ten and a half.
-  en: { numberWord: () => null, one: 'one', thousandsSeparator: ',' },
+  nl: { wordNumbers: (text) => dutchWordNumbers(text), one: ['een'], thousandsSeparator: '.' },
+  // "10,930" is 10930; "10.5" stays ten and a half. "an hour" may become "1 hour".
+  en: { wordNumbers: (text) => englishWordNumbers(text), one: ['a', 'an', 'one'], thousandsSeparator: ',' },
 };
 
 const DIGITS = /(?<![\p{L}\p{N}])\d+(?:[.,:]\d+)*/gu;
@@ -103,14 +130,14 @@ function digitNumbers(text: string, rules: NumberRules): string[] {
 }
 
 /**
- * The number words of a text, with their place and value. "tweeduizend
+ * The Dutch number words of a text, with their place and value. "tweeduizend
  * vijfhonderd" is written as two words but is one number.
  */
-function wordNumbers(text: string, rules: NumberRules): { at: number; raw: string; value: number }[] {
-  const found: { at: number; raw: string; value: number }[] = [];
+function dutchWordNumbers(text: string): FoundNumber[] {
+  const found: FoundNumber[] = [];
   for (const match of text.matchAll(WORD)) {
     const raw = match[0];
-    const value = rules.numberWord(raw.toLowerCase());
+    const value = dutchNumberWord(raw.toLowerCase());
     if (value === null) continue;
     const last = found.at(-1);
     const gap = last ? text.slice(last.at + last.raw.length, match.index) : '';
@@ -124,10 +151,64 @@ function wordNumbers(text: string, rules: NumberRules): { at: number; raw: strin
   return found;
 }
 
+type EnglishPart = 'unit' | 'teen' | 'tens' | 'hundred' | 'thousand';
+
+function englishPart(value: number): EnglishPart {
+  if (value === 1000) return 'thousand';
+  if (value === 100) return 'hundred';
+  if (value >= 20) return 'tens';
+  return value >= 10 ? 'teen' : 'unit';
+}
+
+/** Which English number words may follow which, and with what between them. */
+function joinsEnglish(previous: EnglishPart, next: EnglishPart, gap: string): boolean {
+  const space = /^\s+$/.test(gap);
+  const and = /^\s+and\s+$/i.test(gap);
+  if (next === 'unit' && previous === 'tens') return space || gap === '-';
+  if (next === 'hundred') return space && previous !== 'hundred' && previous !== 'thousand';
+  if (next === 'thousand') return space && previous !== 'thousand';
+  // After "hundred" or "thousand": "two hundred (and) fifty", "three thousand two hundred".
+  if (previous === 'hundred' || previous === 'thousand') return space || and;
+  return false;
+}
+
+/**
+ * The English number words of a text, with their place and value. One number
+ * can be several words: "twenty-five", "two hundred and fifty", "three
+ * thousand five hundred". Up to 999 999, like the Dutch reader.
+ */
+export function englishWordNumbers(text: string): FoundNumber[] {
+  const found: FoundNumber[] = [];
+  let open: { at: number; end: number; part: EnglishPart; total: number; current: number } | null = null;
+  const close = () => {
+    if (open) found.push({ at: open.at, raw: text.slice(open.at, open.end), value: open.total + open.current });
+    open = null;
+  };
+  for (const match of text.matchAll(WORD)) {
+    const value = englishNumberWord(match[0].toLowerCase());
+    if (value === null) {
+      if (match[0].toLowerCase() !== 'and') close();
+      continue;
+    }
+    const part = englishPart(value);
+    if (open && !joinsEnglish(open.part, part, text.slice(open.end, match.index))) close();
+    if (!open) open = { at: match.index, end: match.index, part, total: 0, current: 0 };
+    if (part === 'hundred') open.current = (open.current || 1) * 100;
+    else if (part === 'thousand') {
+      open.total += (open.current || 1) * 1000;
+      open.current = 0;
+    } else open.current += value;
+    open.part = part;
+    open.end = match.index + match[0].length;
+  }
+  close();
+  return found;
+}
+
 /** Whether the original says "een uur" where the answer says "1 uur". */
 function saysOneAs(original: string, afterOne: string, rules: NumberRules): boolean {
   const next = /^\s+(\p{L}+)/u.exec(afterOne)?.[1];
-  return next !== undefined && new RegExp(`(?<!\\p{L})${rules.one}\\s+${next}(?!\\p{L})`, 'iu').test(original);
+  return next !== undefined && new RegExp(`(?<!\\p{L})(?:${rules.one.join('|')})\\s+${next}(?!\\p{L})`, 'iu').test(original);
 }
 
 /**
@@ -143,7 +224,7 @@ const YEAR = /^\d{4}$/;
 export function changedNumbers(original: string, simplified: string, language: PageLanguage): string[] {
   const rules = NUMBER_RULES[language];
   const digits = digitNumbers(original, rules);
-  const known = new Set([...digits, ...wordNumbers(original, rules).map(({ value }) => String(value))]);
+  const known = new Set([...digits, ...rules.wordNumbers(original).map(({ value }) => String(value))]);
   // A word may say part of a number: "jaren tachtig" for 1980, "twintig over drie" for 15.20.
   // Of a year only the decade: 2029 must not excuse "negenentwintig miljoen".
   const parts = new Set(
@@ -152,7 +233,7 @@ export function changedNumbers(original: string, simplified: string, language: P
   const inDigits = [...simplified.matchAll(DIGITS)]
     .map((match) => ({ at: match.index, raw: match[0] }))
     .filter(({ at, raw }) => !known.has(normalize(raw, rules)) && !(raw === '1' && saysOneAs(original, simplified.slice(at + 1), rules)));
-  const inWords = wordNumbers(simplified, rules).filter(
+  const inWords = rules.wordNumbers(simplified).filter(
     ({ value }) => value > LARGEST_COUNTING_WORD && !known.has(String(value)) && !parts.has(value),
   );
   return [...new Set([...inDigits, ...inWords].sort((a, b) => a.at - b.at).map(({ raw }) => raw))];

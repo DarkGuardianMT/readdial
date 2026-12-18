@@ -87,7 +87,7 @@ describe('English in the product', () => {
   });
 });
 
-describe('English numbers (digits only for now)', () => {
+describe('English numbers (more in numbers.test.ts)', () => {
   it('reads a comma as the thousands separator', () => {
     expect(numberProblem('About 10,930 people came.', 'About 10930 people came.', 'en')).toBeNull();
     expect(numberProblem('It costs £1,250.', 'It costs £1,250.', 'en')).toBeNull();
@@ -98,7 +98,8 @@ describe('English numbers (digits only for now)', () => {
     expect(numberProblem('The storm came in 1937.', 'The storm came in 1934.', 'en')).toBe('1934 is not in the paragraph');
   });
 
-  it('does not check number words yet', () => {
-    expect(numberProblem('Two people came.', 'Fifteen people came.', 'en')).toBeNull();
+  it('checks number words too', () => {
+    expect(numberProblem('Two people came.', 'Fifteen people came.', 'en')).toBe('Fifteen is not in the paragraph');
+    expect(numberProblem('Fifteen people came.', '15 people came.', 'en')).toBeNull();
   });
 });

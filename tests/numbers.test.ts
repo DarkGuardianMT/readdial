@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedNumbers, dutchNumberWord, numberProblem } from '@/lib/simplify/numbers';
+import { changedNumbers, dutchNumberWord, englishNumberWord, englishWordNumbers, numberProblem } from '@/lib/simplify/numbers';
 
 describe('changedNumbers', () => {
   it('finds a number the original does not have', () => {
@@ -97,5 +97,64 @@ describe('numberProblem', () => {
 
   it('does not look at shorter numbers, which are often repeated', () => {
     expect(numberProblem('Winkels van 200 m² vanaf 1 juli.', 'Winkels van 200 m². Minder dan 200 m² telt niet.', 'nl')).toBeNull();
+  });
+});
+
+describe('English number words', () => {
+  const values = (text: string) => englishWordNumbers(text).map(({ raw, value }) => [raw, value]);
+
+  it('reads one word, or several that make one number', () => {
+    expect(englishNumberWord('sixteen')).toBe(16);
+    expect(englishNumberWord('sixty')).toBe(60);
+    expect(englishNumberWord('sixth')).toBeNull();
+    expect(values('Twenty-five people, two hundred and fifty cars and three thousand five hundred bikes.')).toEqual([
+      ['Twenty-five', 25],
+      ['two hundred and fifty', 250],
+      ['three thousand five hundred', 3500],
+    ]);
+    expect(values('a hundred days, a thousand years')).toEqual([
+      ['hundred', 100],
+      ['thousand', 1000],
+    ]);
+  });
+
+  it('keeps numbers apart that do not make one number', () => {
+    expect(values('two and three')).toEqual([
+      ['two', 2],
+      ['three', 3],
+    ]);
+    expect(values('nineteen eighty-four')).toEqual([
+      ['nineteen', 19],
+      ['eighty-four', 84],
+    ]);
+    expect(values('eight, eleven')).toEqual([
+      ['eight', 8],
+      ['eleven', 11],
+    ]);
+  });
+
+  it('accepts digits for number words in the original, and the other way round', () => {
+    // en-016 at A2 (2026-12-18): "eight" and "eleven" became 8 and 11, and the answer was refused.
+    const original = 'the property of eight homeless people … the legal case was brought by eleven applicants';
+    expect(numberProblem(original, 'Eight people lost their things. 11 people brought the case.', 'en')).toBeNull();
+    expect(changedNumbers('About 2,500 people came.', 'About two thousand five hundred people came.', 'en')).toEqual([]);
+    expect(changedNumbers('There were fifteen houses.', 'There were 15 houses.', 'en')).toEqual([]);
+  });
+
+  it('finds a wrong number written as a word, but not small counting words', () => {
+    expect(changedNumbers('It cost £93 million.', 'It cost twenty-nine million pounds.', 'en')).toEqual(['twenty-nine']);
+    expect(changedNumbers('The Council wants more knowledge.', 'The Council does two things.', 'en')).toEqual([]);
+  });
+
+  it('accepts "1" for "a", "an" or "one" before the same word only', () => {
+    expect(changedNumbers('The sun comes up an hour later.', 'The sun comes up 1 hour later.', 'en')).toEqual([]);
+    expect(changedNumbers('It took a week.', 'It took 1 week.', 'en')).toEqual([]);
+    expect(changedNumbers('The sun comes up an hour later.', 'It starts on 1 July.', 'en')).toEqual(['1']);
+  });
+
+  it('reads a comma as thousands separator and a point as decimal point', () => {
+    expect(changedNumbers('More than 580,000 people.', 'More than 580000 people.', 'en')).toEqual([]);
+    expect(changedNumbers('A deposit of ₪0.30.', 'A deposit of ₪0.30.', 'en')).toEqual([]);
+    expect(changedNumbers('A deposit of ₪0.30.', 'A deposit of ₪30.', 'en')).toEqual(['30']);
   });
 });
