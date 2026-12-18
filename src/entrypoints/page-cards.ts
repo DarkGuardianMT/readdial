@@ -14,6 +14,8 @@ import { browser, type Browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 import { INTERACTIVE, pickableElement, pickedText, textElements } from '@/lib/page-cards/elements';
 import { googleTranslateTitle, googleTranslateUrl } from '@/lib/translate/google-link';
+import { setUiLanguage, uiText } from '@/lib/i18n';
+import { loadSettings, watchSettings } from '@/lib/settings/storage';
 import { matchBlocks } from '@/lib/page-cards/match';
 import {
   PAGE_CARDS_BACKGROUND_PORT,
@@ -46,6 +48,9 @@ declare global {
 export default defineUnlistedScript(() => {
   // Injected again (the reader turned it off and on): start clean.
   window.__readdialPageCards?.stop();
+  // The card's own words follow the reader's "Explain words in" language.
+  void loadSettings().then((settings) => setUiLanguage(settings.helpLanguage), () => {});
+  const unwatchLanguage = watchSettings((settings) => setUiLanguage(settings.helpLanguage));
   let port: Browser.runtime.Port | null = null;
   /** Working without the side panel, with the background script. */
   let background = false;
@@ -95,12 +100,12 @@ export default defineUnlistedScript(() => {
       backgroundPort = null;
       // A card still waiting gets no answer on this connection any more.
       if (!background || !openElement) return;
-      if (shown?.kind === 'waiting') render({ kind: 'error', message: 'ReadDial stopped before the answer came.' });
+      if (shown?.kind === 'waiting') render({ kind: 'error', message: uiText().card.stopped });
       // Same for a word being looked up: a new click on it asks again.
       else if (shown?.kind === 'done' && shown.help?.looking) {
         render({
           ...shown,
-          help: { ...shown.help, looking: false, message: 'ReadDial stopped before the answer came. Click the word again.' },
+          help: { ...shown.help, looking: false, message: uiText().card.stoppedWord },
         });
       }
     });
@@ -238,7 +243,8 @@ export default defineUnlistedScript(() => {
   const card = shadow.querySelector('.card') as HTMLDivElement;
   const label = shadow.querySelector('.label') as HTMLSpanElement;
   const body = shadow.querySelector('.body') as HTMLDivElement;
-  (shadow.querySelector('.close') as HTMLButtonElement).addEventListener('click', () => closeCard());
+  const closeButton = shadow.querySelector('.close') as HTMLButtonElement;
+  closeButton.addEventListener('click', () => closeCard());
 
   let openIndex: number | null = null;
   /** The word the keyboard cursor is on in the card's text (its start offset). */
@@ -258,6 +264,7 @@ export default defineUnlistedScript(() => {
     element.setAttribute(OPEN, '');
     cursorStart = null;
     label.textContent = 'ReadDial';
+    closeButton.setAttribute('aria-label', uiText().card.close);
     render({ kind: 'waiting' });
     card.classList.toggle('dark', pageIsDark());
     if (!host.isConnected) document.documentElement.append(host);
@@ -335,7 +342,7 @@ export default defineUnlistedScript(() => {
     };
     switch (content.kind) {
       case 'waiting':
-        body.append(paragraph('Simplifying…', 'muted'));
+        body.append(paragraph(uiText().card.simplifying, 'muted'));
         break;
       case 'done': {
         const text = renderText(content.text, content.lang, content.help);
@@ -349,7 +356,7 @@ export default defineUnlistedScript(() => {
         const retry = document.createElement('button');
         retry.type = 'button';
         retry.className = 'retry';
-        retry.textContent = 'Retry';
+        retry.textContent = uiText().card.retry;
         retry.addEventListener('click', () => {
           if (openIndex !== null) send({ type: 'retry', index: openIndex });
           // The answer with its index never came: ask for the text again.
@@ -406,7 +413,7 @@ export default defineUnlistedScript(() => {
     addText(last, text.length);
     // Keyboard: Tab to the text, the arrow keys (Home, End) choose a word, Enter or Space explains it.
     element.tabIndex = 0;
-    element.setAttribute('aria-label', 'Simplified text. Choose a word with the arrow keys and press Enter to explain it.');
+    element.setAttribute('aria-label', uiText().card.textLabel);
     const words = () => [...element.querySelectorAll<HTMLElement>('[data-start]')];
     const showCursor = () => {
       const focused = shadow.activeElement === element;
@@ -472,13 +479,13 @@ export default defineUnlistedScript(() => {
       box.append(words, add(help.details.meaning, 'meaning', help.helpLanguage));
       if (help.details.explanation) box.append(add(help.details.explanation, 'explanation', help.helpLanguage));
     } else if (help.looking) {
-      box.append(add('Looking up phrases…', 'muted'));
+      box.append(add(uiText().phrase.looking, 'muted'));
     } else if (help.message) {
       box.append(add(help.message, 'muted'));
     }
     if (help.sentence) {
       if ('text' in help.sentence) {
-        box.append(add('The whole sentence, translated by Chrome', 'sentence-label'));
+        box.append(add(uiText().phrase.sentenceLabel, 'sentence-label'));
         box.append(add(help.sentence.text, 'translation', help.helpLanguage));
       } else {
         box.append(add(help.sentence.progress, 'sentence-label'));
@@ -494,8 +501,8 @@ export default defineUnlistedScript(() => {
         link.target = '_blank';
         link.rel = 'noreferrer';
         link.title = googleTranslateTitle(sentence);
-        link.textContent = 'Open the sentence in Google Translate\u00a0↗';
-        link.setAttribute('aria-label', 'Open the sentence in Google Translate (new tab; the text goes to Google)');
+        link.textContent = `${uiText().phrase.openSentence}\u00a0↗`;
+        link.setAttribute('aria-label', `${uiText().phrase.openSentence}${uiText().google.newTab}`);
         const row = document.createElement('p');
         row.className = 'links';
         row.append(link);
@@ -503,7 +510,7 @@ export default defineUnlistedScript(() => {
       }
     }
     if (box.childElementCount > 0) body.append(box);
-    else body.append(add('Click a word to see what it means in this sentence.', 'hint'));
+    else body.append(add(uiText().article.tipWords, 'hint'));
   }
 
   // --- Page events ----------------------------------------------------------
@@ -599,6 +606,7 @@ export default defineUnlistedScript(() => {
       port = null;
       browser.runtime.onConnect.removeListener(onConnect);
       browser.runtime.onMessage.removeListener(onCommand);
+      unwatchLanguage();
     },
     startBackground(url) {
       if (normalizeUrl(url) !== normalizeUrl(location.href)) return false;

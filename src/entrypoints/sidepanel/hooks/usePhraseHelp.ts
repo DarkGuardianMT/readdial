@@ -7,6 +7,7 @@ import { LATEST_PHRASE_PROMPT_VERSION } from '@/lib/phrases/prompts';
 import type { ChatProvider } from '@/lib/providers/types';
 import { activeModelKey, type Settings } from '@/lib/settings/schema';
 import { describeSimplifyError } from '@/lib/simplify/queue';
+import { uiText } from '@/lib/i18n';
 import { useSentenceHelp, type SentenceHelp } from './useSentenceHelp';
 
 export type PhraseState =
@@ -170,7 +171,7 @@ export function usePhraseHelp(
             return;
           }
           const described = describeSimplifyError(error);
-          set(key, { status: 'error', phrases: already, message: described?.message ?? 'The request was cancelled.' });
+          set(key, { status: 'error', phrases: already, message: described?.message ?? uiText().phrase.cancelled });
         });
     },
   };

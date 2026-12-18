@@ -3,7 +3,8 @@
 // request each) and are simplified only after a click.
 // Pure module, unit-tested.
 
-import { languageName, otherLanguage } from '../extract/language';
+import { otherLanguage } from '../extract/language';
+import { uiText } from '../i18n';
 import { normalizeWhitespace, type Block } from '../extract/paragraphs';
 
 /**
@@ -39,9 +40,8 @@ export function pickRefusal(
   options: { targetLanguage: string; maxPerPage: number; anyLanguage: boolean },
 ): string | null {
   const other = options.anyLanguage ? null : otherLanguage(text, options.targetLanguage);
-  if (other) return `This text looks like ${languageName(other)}; ReadDial simplifies Dutch.`;
-  if (before >= options.maxPerPage) {
-    return `You picked ${options.maxPerPage} texts on this page, the most ReadDial simplifies. You can raise “Max paragraphs per page” in Settings.`;
-  }
+  const t = uiText();
+  if (other) return t.card.pickedLanguage(t.languages[other]);
+  if (before >= options.maxPerPage) return t.card.pickedMax(options.maxPerPage);
   return null;
 }

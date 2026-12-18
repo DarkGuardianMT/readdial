@@ -8,6 +8,7 @@
 
 import type { ProviderError } from '../providers/types';
 import { getLocalModel, LOCAL_MODELS, type LocalModelId } from './models';
+import { uiText } from '../i18n';
 
 export interface DeviceSignals {
   /** WebGPU with 16-bit shaders on a real graphics card: the local models can run at all. */
@@ -67,14 +68,14 @@ const GPU_NAMES: Record<string, string> = {
 export function describeGpu(signals: Pick<DeviceSignals, 'gpuVendor' | 'gpuArchitecture'>): string {
   const vendor = signals.gpuVendor.toLowerCase();
   const name = Object.entries(GPU_NAMES).find(([key]) => vendor.includes(key))?.[1] ?? signals.gpuVendor;
-  if (!name) return 'an unknown graphics card';
-  return signals.gpuArchitecture ? `${name} graphics (${signals.gpuArchitecture})` : `${name} graphics`;
+  if (!name) return uiText().device.unknownGpu;
+  return uiText().device.gpu(name, signals.gpuArchitecture || null);
 }
 
 /** The first suggestion for this computer. Pure. */
 export function adviseSetup(signals: DeviceSignals): SetupAdvice {
   if (!signals.canRunLocal) {
-    return { choice: 'cloud', model: SMALL, confidence: 'likely', reasons: [signals.reason ?? 'This computer cannot run the local models.'] };
+    return { choice: 'cloud', model: SMALL, confidence: 'likely', reasons: [signals.reason ?? uiText().device.cannotRun] };
   }
   const kind = gpuKind(signals.gpuVendor, signals.gpuArchitecture);
   const gpu = describeGpu(signals);
@@ -88,38 +89,38 @@ export function adviseSetup(signals: DeviceSignals): SetupAdvice {
       choice: 'cloud',
       model: SMALL,
       confidence: 'likely',
-      reasons: [`This computer has about ${memory} GB of memory, too little for a local model next to the browser.`],
+      reasons: [uiText().device.tooLittleMemory(memory)],
     };
   }
   if (memory !== null && memory < 8) {
     model = SMALL;
     confidence = 'unsure';
-    reasons.push(`This computer has about ${memory} GB of memory, so the smaller model is safer.`);
+    reasons.push(uiText().device.smallerSafer(memory));
   } else if (kind === 'separate') {
     model = LARGE;
     confidence = 'unsure';
-    reasons.push(`${capitalize(gpu)} has its own memory. Qwen3.5 4B needs about 6 GB of it; with less, choose Qwen3.5 2B.`);
+    reasons.push(uiText().device.separate(capitalize(gpu)));
   } else if (kind === 'apple') {
     model = LARGE;
     confidence = 'unsure';
-    reasons.push(`${capitalize(gpu)} shares the computer's memory. With 16 GB or more Qwen3.5 4B runs well; with 8 GB choose Qwen3.5 2B.`);
+    reasons.push(uiText().device.apple(capitalize(gpu)));
   } else if (kind === 'built-in') {
     model = SMALL;
     confidence = 'likely';
-    reasons.push(`${capitalize(gpu)} is built into the processor: the smaller model will be much faster.`);
+    reasons.push(uiText().device.builtIn(capitalize(gpu)));
   } else {
     model = LARGE;
     confidence = 'unsure';
-    reasons.push(`${capitalize(gpu)}: it is not clear how much graphics memory there is. Qwen3.5 4B needs about 6 GB; with less, choose Qwen3.5 2B.`);
+    reasons.push(uiText().device.unclear(capitalize(gpu)));
   }
 
   const needed = (id: LocalModelId) => getLocalModel(id).downloadBytes + DISK_MARGIN_BYTES;
   if (signals.freeBytes !== null && signals.freeBytes < needed(model)) {
     if (model === LARGE && signals.freeBytes >= needed(SMALL)) {
       model = SMALL;
-      reasons.push('There is not enough free disk space for Qwen3.5 4B, so the smaller model.');
+      reasons.push(uiText().device.diskSmaller);
     } else {
-      return { choice: 'cloud', model, confidence: 'likely', reasons: [...reasons, 'There is not enough free disk space for a local model.'] };
+      return { choice: 'cloud', model, confidence: 'likely', reasons: [...reasons, uiText().device.diskNone] };
     }
   }
   return { choice: 'local', model, confidence, reasons };
@@ -164,24 +165,24 @@ export async function readDeviceSignals(nav: DeviceNavigator = navigator as unkn
     // Unknown: the advice does without it.
   }
   const base = { gpuVendor: '', gpuArchitecture: '', memoryGb, freeBytes };
-  if (!nav.gpu) return { ...base, canRunLocal: false, reason: 'This browser has no WebGPU, which the local model needs.' };
+  if (!nav.gpu) return { ...base, canRunLocal: false, reason: uiText().device.noWebGpu };
   try {
     const adapter = await nav.gpu.requestAdapter({ powerPreference: 'high-performance' });
-    if (!adapter) return { ...base, canRunLocal: false, reason: 'No suitable graphics card was found for the local model.' };
+    if (!adapter) return { ...base, canRunLocal: false, reason: uiText().device.noAdapter };
     const info = { gpuVendor: adapter.info?.vendor ?? '', gpuArchitecture: adapter.info?.architecture ?? '' };
     if (adapter.info?.isFallbackAdapter) {
-      return { ...base, ...info, canRunLocal: false, reason: 'The browser only offers software graphics, far too slow for a local model.' };
+      return { ...base, ...info, canRunLocal: false, reason: uiText().device.software };
     }
     if (!adapter.features.has('shader-f16')) {
       return {
         ...base,
         ...info,
         canRunLocal: false,
-        reason: 'This graphics card lacks a feature the local model needs (16-bit shaders).',
+        reason: uiText().device.noF16,
       };
     }
     return { ...base, ...info, canRunLocal: true };
   } catch {
-    return { ...base, canRunLocal: false, reason: 'The graphics card could not be checked for the local model.' };
+    return { ...base, canRunLocal: false, reason: uiText().device.notChecked };
   }
 }

@@ -7,6 +7,7 @@ import { PAGE_CARDS_PORT, isPageToPanel, type CardContent, type CardHelp, type P
 import { cardHelp, phraseIndexAt } from '@/lib/page-cards/help';
 import { sentenceAt, wordAt } from '@/lib/phrases/locate';
 import type { Settings } from '@/lib/settings/schema';
+import { uiText } from '@/lib/i18n';
 import type { PhraseHelp } from './usePhraseHelp';
 import type { Simplification } from './useSimplification';
 
@@ -133,8 +134,8 @@ export function usePageCards(
           kind: 'error',
           message:
             classifyScriptError(message) === 'no-access'
-              ? 'ReadDial may only work on this page right after a click on its toolbar button. Click it, then try again.'
-              : `ReadDial could not add cards to this page. (${message})`,
+              ? uiText().card.noAccess
+              : uiText().card.couldNotAdd(message),
         });
         return;
       }
@@ -159,7 +160,7 @@ export function usePageCards(
           case 'stale':
             portRef.current = null;
             port.disconnect();
-            setStatus({ kind: 'error', message: 'This tab shows another page now. Read it first, then try again.' });
+            setStatus({ kind: 'error', message: uiText().card.otherPage });
             break;
           case 'open':
             openRef.current = message.index;
@@ -232,8 +233,8 @@ export function usePageCards(
 }
 
 function cardLabel(settings: Settings, simplification: Simplification): string {
-  const where = simplification.provider?.sendsTextOffDevice ? 'cloud' : 'on this computer';
-  return `ReadDial · ${settings.level} · ${where}`;
+  const t = uiText();
+  return t.card.label(settings.level, simplification.provider?.sendsTextOffDevice ? t.card.cloud : t.card.onThisComputer);
 }
 
 /** What the card shows for one paragraph. Pure, so it is unit-tested. */
@@ -246,13 +247,13 @@ export function cardContent(
   pickRefusal?: string | null,
 ): CardContent {
   if (!simplification.provider) {
-    return { kind: 'not-simplified', reason: blockedReason ?? 'Nothing is simplified right now.' };
+    return { kind: 'not-simplified', reason: blockedReason ?? uiText().card.nothingSimplified };
   }
   if (typeof pickRefusal === 'string') return { kind: 'not-simplified', reason: pickRefusal };
   if (pickRefusal === undefined && !simplification.indices.includes(index)) {
     return {
       kind: 'not-simplified',
-      reason: `Only the first ${settings.limits.maxParagraphsPerPage} paragraphs of a page are simplified. You can raise this in Settings.`,
+      reason: uiText().card.firstParagraphs(settings.limits.maxParagraphsPerPage),
     };
   }
   const state = simplification.states[index];

@@ -14,6 +14,7 @@ import type { Limits } from '../settings/schema';
 import { formatUsd } from './format';
 import { pageTextLength } from '../untrusted';
 import { ProviderError, type ChatMessage, type ChatOptions, type ChatProvider, type ChatResult, type Usage } from '../providers/types';
+import { uiText } from '../i18n';
 
 export interface SpendRecord {
   /** Calendar month the numbers belong to, "YYYY-MM" (local time). */
@@ -121,21 +122,14 @@ export function checkRequest(input: {
 }): void {
   const length = userTextLength(input.messages);
   if (length > input.limits.maxCharsPerRequest) {
-    throw new BudgetError(
-      'too-long',
-      `This text is ${length} characters; the limit per request is ${input.limits.maxCharsPerRequest}.`,
-    );
+    throw new BudgetError('too-long', uiText().details.budgetTooLong(length, input.limits.maxCharsPerRequest));
   }
   if (!input.costsMoney) return;
   const spent = input.record.costUsd;
   const onTheWay = input.reservedUsd ?? 0;
   const budget = input.limits.monthlyBudgetUsd;
   if (spent >= budget || spent + onTheWay + (input.reserveUsd ?? 0) > budget) {
-    const detail = onTheWay > 0 ? `${formatUsd(spent)} spent, more on its way` : `${formatUsd(spent)} spent`;
-    throw new BudgetError(
-      'budget',
-      `This month's budget of ${formatUsd(budget)} is used up (${detail}). Raise it in Settings or wait for next month.`,
-    );
+    throw new BudgetError('budget', uiText().details.budgetUsedUp(formatUsd(budget), formatUsd(spent), onTheWay > 0));
   }
 }
 

@@ -7,6 +7,7 @@ import { guessLanguage } from '../extract/language';
 import { asPageText, stripPageTextMarkers } from '../untrusted';
 import { numberProblem } from './numbers';
 import { LATEST_PROMPT_VERSION, marksPageText, SIMPLIFY_PROMPTS, type PromptVersion } from './prompts';
+import { uiText } from '../i18n';
 
 export interface SimplifyOptions {
   level: Level;
@@ -113,11 +114,11 @@ async function askForAnswer(
   // A cut-off answer looks like a normal one but leaves out the rest of the
   // paragraph, so it must never be shown as the simplified text.
   if (result.finishReason === 'length') {
-    throw new ProviderError('bad-response', 'The answer was cut off before the end. Try again or pick another model.');
+    throw new ProviderError('bad-response', uiText().details.cutOff);
   }
   const simplified = cleanModelOutput(result.text);
   if (simplified === '') {
-    throw new ProviderError('bad-response', 'The model sent an empty answer.');
+    throw new ProviderError('bad-response', uiText().details.emptyAnswer);
   }
   return { text: simplified, model: result.model, usage: result.usage };
 }
@@ -181,19 +182,19 @@ export function answerProblem(original: string, simplified: string): string | nu
   const from = guessLanguage(original);
   const to = guessLanguage(simplified);
   if (from && to && from.language !== to.language) {
-    return 'The model answered in another language than the paragraph, so its answer is not shown.';
+    return uiText().details.answerLanguage;
   }
   if (simplified.length > original.length * MAX_LENGTH_FACTOR + LENGTH_ALLOWANCE) {
-    return 'The answer was much longer than the paragraph, so it is not shown.';
+    return uiText().details.answerLonger;
   }
   if (leavesOutMost(original, simplified)) {
-    return 'The answer left out most of the paragraph, so it is not shown.';
+    return uiText().details.answerShort;
   }
   const wrongNumber = numberProblem(original, simplified);
-  if (wrongNumber) return `The model got a number wrong (${wrongNumber}), so its answer is not shown.`;
+  if (wrongNumber) return uiText().details.answerNumber(wrongNumber);
   const known = new Set((original.match(WEB_ADDRESS) ?? []).map((address) => address.toLowerCase()));
   if ((simplified.match(WEB_ADDRESS) ?? []).some((address) => !known.has(address.toLowerCase()))) {
-    return 'The answer has a web address that is not in the paragraph, so it is not shown.';
+    return uiText().details.answerAddress;
   }
   return null;
 }

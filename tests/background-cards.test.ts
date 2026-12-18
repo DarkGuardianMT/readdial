@@ -123,7 +123,8 @@ describe('hostPageCards', () => {
     await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ type: 'card', content: { kind: 'done' } }));
     expect(sent.map((message) => message.type)).toEqual(['picked', 'card', 'card']);
     expect(sent[0]).toEqual({ type: 'picked', text: DUTCH, index: 0 });
-    expect(sent[1]).toMatchObject({ index: 0, content: { kind: 'waiting' }, label: 'ReadDial · B1 · cloud' });
+    // The reader gets help in Turkish (the default), so the card speaks Turkish too.
+    expect(sent[1]).toMatchObject({ index: 0, content: { kind: 'waiting' }, label: 'ReadDial · B1 · bulutta' });
 
     send({ type: 'pick', text: DUTCH });
     await vi.waitFor(() => expect(sent).toHaveLength(5));
@@ -237,7 +238,7 @@ describe('hostPageCards', () => {
       const before = sent.length;
       send({ type: 'word', index: 0, offset: at('werk') });
       await vi.waitFor(() => expect(sent).toHaveLength(before + 2));
-      expect(sent.at(-1)).toMatchObject({ content: { help: { message: 'No explanation was found for “werk”.' } } });
+      expect(sent.at(-1)).toMatchObject({ content: { help: { message: '“werk” için açıklama bulunamadı.' } } });
     });
 
     it('shows the error and lets the reader click again', async () => {

@@ -6,6 +6,7 @@ import { BudgetError } from '../budget/guard';
 import { isSimplifiable } from '../extract/paragraphs';
 import { describeProviderError } from '../providers/errors';
 import { ProviderError, type ChatPriority } from '../providers/types';
+import { uiText } from '../i18n';
 
 /** Two requests at a time: fast enough, and gentle on rate limits. */
 export const SIMPLIFY_CONCURRENCY = 2;
@@ -28,7 +29,7 @@ export function describeSimplifyError(error: unknown): QueueError | null {
   if (error instanceof BudgetError) {
     if (error.kind === 'budget') return { message: error.message, stopAll: true };
     return {
-      message: `${error.message} Raise “Max characters per request” in Settings to simplify it.`,
+      message: uiText().errors.tooLong(error.message),
       stopAll: false,
     };
   }
@@ -49,7 +50,7 @@ export function describeSimplifyError(error: unknown): QueueError | null {
   }
   if (error instanceof DOMException && error.name === 'AbortError') return null;
   const detail = error instanceof Error ? error.message : String(error);
-  return { message: `Something went wrong: ${detail}`, stopAll: false };
+  return { message: uiText().errors.somethingWrong(detail), stopAll: false };
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   type ProviderErrorKind,
   type Usage,
 } from './types';
+import { uiText } from '../i18n';
 
 export interface OpenAICompatibleConfig {
   id: string;
@@ -50,9 +51,9 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
 
       /** Why the request ended early: the fetch, or reading its answer, failed. */
       const stopped = (): ProviderError => {
-        if (timeout.aborted) return new ProviderError('timeout', 'The model took too long to answer.');
-        if (options.signal?.aborted) return new ProviderError('aborted', 'The request was cancelled.');
-        return new ProviderError('network', `Could not reach ${config.label}. Check your internet connection.`);
+        if (timeout.aborted) return new ProviderError('timeout', uiText().details.tookTooLong);
+        if (options.signal?.aborted) return new ProviderError('aborted', uiText().details.cancelled);
+        return new ProviderError('network', uiText().details.couldNotReach(config.label));
       };
 
       let response: Response;
@@ -102,13 +103,13 @@ function parseJson(text: string): unknown {
 
 function parseCompletion(json: unknown, requestedModel: string): ChatResult {
   if (!isRecord(json) || !Array.isArray(json.choices) || json.choices.length === 0) {
-    throw new ProviderError('bad-response', 'The model sent an answer ReadDial could not read.');
+    throw new ProviderError('bad-response', uiText().details.unreadable);
   }
   const choice = json.choices[0];
   const message = isRecord(choice) ? choice.message : undefined;
   const content = isRecord(message) ? message.content : undefined;
   if (typeof content !== 'string' && content !== null) {
-    throw new ProviderError('bad-response', 'The model sent an answer without text.');
+    throw new ProviderError('bad-response', uiText().details.noText);
   }
 
   const result: ChatResult = {

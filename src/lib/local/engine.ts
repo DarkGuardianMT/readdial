@@ -7,6 +7,7 @@
 import { ProviderError, type ChatMessage, type ChatOptions, type ChatPriority, type ChatResult, type Speed } from '../providers/types';
 import type { LocalModelId } from './models';
 import type { WorkerRequest, WorkerResponse } from './protocol';
+import { uiText } from '../i18n';
 
 export type EngineStatus =
   | { kind: 'idle' }
@@ -105,13 +106,13 @@ interface Request {
   reject: (error: ProviderError) => void;
 }
 
-const aborted = () => new ProviderError('aborted', 'The request was cancelled.');
+const aborted = () => new ProviderError('aborted', uiText().details.cancelled);
 /** Not "aborted": the paragraph that was waiting should show this and a Retry button. */
-const stopped = () => new ProviderError('unavailable', 'The local model was stopped.');
+const stopped = () => new ProviderError('unavailable', uiText().details.localStopped);
 const stuckAnswering = () =>
-  new ProviderError('timeout', 'The local model stopped answering, so ReadDial restarted it.');
+  new ProviderError('timeout', uiText().details.localNotAnswering);
 const stuckLoading = () =>
-  new ProviderError('timeout', 'The local model stopped responding while it was loading.');
+  new ProviderError('timeout', uiText().details.localNotLoading);
 
 /** Waits for `promise`, but gives up at once when `signal` aborts. */
 function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
@@ -158,7 +159,7 @@ export class LocalEngine {
   async chat(model: LocalModelId, messages: ChatMessage[], options: ChatOptions = {}): Promise<ChatResult> {
     if (options.signal?.aborted) throw aborted();
     if (this.session && this.session.model !== model && this.status.kind === 'downloading') {
-      throw new ProviderError('unavailable', 'Another model is being downloaded. Try again when it is done.');
+      throw new ProviderError('unavailable', uiText().details.otherDownload);
     }
     const session = this.session?.model === model ? this.session : this.start(model, false);
     const priority = options.priority ?? 'user';
@@ -450,7 +451,7 @@ export class LocalEngine {
       },
       () => {
         over();
-        if (this.session === session) this.fail(model, new ProviderError('device', 'The graphics card could not be claimed.'));
+        if (this.session === session) this.fail(model, new ProviderError('device', uiText().details.gpuNotClaimed));
       },
     );
     return session;

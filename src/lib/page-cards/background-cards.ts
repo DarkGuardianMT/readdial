@@ -20,6 +20,7 @@ import { atomically } from '../settings/atomic';
 import { cloudSource, loadCloudSites } from '../settings/cloud-sites';
 import { activeModelKey, type Settings } from '../settings/schema';
 import { loadApiKey, loadSettings, watchApiKey, watchSettings } from '../settings/storage';
+import { setUiLanguage, uiText } from '../i18n';
 import { promptVersionFor } from '../simplify/prompts';
 import { describeSimplifyError } from '../simplify/queue';
 import { simplifyParagraph } from '../simplify/simplify';
@@ -113,7 +114,7 @@ export async function pageCardsOn(tabId: number, url: string | undefined): Promi
  */
 export async function startPageCards(tabId: number, url: string): Promise<void> {
   const site = siteOf(url);
-  if (!site) throw new Error('ReadDial cannot tell which website this page belongs to.');
+  if (!site) throw new Error(uiText().card.unknownSite);
   await browser.scripting.executeScript({ target: { tabId }, files: ['/page-cards.js'] });
   await changeTabs((tabs) => ({ ...tabs, [tabId]: { url, site, picks: [] } }));
   // In the page script's own world, where it left its handle (src/entrypoints/page-cards.ts).
@@ -124,7 +125,7 @@ export async function startPageCards(tabId: number, url: string): Promise<void> 
   });
   if (result?.result !== true) {
     await changeTabs(({ [tabId]: _removed, ...others }) => others);
-    throw new Error('The tab shows another page now. Click the ReadDial button again.');
+    throw new Error(uiText().card.tabMoved);
   }
 }
 
@@ -201,7 +202,10 @@ let settingsVersion = 0;
 
 /** Call once when the background script starts. */
 export function watchForPageCards(): void {
+  // Texts this script sends to the page follow the reader's language.
+  void loadSettings().then((settings) => setUiLanguage(settings.helpLanguage));
   watchSettings((settings) => {
+    setUiLanguage(settings.helpLanguage);
     settingsVersion++;
     void onSettingsChanged(settings);
   });
@@ -229,8 +233,6 @@ export interface HostOptions {
   createProvider?: typeof createGuardedProvider;
 }
 
-const CLOUD_ONLY =
-  'Without its side panel, ReadDial works with the cloud model only. Click the ReadDial button in the toolbar to read this page in the side panel.';
 
 /** Answers one page that has the help on: the page opened this connection. */
 export function hostPageCards(port: Browser.runtime.Port, options: HostOptions = {}): void {
@@ -274,6 +276,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     const text = state.picks[index];
     if (text === undefined) return null;
     const [settings, apiKey, sites] = await Promise.all([loadSettings(), loadApiKey(), loadCloudSites()]);
+    setUiLanguage(settings.helpLanguage);
     return { state, text, settings, apiKey, sites };
   }
 
@@ -302,17 +305,14 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     if (!now) return;
     const { state, text, settings, apiKey, sites } = now;
     const card = (content: CardContent) =>
-      post({ type: 'card', index, label: `ReadDial · ${settings.level} · cloud`, content });
+      post({ type: 'card', index, label: uiText().card.label(settings.level, uiText().card.cloud), content });
 
     if (settings.provider !== 'openrouter' || apiKey === '' || settings.model === '') {
-      card({ kind: 'not-simplified', reason: CLOUD_ONLY });
+      card({ kind: 'not-simplified', reason: uiText().card.cloudOnly });
       return;
     }
     if (!sites.includes(state.site)) {
-      card({
-        kind: 'not-simplified',
-        reason: 'This site is not allowed to send text to the cloud. Click the ReadDial button in the toolbar to allow it.',
-      });
+      card({ kind: 'not-simplified', reason: uiText().card.siteNotAllowed });
       return;
     }
     const refusal = pickRefusal(text, index, {
@@ -354,7 +354,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
       const described = describeSimplifyError(error);
       card({
         kind: 'error',
-        message: described?.message ?? 'The settings changed while this text was on its way. Click Retry.',
+        message: described?.message ?? uiText().card.settingsChangedText,
       });
     }
   }
@@ -393,7 +393,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
       post({
         type: 'card',
         index,
-        label: `ReadDial · ${settings.level} · cloud`,
+        label: uiText().card.label(settings.level, uiText().card.cloud),
         content: {
           kind: 'done',
           text,
@@ -452,7 +452,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
         {
           status: 'error',
           phrases: known,
-          message: described?.message ?? 'The settings changed while this word was on its way. Click it again.',
+          message: described?.message ?? uiText().card.settingsChangedWord,
         },
         true,
       );

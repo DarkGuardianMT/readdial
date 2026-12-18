@@ -6,6 +6,7 @@ import type { LocatedPhrase } from '../phrases/analyze';
 import { phraseLabel, sentenceSpanAt } from '../phrases/locate';
 import type { TranslationState } from '../translate/chrome-translator';
 import type { CardHelp } from './protocol';
+import { uiText } from '../i18n';
 
 /** The phrases found for a text so far, and whether more are on their way. */
 export type CardPhrases =
@@ -55,7 +56,7 @@ export function cardHelp(
       ...(phrase.explanation ? { explanation: phrase.explanation } : {}),
     };
   } else if (state?.status === 'done' && click.asked) {
-    help.message = `No explanation was found for “${click.word}”.`;
+    help.message = uiText().phrase.notFound(click.word);
   }
   if (translation?.status === 'done') help.sentence = { text: translation.text };
   else if (translation) help.sentence = { progress: describeTranslation(translation) };
@@ -66,11 +67,11 @@ function describeTranslation(state: Exclude<TranslationState, { status: 'done' }
   switch (state.status) {
     case 'preparing':
       return state.progress === undefined
-        ? 'Getting the translator ready…'
-        : `Chrome is downloading the languages, only this once… ${Math.round(state.progress * 100)}%`;
+        ? uiText().phrase.translatorReady
+        : uiText().phrase.downloadingLanguages(Math.round(state.progress * 100));
     case 'translating':
-      return 'Translating the sentence…';
+      return uiText().phrase.translatingSentence;
     case 'error':
-      return 'Chrome could not translate this sentence.';
+      return uiText().phrase.translateFailedShort;
   }
 }

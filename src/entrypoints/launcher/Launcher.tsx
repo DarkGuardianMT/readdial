@@ -9,6 +9,7 @@ import { updateSettings } from '@/lib/settings/storage';
 import { useCloudSites } from '../sidepanel/hooks/useCloudSites';
 import { useSettings } from '../sidepanel/hooks/useSettings';
 import { useSpend } from '../sidepanel/hooks/useSpend';
+import { UiTextProvider, useUiText } from '../sidepanel/ui-text';
 
 type Tab = Browser.tabs.Tab;
 
@@ -21,6 +22,17 @@ type Tab = Browser.tabs.Tab;
  */
 export function Launcher() {
   const state = useSettings();
+  if (state.status !== 'ready') return null;
+  // The window's own words follow "Explain words in", as in the side panel.
+  return (
+    <UiTextProvider language={state.settings.helpLanguage}>
+      <LauncherBody settings={state.settings} />
+    </UiTextProvider>
+  );
+}
+
+function LauncherBody({ settings }: { settings: Settings }) {
+  const t = useUiText();
   const sites = useCloudSites();
   const [tab, setTab] = useState<Tab | null>(null);
   const [on, setOn] = useState<boolean | null>(null);
@@ -34,8 +46,7 @@ export function Launcher() {
     });
   }, []);
 
-  if (state.status !== 'ready' || sites === null || on === null) return null;
-  const { settings } = state;
+  if (sites === null || on === null) return null;
   const url = tab?.url;
   const site = siteOf(url);
   const tabId = tab?.id;
@@ -72,13 +83,13 @@ export function Launcher() {
 
   let body;
   if (!readable || site === null) {
-    body = <p className="hint">ReadDial cannot read this page. Open an article on a website and click the button again.</p>;
+    body = <p className="hint">{t.launcher.cannotRead}</p>;
   } else if (on) {
     body = (
       <>
-        <p className="hint">Click a paragraph, the title or other text on the page to see it simplified.</p>
+        <p className="hint">{t.launcher.clickHint}</p>
         <button type="button" className="button secondary" onClick={() => void stop()}>
-          Stop on this page
+          {t.launcher.stop}
         </button>
       </>
     );
@@ -87,24 +98,22 @@ export function Launcher() {
       <>
         <p className="site">{cloudSiteLabel(site)}</p>
         <button type="button" className="button" disabled={busy} onClick={() => void start(false)}>
-          Read on this page
+          {t.launcher.read}
         </button>
-        <p className="hint">Only the texts you click are simplified, right under them on the page.</p>
+        <p className="hint">{t.launcher.readHint}</p>
       </>
     );
   } else {
     body = (
-      <div className="notice cloud-consent" role="region" aria-label="Send text to the cloud">
+      <div className="notice cloud-consent" role="region" aria-label={t.consent.region}>
         <p>
-          Texts you click on {cloudSiteLabel(site)} will be sent to OpenRouter, which passes them to the model{' '}
+          {t.launcher.consent(cloudSiteLabel(site))}
           <strong>{settings.model}</strong>.
         </p>
         <button type="button" className="button" disabled={busy} onClick={() => void start(true)}>
-          Allow and read on this page
+          {t.launcher.allowAndRead}
         </button>
-        <p className="hint">
-          ReadDial will not ask again for {cloudSiteLabel(site)}. Settings → Privacy lists the sites you allowed.
-        </p>
+        <p className="hint">{t.launcher.consentHint(cloudSiteLabel(site))}</p>
       </div>
     );
   }
@@ -128,8 +137,9 @@ export function Launcher() {
 }
 
 function LevelButtons({ settings }: { settings: Settings }) {
+  const t = useUiText();
   return (
-    <div className="segmented" role="radiogroup" aria-label="Level">
+    <div className="segmented" role="radiogroup" aria-label={t.app.level}>
       {LEVELS.map((level) => (
         <label key={level} className="segment">
           <input
@@ -148,23 +158,25 @@ function LevelButtons({ settings }: { settings: Settings }) {
 
 /** The side panel, as a link: the one big button is for this page. And what was spent this month. */
 function Footer({ settings, onOpenPanel }: { settings: Settings; onOpenPanel: () => void }) {
+  const t = useUiText();
   const spend = useSpend();
   const budget = settings.limits.monthlyBudgetUsd;
   const share = spend && budget > 0 ? Math.min(1, spend.costUsd / budget) : spend ? 1 : 0;
   return (
     <div className="launcher-footer">
       <button type="button" className="link-button" onClick={onOpenPanel}>
-        Open side panel
+        {t.launcher.openPanel}
       </button>
       <div className="launcher-spend">
         <p className="hint">
-          Cloud{spend ? ` · ${formatUsd(spend.costUsd)} of ${formatUsd(budget)} this month` : ''}
+          {t.launcher.cloud}
+          {spend ? t.launcher.spent(formatUsd(spend.costUsd), formatUsd(budget)) : ''}
         </p>
         {spend && (
           <div
             className="meter"
             role="meter"
-            aria-label="Share of monthly budget spent"
+            aria-label={t.launcher.meter}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(share * 100)}

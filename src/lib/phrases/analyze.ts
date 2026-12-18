@@ -17,6 +17,7 @@ import {
   PHRASE_PROMPTS,
   type PhrasePromptVersion,
 } from './prompts';
+import { uiText } from '../i18n';
 
 export interface Phrase {
   /** The words as they appear in the text; several for a split verb. */
@@ -139,7 +140,7 @@ export function parsePhraseAnswer(raw: string): Phrase[] {
   }
   const list = isRecord(json) ? json.phrases : undefined;
   if (!Array.isArray(list)) {
-    throw new ProviderError('bad-response', 'The model did not send a phrase list.');
+    throw new ProviderError('bad-response', uiText().details.noPhraseList);
   }
   const phrases: Phrase[] = [];
   for (const entry of list) {
@@ -179,7 +180,7 @@ export async function analyzePhrases(
     priority: options.priority,
   });
   if (result.finishReason === 'length') {
-    throw new ProviderError('bad-response', 'The answer was cut off before the end. Try again or pick another model.');
+    throw new ProviderError('bad-response', uiText().details.cutOff);
   }
   const parsed = parsePhraseAnswer(result.text);
   const phrases = clicked ? parsed.slice(0, 1) : parsed;

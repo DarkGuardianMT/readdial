@@ -176,6 +176,9 @@ export const tr: UiText = {
     settingsChangedWord: 'Bu kelime yoldayken ayarlar değişti. Ona yeniden tıkla.',
     unknownSite: 'ReadDial bu sayfanın hangi siteye ait olduğunu anlayamıyor.',
     tabMoved: 'Sekmede artık başka bir sayfa var. ReadDial düğmesine yeniden bas.',
+    pickedLanguage: (language) => `Bu metin ${language} görünüyor; ReadDial Hollandaca metni sadeleştirir.`,
+    pickedMax: (max) =>
+      `Bu sayfada ${max} metin seçtin, ReadDial’ın sadeleştirdiği en çok sayı bu. Ayarlar’da “Sayfa başına en çok paragraf” sınırını yükseltebilirsin.`,
   },
 
   launcher: {
@@ -368,6 +371,53 @@ export const tr: UiText = {
       'Yerel model bu cihazda eksik. Yeniden indir; burada kalan parçalar saklanır.',
     tooLong: (message) => `${message} Sadeleşmesi için Ayarlar’da “İstek başına en çok karakter” sınırını yükselt.`,
     somethingWrong: (detail) => `Bir sorun çıktı: ${detail}`,
+  },
+
+  details: {
+    cutOff: 'Cevap sonuna gelmeden kesildi. Yeniden dene ya da başka bir model seç.',
+    emptyAnswer: 'Model boş bir cevap gönderdi.',
+    noPhraseList: 'Model bir ifade listesi göndermedi.',
+    noText: 'Model metin içermeyen bir cevap gönderdi.',
+    unreadable: 'Model, ReadDial’ın okuyamadığı bir cevap gönderdi.',
+    tookTooLong: 'Modelin cevabı çok uzun sürdü.',
+    cancelled: 'İstek iptal edildi.',
+    couldNotReach: (label) => `${label} sunucusuna ulaşılamadı. İnternet bağlantını kontrol et.`,
+    answerLanguage: 'Model paragraftan farklı bir dilde cevap verdi, bu yüzden cevabı gösterilmiyor.',
+    answerLonger: 'Cevap paragraftan çok daha uzundu, bu yüzden gösterilmiyor.',
+    answerShort: 'Cevap paragrafın çoğunu atlamıştı, bu yüzden gösterilmiyor.',
+    answerNumber: (number) => `Model bir sayıyı yanlış yazdı (${number}), bu yüzden cevabı gösterilmiyor.`,
+    answerAddress: 'Cevapta paragrafta olmayan bir web adresi var, bu yüzden gösterilmiyor.',
+    localStopped: 'Yerel model durduruldu.',
+    localNotAnswering: 'Yerel model cevap vermeyi bıraktı, bu yüzden ReadDial onu yeniden başlattı.',
+    localNotLoading: 'Yerel model yüklenirken cevap vermeyi bıraktı.',
+    otherDownload: 'Başka bir model indiriliyor. O bitince yeniden dene.',
+    gpuNotClaimed: 'Ekran kartı kullanılamadı.',
+    noDiskSpace: 'Yeterli boş disk alanı yok.',
+    tooLongLocal: 'Bu metin yerel model için çok uzun.',
+    downloadInterrupted: 'İndirme yarıda kesildi.',
+    budgetTooLong: (length, limit) => `Bu metin ${length} karakter; istek başına sınır ${limit}.`,
+    budgetUsedUp: (budget, spent, moreOnTheWay) =>
+      `Bu ayın ${budget} bütçesi bitti (${spent} harcandı${moreOnTheWay ? ', yolda olanlar da var' : ''}). Ayarlar’da yükselt ya da gelecek ayı bekle.`,
+  },
+
+  device: {
+    unknownGpu: 'bilinmeyen bir ekran kartı',
+    gpu: (name, architecture) => (architecture ? `${name} ekran kartı (${architecture})` : `${name} ekran kartı`),
+    cannotRun: 'Bu bilgisayar yerel modelleri çalıştıramıyor.',
+    tooLittleMemory: (gb) => `Bu bilgisayarda yaklaşık ${gb} GB bellek var; tarayıcının yanında yerel model için çok az.`,
+    smallerSafer: (gb) => `Bu bilgisayarda yaklaşık ${gb} GB bellek var, bu yüzden küçük model daha güvenli.`,
+    separate: (gpu) => `${gpu} kendi belleğine sahip. Qwen3.5 4B bundan yaklaşık 6 GB ister; daha azsa Qwen3.5 2B’yi seç.`,
+    apple: (gpu) => `${gpu} bilgisayarın belleğini paylaşıyor. 16 GB veya daha çok bellekle Qwen3.5 4B iyi çalışır; 8 GB’ta Qwen3.5 2B’yi seç.`,
+    builtIn: (gpu) => `${gpu} işlemcinin içinde: küçük model çok daha hızlı olur.`,
+    unclear: (gpu) =>
+      `${gpu}: ne kadar ekran kartı belleği olduğu belli değil. Qwen3.5 4B yaklaşık 6 GB ister; daha azsa Qwen3.5 2B’yi seç.`,
+    diskSmaller: 'Qwen3.5 4B için yeterli boş disk alanı yok, bu yüzden küçük model.',
+    diskNone: 'Yerel model için yeterli boş disk alanı yok.',
+    noWebGpu: 'Bu tarayıcıda yerel modelin ihtiyaç duyduğu WebGPU yok.',
+    noAdapter: 'Yerel model için uygun bir ekran kartı bulunamadı.',
+    software: 'Tarayıcı sadece yazılımla çizim sunuyor; yerel model için çok yavaş.',
+    noF16: 'Bu ekran kartında yerel modelin ihtiyaç duyduğu bir özellik yok (16 bit gölgelendiriciler).',
+    notChecked: 'Ekran kartı yerel model için kontrol edilemedi.',
   },
 
   languages: {

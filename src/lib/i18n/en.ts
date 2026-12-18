@@ -171,6 +171,9 @@ export const en = {
     settingsChangedWord: 'The settings changed while this word was on its way. Click it again.',
     unknownSite: 'ReadDial cannot tell which website this page belongs to.',
     tabMoved: 'The tab shows another page now. Click the ReadDial button again.',
+    pickedLanguage: (language: string) => `This text looks like ${language}; ReadDial simplifies Dutch.`,
+    pickedMax: (max: number) =>
+      `You picked ${max} texts on this page, the most ReadDial simplifies. You can raise “Max paragraphs per page” in Settings.`,
   },
 
   launcher: {
@@ -365,6 +368,55 @@ export const en = {
       'The local model is not complete on this device. Download it again; parts that are still here are kept.',
     tooLong: (message: string) => `${message} Raise “Max characters per request” in Settings to simplify it.`,
     somethingWrong: (detail: string) => `Something went wrong: ${detail}`,
+  },
+
+  /** Details of a failed request, said after the general message in parentheses. */
+  details: {
+    cutOff: 'The answer was cut off before the end. Try again or pick another model.',
+    emptyAnswer: 'The model sent an empty answer.',
+    noPhraseList: 'The model did not send a phrase list.',
+    noText: 'The model sent an answer without text.',
+    unreadable: 'The model sent an answer ReadDial could not read.',
+    tookTooLong: 'The model took too long to answer.',
+    cancelled: 'The request was cancelled.',
+    couldNotReach: (label: string) => `Could not reach ${label}. Check your internet connection.`,
+    answerLanguage: 'The model answered in another language than the paragraph, so its answer is not shown.',
+    answerLonger: 'The answer was much longer than the paragraph, so it is not shown.',
+    answerShort: 'The answer left out most of the paragraph, so it is not shown.',
+    answerNumber: (number: string) => `The model got a number wrong (${number}), so its answer is not shown.`,
+    answerAddress: 'The answer has a web address that is not in the paragraph, so it is not shown.',
+    localStopped: 'The local model was stopped.',
+    localNotAnswering: 'The local model stopped answering, so ReadDial restarted it.',
+    localNotLoading: 'The local model stopped responding while it was loading.',
+    otherDownload: 'Another model is being downloaded. Try again when it is done.',
+    gpuNotClaimed: 'The graphics card could not be claimed.',
+    noDiskSpace: 'There is not enough free disk space.',
+    tooLongLocal: 'This text is too long for the local model.',
+    downloadInterrupted: 'The download was interrupted.',
+    budgetTooLong: (length: number, limit: number) => `This text is ${length} characters; the limit per request is ${limit}.`,
+    budgetUsedUp: (budget: string, spent: string, moreOnTheWay: boolean) =>
+      `This month's budget of ${budget} is used up (${spent} spent${moreOnTheWay ? ', more on its way' : ''}). Raise it in Settings or wait for next month.`,
+  },
+
+  /** What ReadDial can tell about this computer, to suggest a model. */
+  device: {
+    unknownGpu: 'an unknown graphics card',
+    gpu: (name: string, architecture: string | null) => (architecture ? `${name} graphics (${architecture})` : `${name} graphics`),
+    cannotRun: 'This computer cannot run the local models.',
+    tooLittleMemory: (gb: number) => `This computer has about ${gb} GB of memory, too little for a local model next to the browser.`,
+    smallerSafer: (gb: number) => `This computer has about ${gb} GB of memory, so the smaller model is safer.`,
+    separate: (gpu: string) => `${gpu} has its own memory. Qwen3.5 4B needs about 6 GB of it; with less, choose Qwen3.5 2B.`,
+    apple: (gpu: string) => `${gpu} shares the computer's memory. With 16 GB or more Qwen3.5 4B runs well; with 8 GB choose Qwen3.5 2B.`,
+    builtIn: (gpu: string) => `${gpu} is built into the processor: the smaller model will be much faster.`,
+    unclear: (gpu: string) =>
+      `${gpu}: it is not clear how much graphics memory there is. Qwen3.5 4B needs about 6 GB; with less, choose Qwen3.5 2B.`,
+    diskSmaller: 'There is not enough free disk space for Qwen3.5 4B, so the smaller model.',
+    diskNone: 'There is not enough free disk space for a local model.',
+    noWebGpu: 'This browser has no WebGPU, which the local model needs.',
+    noAdapter: 'No suitable graphics card was found for the local model.',
+    software: 'The browser only offers software graphics, far too slow for a local model.',
+    noF16: 'This graphics card lacks a feature the local model needs (16-bit shaders).',
+    notChecked: 'The graphics card could not be checked for the local model.',
   },
 
   languages: {
