@@ -183,11 +183,11 @@ export const en = {
     cannotRead: 'ReadDial cannot read this page. Open an article on a website and click the button again.',
     clickHint: 'Click a paragraph, the title or other text on the page to see it simplified.',
     stop: 'Stop on this page',
-    read: 'Read on this page',
+    read: 'Simplify this page',
     readHint: 'Only the texts you click are simplified, right under them on the page.',
     readHintLocal: 'The article is simplified on this computer, paragraph by paragraph. Click a paragraph to see it.',
     consent: (site: string) => `Texts you click on ${site} will be sent to OpenRouter, which passes them to the model `,
-    allowAndRead: 'Allow and read on this page',
+    allowAndRead: 'Allow and simplify this page',
     consentHint: (site: string) =>
       `ReadDial will not ask again for ${site}. Settings → Privacy lists the sites you allowed.`,
     openPanel: 'Open side panel',
