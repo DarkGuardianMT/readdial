@@ -9,6 +9,7 @@ import { cleanBlocks } from '../extract/paragraphs';
 import { htmlToBlocks } from '../extract/read-page';
 import { setUiLanguage } from '../i18n';
 import { ProviderError } from '../providers/types';
+import { chromeTranslatorApi, openTranslator, type Translator } from '../translate/chrome-translator';
 import { LocalEngine, type WorkerLike } from './engine';
 import { claimGpuForSmallWindow } from './gpu-lock';
 import { isLocalModelId } from './models';
@@ -21,6 +22,9 @@ export function hostOffscreen(): void {
     // Several side panels and this page share the graphics card: one model at a time.
     claimGpu: claimGpuForSmallWindow,
   });
+
+  /** Chrome's translators, one per language pair, kept open: opening one takes long, translating is quick. */
+  const translators = new Map<string, Promise<Translator>>();
 
   /** Requests on their way, by id, to cancel them. */
   const requests = new Map<string, AbortController>();
@@ -88,6 +92,21 @@ export function hostOffscreen(): void {
         const blocks = cleanBlocks(htmlToBlocks(request.html));
         const list = isListPage(new DOMParser().parseFromString(request.html, 'text/html').body);
         return { ok: true, blocks, list };
+      }
+      case 'translate': {
+        const api = chromeTranslatorApi();
+        if (!api) throw new ProviderError('unavailable', 'Chrome has no Translator here.');
+        const pair = `${request.from}>${request.to}`;
+        let opening = translators.get(pair);
+        if (!opening) {
+          opening = openTranslator(api, { from: request.from, to: request.to });
+          translators.set(pair, opening);
+          // Not downloaded yet, for example: a later click tries again.
+          opening.catch(() => translators.delete(pair));
+        }
+        const text = (await (await opening).translate(request.text)).trim();
+        if (!text) throw new ProviderError('bad-response', 'Empty translation.');
+        return { ok: true, text };
       }
     }
   }

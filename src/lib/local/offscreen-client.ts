@@ -74,6 +74,17 @@ export async function articleBlocks(html: string): Promise<{ blocks: Block[]; li
   return { blocks: answer.blocks, list: answer.list };
 }
 
+/**
+ * Translates a short text with Chrome's Translator in the hidden page. Rejects
+ * when Chrome has no Translator or the languages are not downloaded yet: the
+ * hidden page never follows a click, and only a click may start a download.
+ */
+export async function translateText(text: string, from: string, to: string): Promise<string> {
+  const answer = await send({ type: 'translate', text, from, to });
+  if (!('text' in answer)) throw new ProviderError('bad-response', 'No translation came back.');
+  return answer.text;
+}
+
 /** Closes the hidden page; its model is unloaded already (see OFFSCREEN_IDLE). */
 export async function closeOffscreen(): Promise<void> {
   const open = await browser.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });

@@ -22,10 +22,11 @@ import { storage } from 'wxt/utils/storage';
 import { otherLanguage } from '../extract/language';
 import { isSimplifiable, normalizeWhitespace, type Block } from '../extract/paragraphs';
 import type { PageExtractResult } from '../extract/types';
-import { articleBlocks, createOffscreenProvider } from '../local/offscreen-client';
+import { articleBlocks, createOffscreenProvider, translateText } from '../local/offscreen-client';
 import { answerKey, answersItem } from './kept-answers';
 import { analyzePhrases, type LocatedPhrase } from '../phrases/analyze';
-import { mergePhrases, wordAt } from '../phrases/locate';
+import { explainClicked, type ClickedOptions, type TranslateText } from '../phrases/clicked';
+import { mergePhrases, sentenceSpanAt, wordAt } from '../phrases/locate';
 import { LATEST_PHRASE_PROMPT_VERSION } from '../phrases/prompts';
 import { createGuardedProvider } from '../providers/guarded-provider';
 import { atomically } from '../settings/atomic';
@@ -443,6 +444,9 @@ export interface HostOptions {
   analyze?: typeof analyzePhrases;
   createProvider?: typeof createGuardedProvider;
   createLocalProvider?: typeof createOffscreenProvider;
+  /** Chrome's Translator in the hidden page. */
+  translate?: TranslateText;
+  explainLocal?: typeof explainLocalWord;
   articleBlocks?: typeof articleBlocks;
 }
 
@@ -587,8 +591,6 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
 
   /** A simplified text in the card; every word in it can be clicked for help. */
   async function done(settings: Settings, site: string, text: string): Promise<CardContent> {
-    // Word help without the panel is the cloud model's only (the local model needs Chrome's translator, see usePhraseHelp).
-    if (settings.provider === 'webllm') return { kind: 'done', text, lang: settings.targetLanguage, help: null };
     const phrases = await knownPhrases(phrasesKey(settings, site, text));
     return {
       kind: 'done',
@@ -601,14 +603,19 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
   /**
    * A click on a word in the card. A phrase found before opens at once; else the
    * model is asked about the whole text, told which word was clicked (as in the
-   * side panel with the cloud model).
+   * side panel with the cloud model). The local model explains only the
+   * clicked word, in English that Chrome translates, as in the side panel
+   * (see explainLocalWord); Chrome also translates the clicked sentence.
    */
   async function explain(index: number, offset: number, waited = false): Promise<void> {
     const version = settingsVersion;
     const now = await current(index);
     if (!now) return;
     const { state, text: original, settings, apiKey, sites } = now;
-    if (settings.provider !== 'openrouter' || apiKey === '' || settings.model === '' || !sites.includes(state.site)) return;
+    const local = settings.provider === 'webllm';
+    if (local) {
+      if (!(await loadLocalModels()).includes(settings.localModel)) return;
+    } else if (apiKey === '' || settings.model === '' || !sites.includes(state.site)) return;
     const answer = (await answersItem.getValue()).find(([entry]) => entry === answerKey(settings, state.site, original));
     if (!answer) return;
     const text = answer[1];
@@ -616,20 +623,42 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     if (!word) return;
     const click = { index, offset: word.start };
     if (!waited) lastClick = click;
+    const translate = options.translate ?? translateText;
+    /** The clicked sentence in the help language, once Chrome translated it (local model only). */
+    let sentence: string | undefined;
+    let shown: { phrases: CardPhrases; asked: boolean } | null = null;
     const show = (phrases: CardPhrases, asked: boolean) => {
+      shown = { phrases, asked };
       if (lastClick?.index !== click.index || lastClick.offset !== click.offset) return;
       post({
         type: 'card',
         index,
-        label: uiText().card.label(settings.level, uiText().card.cloud),
+        label: uiText().card.label(settings.level, local ? uiText().card.onThisComputer : uiText().card.cloud),
         content: {
           kind: 'done',
           text,
           lang: settings.targetLanguage,
-          help: cardHelp(text, phrases, { offset: word.start, word: word.word, asked }, settings.helpLanguage, undefined),
+          help: cardHelp(
+            text,
+            phrases,
+            { offset: word.start, word: word.word, asked },
+            settings.helpLanguage,
+            sentence === undefined ? undefined : { status: 'done', text: sentence },
+          ),
         },
       });
     };
+    const range = local && settings.helpLanguage !== 'en' ? sentenceSpanAt(text, word.start) : null;
+    if (range) {
+      // Quick, beside the model's answer; without a Translator the card simply has no sentence.
+      void translate(text.slice(range.start, range.end).trim(), settings.targetLanguage, settings.helpLanguage).then(
+        (translated) => {
+          sentence = translated;
+          if (shown) show(shown.phrases, shown.asked);
+        },
+        () => {},
+      );
+    }
 
     const key = phrasesKey(settings, state.site, text);
     const known = await knownPhrases(key);
@@ -646,29 +675,37 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
       return;
     }
 
-    const provider = (options.createProvider ?? createGuardedProvider)(settings, apiKey, {
-      site: state.site,
-      mayStillSend: () => !controller.signal.aborted && settingsVersion === version,
-    });
-    const lookup = (options.analyze ?? analyzePhrases)(
-      provider,
-      text,
-      {
-        level: settings.level,
-        language: settings.targetLanguage,
-        helpLanguage: settings.helpLanguage,
-        focus: word.start,
-        signal: controller.signal,
-        priority: 'user',
-      },
-      known,
-    );
+    const asking: ClickedOptions = {
+      level: settings.level,
+      language: settings.targetLanguage,
+      helpLanguage: settings.helpLanguage,
+      signal: controller.signal,
+      priority: 'user',
+    };
+    const lookup: Promise<LocatedPhrase[]> = local
+      ? (options.explainLocal ?? explainLocalWord)(
+          (options.createLocalProvider ?? createOffscreenProvider)(settings.localModel, settings.helpLanguage),
+          translate,
+          text,
+          word.start,
+          asking,
+          known,
+        )
+      : (options.analyze ?? analyzePhrases)(
+          (options.createProvider ?? createGuardedProvider)(settings, apiKey, {
+            site: state.site,
+            mayStillSend: () => !controller.signal.aborted && settingsVersion === version,
+          }),
+          text,
+          { ...asking, focus: word.start },
+          known,
+        ).then((result) => result.phrases);
     lookups.set(key, lookup);
     try {
-      const result = await lookup;
+      const found = await lookup;
       const phrases = await atomically('pageCardAnswers', async () => {
         const all = await phrasesItem.getValue();
-        const merged = mergePhrases(all.find(([entry]) => entry === key)?.[1] ?? known, result.phrases);
+        const merged = mergePhrases(all.find(([entry]) => entry === key)?.[1] ?? known, found);
         await phrasesItem.setValue(rememberAnswer(all, key, merged));
         return merged;
       });
@@ -688,6 +725,29 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
       if (lookups.get(key) === lookup) lookups.delete(key);
     }
   }
+}
+
+/**
+ * The local model's help for a clicked word, as in the side panel (usePhraseHelp):
+ * only the clicked word, so the answer is short. For a help language other
+ * than English the model writes English and Chrome translates it, checked
+ * against the translated sentence ("combined", the best way measured in
+ * reports/2026-12-12-clicked-word-B1-tr.md); without a Translator the model
+ * writes the help language itself.
+ */
+export async function explainLocalWord(
+  provider: ChatProvider,
+  translate: TranslateText,
+  text: string,
+  focus: number,
+  options: ClickedOptions,
+  known: LocatedPhrase[],
+): Promise<LocatedPhrase[]> {
+  if (options.helpLanguage === 'en') {
+    return (await analyzePhrases(provider, text, { ...options, focus, scope: 'clicked' }, known)).phrases;
+  }
+  const result = await explainClicked(provider, translate, text, focus, 'combined', options);
+  return result.phrase ? [result.phrase] : [];
 }
 
 async function knownPhrases(key: string): Promise<LocatedPhrase[]> {

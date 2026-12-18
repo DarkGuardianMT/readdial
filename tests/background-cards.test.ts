@@ -10,6 +10,7 @@ import {
   onCloudSitesChanged,
   textAt,
   answersOfSites,
+  explainLocalWord,
   hostPageCards,
   phrasesKey,
   rememberAnswer,
@@ -340,10 +341,70 @@ describe('the local model ahead of the reader', () => {
     const { port, sent, send } = fakePort(page);
     hostPageCards(port, { simplify: simplify as never, createLocalProvider: createLocalProvider as never, createProvider: createProvider as never });
     send({ type: 'open', index: 0 });
-    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'done', text: 'Sade tekst.', help: null } }));
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'done', text: 'Sade tekst.', help: { phrases: [] } } }));
     expect(sent.at(-1)).toMatchObject({ label: 'ReadDial · B1 · bu bilgisayarda' });
     expect(createLocalProvider).toHaveBeenCalledWith(DEFAULT_SETTINGS.localModel, 'tr');
     expect(createProvider).not.toHaveBeenCalled();
     expect((simplify.mock.calls[0] as unknown[])[2]).toMatchObject({ priority: 'user', promptVersion: 'v2' });
+  });
+
+  it('explains a word clicked in the card with the local model, and shows the sentence Chrome translated', async () => {
+    fakeBrowser.reset();
+    const page = 'https://www.ad.nl/nieuws/1';
+    const simple = 'Mensen gaan met de fiets naar het werk. Dat is gezond.';
+    await updateSettings({ provider: 'webllm' });
+    await fakeBrowser.storage.local.set({ downloadedModels: [DEFAULT_SETTINGS.localModel] });
+    await fakeBrowser.storage.session.set({
+      pageCards: { 7: { url: page, site: 'https://www.ad.nl', picks: [], blocks: [DUTCH], provider: 'webllm', auto: 'all' } },
+    });
+    const simplify = vi.fn(async () => ({ text: simple, model: 'm', promptVersion: 'v2' }));
+    const explainLocal = vi.fn(async (_provider: unknown, _translate: unknown, text: string, _focus: number, _options: unknown) =>
+      locatePhrases(text, [{ parts: ['fiets'], lemma: 'de fiets', meaning: 'bisiklet', explanation: 'Bir taşıt.' }]),
+    );
+    const translate = vi.fn(async () => 'İnsanlar işe bisikletle gider.');
+    const createLocalProvider = vi.fn(() => ({}));
+    const createProvider = vi.fn(() => ({}));
+    const { port, sent, send } = fakePort(page);
+    hostPageCards(port, {
+      simplify: simplify as never,
+      explainLocal: explainLocal as never,
+      translate,
+      createLocalProvider: createLocalProvider as never,
+      createProvider: createProvider as never,
+    });
+    send({ type: 'open', index: 0 });
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'done' } }));
+    send({ type: 'word', index: 0, offset: simple.indexOf('fiets') });
+    await vi.waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({
+        label: 'ReadDial · B1 · bu bilgisayarda',
+        content: {
+          help: { looking: false, details: { meaning: 'bisiklet' }, sentence: { text: 'İnsanlar işe bisikletle gider.' } },
+        },
+      }),
+    );
+    expect(explainLocal.mock.calls[0]?.[3]).toBe(simple.indexOf('fiets'));
+    expect(explainLocal.mock.calls[0]?.[4]).toMatchObject({ helpLanguage: 'tr', priority: 'user' });
+    // Only the clicked sentence goes to Chrome's Translator.
+    expect(translate).toHaveBeenCalledWith('Mensen gaan met de fiets naar het werk.', 'nl', 'tr');
+    expect(createProvider).not.toHaveBeenCalled();
+  });
+
+  it('asks the local model about the clicked word only, and writes English help itself', async () => {
+    const provider = { id: 'webllm', label: 'l', sendsTextOffDevice: false, chat: vi.fn() };
+    const translate = vi.fn();
+    const text = 'Mensen gaan met de fiets naar het werk.';
+    provider.chat.mockResolvedValue({
+      text: JSON.stringify({ phrases: [{ parts: ['fiets'], lemma: 'de fiets', meaning: 'bicycle', explanation: 'A vehicle.' }] }),
+      model: 'm',
+    });
+    const phrases = await explainLocalWord(provider as never, translate, text, text.indexOf('fiets'), {
+      level: 'B1',
+      language: 'nl',
+      helpLanguage: 'en',
+    }, []);
+    expect(phrases.map((phrase) => phrase.meaning)).toEqual(['bicycle']);
+    expect(translate).not.toHaveBeenCalled();
+    expect(provider.chat).toHaveBeenCalledTimes(1);
   });
 });

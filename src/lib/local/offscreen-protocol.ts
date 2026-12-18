@@ -38,11 +38,14 @@ export type OffscreenRequest = { target: typeof OFFSCREEN_TARGET } & (
   | { type: 'abort'; id: string }
   /** Turns an article's HTML into paragraphs: a service worker has no DOMParser. */
   | { type: 'blocks'; html: string }
+  /** Chrome's Translator, for word help: a service worker does not have it. Codes such as "nl", "en", "tr". */
+  | { type: 'translate'; text: string; from: string; to: string }
 );
 
 export type OffscreenAnswer =
   | { ok: true; result: ChatResult }
   | { ok: true; blocks: Block[]; list: boolean }
+  | { ok: true; text: string }
   | { ok: true }
   | { ok: false; kind: ProviderErrorKind; message: string };
 
