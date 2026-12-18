@@ -23,9 +23,11 @@ OpenRouter account.
   paragraph shows what it really said, and a paragraph whose numbers changed
   says so.
 - **Helps on the page itself.** Click a paragraph, the title or other text on the
-  page and its simplified version appears right under it. With a cloud model,
-  the toolbar button opens a small window: **Read on this page** does this
-  without the side panel, for the texts you click only.
+  page and its simplified version appears right under it. Once set up, the
+  toolbar button opens a small window: **Simplify this page** does this
+  without the side panel. A cloud model simplifies only the texts you click;
+  the local model works through the article and stays loaded for 10 minutes.
+  Opening the side panel later takes over what was already simplified.
 - **Explains phrases.** Click a word to see what the phrase means in that
   sentence. With a local model, Chrome also translates the whole sentence.
 - **Runs locally or in the cloud.** The local model is free and private but

@@ -4,6 +4,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { usePhraseHelp } from '@/entrypoints/sidepanel/hooks/usePhraseHelp';
 import { useSimplification } from '@/entrypoints/sidepanel/hooks/useSimplification';
 import type { Article } from '@/lib/extract/types';
+import { answerKey, answersItem } from '@/lib/page-cards/kept-answers';
 import { allowCloudSite } from '@/lib/settings/cloud-sites';
 import { DEFAULT_SETTINGS, type Settings } from '@/lib/settings/schema';
 import { renderHook } from './render-hook';
@@ -129,6 +130,26 @@ describe('other settings while requests are on their way', () => {
     await sent[0]?.answer('De weg gaat in de zomer van 2031 dicht, want de brug wordt gerepareerd.');
     expect(sent).toHaveLength(1);
     expect(panel.current().simplification.states[0]).toMatchObject({ status: 'error' });
+    await panel.unmount();
+  });
+});
+
+describe('answers the small window already made', () => {
+  it('shows them in the side panel at once, without asking the model again', async () => {
+    const simplified = 'De weg gaat in de zomer dicht, want de brug wordt gerepareerd.';
+    await answersItem.setValue([[answerKey(settings, 'https://www.nos.nl', TEXT), simplified]]);
+    const panel = await renderPanel({ settings, apiKey: 'key' });
+    await wait();
+    expect(sent).toHaveLength(0);
+    expect(panel.current().simplification.states[0]).toMatchObject({ status: 'done', text: simplified });
+    await panel.unmount();
+  });
+
+  it('asks the model when the small window made it at another level', async () => {
+    await answersItem.setValue([[answerKey({ ...settings, level: 'A2' }, 'https://www.nos.nl', TEXT), 'Kort.']]);
+    const panel = await renderPanel({ settings, apiKey: 'key' });
+    await wait();
+    expect(sent).toHaveLength(1);
     await panel.unmount();
   });
 });

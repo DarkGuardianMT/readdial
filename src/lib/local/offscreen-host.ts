@@ -10,7 +10,7 @@ import { htmlToBlocks } from '../extract/read-page';
 import { setUiLanguage } from '../i18n';
 import { ProviderError } from '../providers/types';
 import { LocalEngine, type WorkerLike } from './engine';
-import { claimGpu } from './gpu-lock';
+import { claimGpuForSmallWindow } from './gpu-lock';
 import { isLocalModelId } from './models';
 import { LOCAL_IDLE_MS, OFFSCREEN_IDLE, isOffscreenRequest, type OffscreenAnswer, type OffscreenRequest } from './offscreen-protocol';
 
@@ -19,12 +19,14 @@ export function hostOffscreen(): void {
     createWorker: () =>
       new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'readdial-local-model' }) as WorkerLike,
     // Several side panels and this page share the graphics card: one model at a time.
-    claimGpu,
+    claimGpu: claimGpuForSmallWindow,
   });
 
   /** Requests on their way, by id, to cancel them. */
   const requests = new Map<string, AbortController>();
   let idle: ReturnType<typeof setTimeout> | undefined;
+  /** A side panel took the model: nothing more starts here, and the background script closes this page. */
+  let released = false;
 
   /** The model stays loaded until it was unused for LOCAL_IDLE_MS. */
   function unloadLater() {
@@ -40,7 +42,15 @@ export function hostOffscreen(): void {
   // (the same channel as src/lib/local/local-engine.ts).
   const channel = new BroadcastChannel('readdial-local-model');
   channel.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
-    const message = data as { removing?: unknown; takeOver?: unknown } | null;
+    const message = data as { removing?: unknown; takeOver?: unknown; releaseSmallWindow?: unknown } | null;
+    if (message?.releaseSmallWindow === true) {
+      // A side panel opened and wants the model: it goes there, with no question to the reader.
+      released = true;
+      clearTimeout(idle);
+      engine.stop();
+      void browser.runtime.sendMessage({ type: OFFSCREEN_IDLE }).catch(() => {});
+      return;
+    }
     const status = engine.getStatus();
     if (status.kind === 'idle') return;
     if (message?.takeOver === true || (isLocalModelId(message?.removing) && status.model === message.removing)) {
@@ -52,12 +62,14 @@ export function hostOffscreen(): void {
     switch (request.type) {
       case 'warm':
         setUiLanguage(request.language);
+        if (released) return { ok: true };
         unloadLater();
         // Fails quietly: a request that comes later shows the reason.
         await engine.prepare(request.model).catch(() => {});
         return { ok: true };
       case 'chat': {
         setUiLanguage(request.language);
+        if (released) throw new ProviderError('elsewhere', '');
         clearTimeout(idle);
         const controller = new AbortController();
         requests.set(request.id, controller);

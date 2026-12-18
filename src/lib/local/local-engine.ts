@@ -3,7 +3,8 @@
 
 import { markLocalModel } from '../settings/storage';
 import { LocalEngine, type WorkerLike } from './engine';
-import { claimGpu } from './gpu-lock';
+import { claimGpu, smallWindowHasGpu } from './gpu-lock';
+import type { GpuClaim } from './engine';
 import { getLocalModel, isLocalModelId, type LocalModelId } from './models';
 import { SpeedLog } from './speed';
 
@@ -16,7 +17,7 @@ export const localEngine = new LocalEngine({
   onLoaded: (model) => void markLocalModel(model, true),
   onMissing: (model) => void markLocalModel(model, false),
   onAnswer: (model, speed, outputTokens) => localSpeed.add({ model, outputTokens, ...speed }),
-  claimGpu,
+  claimGpu: claimGpuHere,
 });
 
 // Every side panel (one per window) has its own engine. A model removed in
@@ -29,6 +30,19 @@ channel?.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
   const kind = localEngine.getStatus().kind;
   if (message?.takeOver === true && kind !== 'idle' && kind !== 'error') localEngine.stop();
 });
+
+/**
+ * The graphics card for this panel. When the small window's hidden page has
+ * the model, the panel takes it over at once: the reader opened the panel to
+ * read here. Another side panel keeps it until the reader moves it (Use … in
+ * this window), as before.
+ */
+async function claimGpuHere(wait: boolean, signal: AbortSignal): Promise<GpuClaim | null> {
+  const claim = await claimGpu(wait, signal);
+  if (claim || wait || !(await smallWindowHasGpu())) return claim;
+  channel?.postMessage({ releaseSmallWindow: true });
+  return claimGpu(true, signal);
+}
 
 /** Moves the local model to this window: the window that has it lets go, then this one loads it. */
 export function moveModelHere(model: LocalModelId): Promise<void> {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Article } from '@/lib/extract/types';
+import { keptAnswer } from '@/lib/page-cards/kept-answers';
 import { pickIndex, pickRefusal } from '@/lib/page-cards/picks';
 import { NOTHING_SENT, type SentText } from '@/lib/providers/counting-provider';
 import { createGuardedProvider } from '@/lib/providers/guarded-provider';
@@ -96,6 +97,7 @@ export function useSimplification(
   };
 
   const source = article ? cloudSource(article) : null;
+  const site = source?.kind === 'site' ? source.site : null;
   // Rebuilt on every render, so a new key or new limits apply at once,
   // also to retries of a queue that is already running.
   const provider = enabled
@@ -104,7 +106,7 @@ export function useSimplification(
         mayStillSend,
         // A paragraph can take a second request: a limit changed in between counts for it.
         getLimits: () => sendingRef.current.limits,
-        site: source?.kind === 'site' ? source.site : undefined,
+        site: site ?? undefined,
       })
     : null;
   const providerRef = useRef(provider);
@@ -158,6 +160,8 @@ export function useSimplification(
       cacheRef.current.set(article, perArticle);
     }
     const cache = perArticle;
+    // For the answers the small window already made (see kept-answers.ts).
+    const runSettings = settings;
 
     // Keep finished paragraphs; everything else is simplified (again).
     const kept: States = {};
@@ -183,6 +187,9 @@ export function useSimplification(
       run: async (text, signal, _onText, priority) => {
         const current = providerRef.current;
         if (!current) throw new DOMException('No provider', 'AbortError');
+        // Done in the small window before the panel opened: shown at once, nothing sent again.
+        const kept = site === null ? null : await keptAnswer(runSettings, site, text).catch(() => null);
+        if (kept !== null) return kept;
         const result = await simplifyParagraph(current, text, {
           level,
           language: targetLanguage,
@@ -202,7 +209,7 @@ export function useSimplification(
     // Another level or model while a picked text's card is open: that one again, the other picks when opened.
     if (focusRef.current.article === article && focusRef.current.index !== null) simplifyPick(focusRef.current.index);
     return () => queue.cancel();
-  }, [article, runKey, runApiKey, indices, level, targetLanguage, concurrency, promptVersion]);
+  }, [article, runKey, runApiKey, indices, level, targetLanguage, concurrency, promptVersion, site]);
 
   return {
     states,

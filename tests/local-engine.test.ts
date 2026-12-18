@@ -9,7 +9,7 @@ import {
   type WorkerLike,
 } from '@/lib/local/engine';
 import { describeLocalError } from '@/lib/local/errors';
-import { claimGpu, RELEASE_DELAY_MS } from '@/lib/local/gpu-lock';
+import { claimGpu, claimGpuForSmallWindow, RELEASE_DELAY_MS, smallWindowHasGpu } from '@/lib/local/gpu-lock';
 import { ALL_LOCAL_MODELS, CANDIDATE_MODELS, LOCAL_MODELS, formatGigabytes, getLocalModel, isLocalModelId } from '@/lib/local/models';
 import type { WorkerRequest, WorkerResponse } from '@/lib/local/protocol';
 import { checkLocalSupport } from '@/lib/local/support';
@@ -583,6 +583,32 @@ describe('LocalEngine with the real lock', () => {
     const { engine } = setup(claimGpu);
     await expect(engine.chat(QWEN, ask('a'))).rejects.toMatchObject({ kind: 'elsewhere' });
     other.engine.stop();
+  });
+
+  it("tells a side panel when the small window's hidden page has the card, until it is free", async () => {
+    expect(await smallWindowHasGpu()).toBe(false);
+    const small = setup(claimGpuForSmallWindow);
+    void small.engine.download(QWEN).catch(() => {});
+    await started(() => small.worker(0));
+    expect(await smallWindowHasGpu()).toBe(true);
+    // A side panel finds the card taken, and knows by whom.
+    const panel = setup(claimGpu);
+    await expect(panel.engine.chat(QWEN, ask('a'))).rejects.toMatchObject({ kind: 'elsewhere' });
+    small.engine.stop();
+    // The mark goes only with the card, so the panel never sees the card taken without it.
+    const free = claimGpu(true, new AbortController().signal);
+    expect(await smallWindowHasGpu()).toBe(true);
+    const claim = await free;
+    await vi.waitFor(async () => expect(await smallWindowHasGpu()).toBe(false));
+    await claim?.release();
+  });
+
+  it('does not count a side panel as the small window', async () => {
+    const panel = setup(claimGpu);
+    void panel.engine.download(QWEN).catch(() => {});
+    await started(() => panel.worker(0));
+    expect(await smallWindowHasGpu()).toBe(false);
+    panel.engine.stop();
   });
 
   it('leaves the line when it stops waiting for another window', async () => {

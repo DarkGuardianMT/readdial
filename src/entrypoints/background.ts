@@ -5,6 +5,7 @@ import {
   hostPageCards,
   onCloudSitesChanged,
   readArticle,
+  stopWorkingAhead,
   onTabLoaded,
   onTabRemoved,
   watchForPageCards,
@@ -86,9 +87,11 @@ export default defineBackground(() => {
         settings.provider === 'webllm' ? warmLocalModel(settings.localModel, settings.helpLanguage).catch(() => {}) : undefined,
       );
     } else if (type === OFFSCREEN_IDLE) {
+      // Unused for 10 minutes, or a side panel took the model over.
+      stopWorkingAhead();
       void closeOffscreen();
     } else if (isLocalReadMessage(message)) {
-      // "Read on this page": the whole article. Answered at once: the small window closes.
+      // "Simplify this page": the whole article. Answered at once: the small window closes.
       sendResponse(true);
       void readArticle(message.tabId, 'all');
     }

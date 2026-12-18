@@ -1,4 +1,4 @@
-// Help on the page without the side panel. "Read on this page" in the small
+// Help on the page without the side panel. "Simplify this page" in the small
 // window turns it on for one tab; then the background script does what the
 // side panel does otherwise, for the texts the reader clicks: it simplifies
 // them, and with the cloud model explains a word clicked in the card, under
@@ -8,7 +8,7 @@
 // With the cloud model only clicked texts are simplified. The local model runs
 // in a hidden page (src/lib/local/offscreen-client.ts) and costs nothing, so
 // it also works through the article ahead of the reader, one paragraph at a
-// time: "Read on this page" starts the whole article; the next article of the
+// time: "Simplify this page" starts the whole article; the next article of the
 // same site, where the help comes back by itself, gets its first
 // AUTO_FIRST_PARAGRAPHS, and the rest once the reader clicks a paragraph
 // there (the reader's choice, 18 Dec 2026). A clicked paragraph goes first.
@@ -23,6 +23,7 @@ import { otherLanguage } from '../extract/language';
 import { isSimplifiable, normalizeWhitespace, type Block } from '../extract/paragraphs';
 import type { PageExtractResult } from '../extract/types';
 import { articleBlocks, createOffscreenProvider } from '../local/offscreen-client';
+import { answerKey, answersItem } from './kept-answers';
 import { analyzePhrases, type LocatedPhrase } from '../phrases/analyze';
 import { mergePhrases, wordAt } from '../phrases/locate';
 import { LATEST_PHRASE_PROMPT_VERSION } from '../phrases/prompts';
@@ -71,11 +72,11 @@ export const AUTO_FIRST_PARAGRAPHS = 3;
 type CardsByTab = Record<string, TabCards>;
 
 const tabsItem = storage.defineItem<CardsByTab>('session:pageCards', { fallback: {} });
-/** Simplified texts, oldest first: [key, text]. */
-const answersItem = storage.defineItem<[string, string][]>('session:pageCardAnswers', { fallback: [] });
 
 /** Phrases explained in simplified texts, oldest first: [key, phrases]. */
 const phrasesItem = storage.defineItem<[string, LocatedPhrase[]][]>('session:pageCardPhrases', { fallback: [] });
+
+export { answerKey };
 
 /** How many simplified texts, and how many texts' phrases, are kept, for all tabs together. */
 export const MAX_ANSWERS = 200;
@@ -87,12 +88,6 @@ export function siteOf(url: string | undefined): string | null {
   if (!url) return null;
   const source = cloudSource({ source: 'page', url });
   return source.kind === 'site' ? source.site : null;
-}
-
-/** Answers depend on the level, the model and the prompt; the site is kept so Forget can drop them. */
-export function answerKey(settings: Settings, site: string, text: string): string {
-  const run = `${settings.level}|${activeModelKey(settings)}|${promptVersionFor(settings.provider)}`;
-  return `${run}\n${site}\n${normalizeWhitespace(text)}`;
 }
 
 /** Phrases depend on the help language, the level, the model and the prompt, and on the simplified text. */
@@ -267,6 +262,15 @@ export async function onSettingsChanged(settings: Settings): Promise<void> {
 
 /** Tabs where the local model works ahead, to stop it there. */
 const ahead = new Map<number, AbortController>();
+
+/**
+ * The hidden page unloaded the model: after 10 idle minutes, or because a side
+ * panel took it. Work ahead stops; a click on a paragraph still asks again.
+ */
+export function stopWorkingAhead(): void {
+  for (const controller of ahead.values()) controller.abort();
+  ahead.clear();
+}
 
 /**
  * Reads the article in a tab whose help is on, marks its paragraphs on the

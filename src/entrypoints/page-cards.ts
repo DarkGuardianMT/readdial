@@ -1,6 +1,6 @@
 // Help on the page itself. Injected into the current tab only together with an
 // article the panel read there (the reader can turn it off in the panel), or by
-// "Read on this page" in the small window; never registered as a content
+// "Simplify this page" in the small window; never registered as a content
 // script. It marks the paragraphs the panel read and, on a click, shows a card
 // under the paragraph with its simplified text. Other text on the page can be
 // clicked too; the panel then simplifies it under the same rules. The model,

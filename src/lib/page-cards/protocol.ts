@@ -4,7 +4,7 @@
 
 export const PAGE_CARDS_PORT = 'readdial-page-cards';
 
-// Without the side panel ("Read on this page" in the small window), the page
+// Without the side panel ("Simplify this page" in the small window), the page
 // script talks to the background script instead. Chrome ends an idle
 // background script after 30 seconds, and with it every connection, so here
 // the page opens the connection itself, again after each break, when the
@@ -21,7 +21,7 @@ export type BackgroundCardsCommand = { type: 'readdial/cards-stop' };
 /** From the small window to the background script: it opened, with a local model to load. */
 export const LOCAL_WARM = 'readdial/local-warm';
 
-/** From the small window: "Read on this page" was clicked, and the local model is to work through the article. */
+/** From the small window: "Simplify this page" was clicked, and the local model is to work through the article. */
 export const LOCAL_READ = 'readdial/local-read';
 
 export interface LocalReadMessage {
