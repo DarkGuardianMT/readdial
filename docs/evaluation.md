@@ -55,6 +55,17 @@ in each language, and sentences grew from about 8 to 9–12 words. Claude Haiku
 5.5 made none with v5, run through the Claude CLI rather than OpenRouter. Each
 was one run. The English set is described in [eval/README.md](../eval/README.md#english-set).
 
+**A2 (local, 2026-12-18):** local models use simplifying prompt v6 since
+2026-12-19. It is their earlier prompt v2 with the A2 text of v5; B1 and B2 are
+unchanged. At A2, Qwen3.5 4B made heavy errors in 11 of 23 Dutch paragraphs
+with v2, and some answers were broken fragments. With v6 it made 4, and in
+English 5 instead of 10; every answer was full sentences, and no paragraph
+that v2 got right went wrong. The cost: v6 leaves more hard words in place, a
+few Dutch answers are close to copies, and it sometimes adds an explanation
+that is not in the text ("this means that …"). English B1 with Qwen3.5 4B: 4
+heavy errors in 23 paragraphs (Gemma 4 31B: 0), of the same kinds as in Dutch.
+One run each, on one computer (RTX 4050).
+
 **Names in phrase help (cloud, 2026-12-19):** a reader who clicked "Google
 Workspace" got it translated word by word, with no explanation. Prompt v2 also
 says to skip names, so a clicked name was often not explained at all. Phrase

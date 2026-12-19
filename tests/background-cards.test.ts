@@ -1,3 +1,4 @@
+import { LOCAL_PROMPT_VERSION } from '@/lib/simplify/prompts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { Browser } from 'wxt/browser';
@@ -345,7 +346,7 @@ describe('the local model ahead of the reader', () => {
     expect(sent.at(-1)).toMatchObject({ label: 'ReadDial · B1 · bu bilgisayarda' });
     expect(createLocalProvider).toHaveBeenCalledWith(DEFAULT_SETTINGS.localModel, 'tr');
     expect(createProvider).not.toHaveBeenCalled();
-    expect((simplify.mock.calls[0] as unknown[])[2]).toMatchObject({ priority: 'user', promptVersion: 'v2' });
+    expect((simplify.mock.calls[0] as unknown[])[2]).toMatchObject({ priority: 'user', promptVersion: LOCAL_PROMPT_VERSION });
   });
 
   it('explains a word clicked in the card with the local model, and shows the sentence Chrome translated', async () => {

@@ -240,10 +240,10 @@ export function SIMPLIFY_PROMPT_V5(level: Level, language: PageLanguage): string
 }
 
 /**
- * Version 6, a candidate for local models: version 2 with the A2 text of
- * version 5. Local models stay on v2 because the rule 4 of v3/v4 gave Qwen new
- * errors; this keeps that rule 4 and changes only the A2 text. Not measured
- * yet, not used by the extension.
+ * Version 6, for local models: version 2 with the A2 text of version 5.
+ * Local models stayed on v2 because the rule 4 of v3/v4 gave Qwen new errors;
+ * this keeps that rule 4 and changes only the A2 text, so B1 and B2 are the
+ * same as v2.
  */
 export function SIMPLIFY_PROMPT_V6(level: Level, language: PageLanguage): string {
   const v2 = SIMPLIFY_PROMPT_V2(level, language);
@@ -278,13 +278,15 @@ export const PROMPT_VERSIONS = Object.keys(SIMPLIFY_PROMPTS) as PromptVersion[];
 export const LATEST_PROMPT_VERSION: PromptVersion = 'v5';
 
 /**
- * Local models stay on v2 (2026-12-12, reports/2026-12-12-prompt-v3-comparison.md).
- * With v3/v4, Qwen3.5 4B used the "question + Dan" form too often and in the
- * wrong places (two conditions joined by "en" became two separate ones, an
- * invented fact, broken Dutch), so it was no better than v2 and ~1.3 s slower
- * per paragraph. Cloud models use the form well.
+ * Local models use v6: v2 with the A2 text of v5 (2026-12-18,
+ * reports/2026-12-18-yerel-a2-v6-olcumu.md). At A2, Qwen3.5 4B made 4 heavy
+ * meaning errors in 23 Dutch paragraphs instead of 11, and 5 instead of 10 in
+ * English, and no longer answered in broken fragments; it does replace fewer
+ * hard words. Local models did not move to v3/v4 (2026-12-12,
+ * reports/2026-12-12-prompt-v3-comparison.md): Qwen used their "question + Dan"
+ * form too often and in the wrong places, and was ~1.3 s slower per paragraph.
  */
-export const LOCAL_PROMPT_VERSION: PromptVersion = 'v2';
+export const LOCAL_PROMPT_VERSION: PromptVersion = 'v6';
 
 /** The prompt version for a provider: local models have their own. */
 export function promptVersionFor(providerId: string): PromptVersion {

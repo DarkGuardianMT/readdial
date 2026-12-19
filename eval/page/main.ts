@@ -19,7 +19,7 @@ import sentencesRaw from '../data/phrases-dev.jsonl?raw';
 import enParagraphsRaw from '../data/en-dev.jsonl?raw';
 import enSentencesRaw from '../data/en-phrases-dev.jsonl?raw';
 import { parseJsonl, type EvalItem, type EvalLanguage, type PhraseItem } from '../items';
-import { KEEP_ROUNDS, KEEP_RUN_FORMAT, runKeepEval, type KeepModelRun, type KeepRunFile } from '../keep-run';
+import { KEEP_PROMPT_VERSION, KEEP_ROUNDS, KEEP_RUN_FORMAT, runKeepEval, type KeepModelRun, type KeepRunFile } from '../keep-run';
 import { LOCAL_RUN_FORMAT, runLocalEval, type LoadTimes, type LocalRunFile } from '../local-run';
 import { translatePhrases, type TranslationRun } from '../translation';
 
@@ -43,7 +43,7 @@ const data = DATA.nl;
 /** The prompts the top section can use. */
 const PROMPT_CHOICES: { version: PromptVersion; label: string }[] = [
   { version: LOCAL_PROMPT_VERSION, label: `${LOCAL_PROMPT_VERSION}: what local models use in the extension` },
-  { version: 'v6', label: 'v6: v2 with the new A2 text (candidate for local models)' },
+  { version: 'v2', label: 'v2: what local models used before 2026-12-19 (v6 without the new A2 text)' },
   { version: LATEST_PROMPT_VERSION, label: `${LATEST_PROMPT_VERSION}: what cloud models use` },
 ];
 
@@ -345,7 +345,7 @@ function saveKeep(): void {
     format: KEEP_RUN_FORMAT,
     gpu,
     userAgent: navigator.userAgent,
-    promptVersion: LOCAL_PROMPT_VERSION,
+    promptVersion: KEEP_PROMPT_VERSION,
     runs: keepRuns,
   };
   download(file, 'readdial-keep-eval.json');

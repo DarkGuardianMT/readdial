@@ -6,12 +6,14 @@
 import { describeProviderError } from '../src/lib/providers/errors';
 import { ProviderError, type ChatProvider } from '../src/lib/providers/types';
 import type { Level } from '../src/lib/settings/schema';
-import { LOCAL_PROMPT_VERSION, type PromptVersion } from '../src/lib/simplify/prompts';
+import type { PromptVersion } from '../src/lib/simplify/prompts';
 import { simplifyParagraph } from '../src/lib/simplify/simplify';
 import type { EvalItem } from './items';
 import { simplifyAroundRules, splitParts, type KeptPart } from './keep-rules';
 
 export const KEEP_RUN_FORMAT = 'readdial-keep-eval-1';
+/** The experiment was measured on v2 (2026-12-16); it stays on it. */
+export const KEEP_PROMPT_VERSION: PromptVersion = 'v2';
 
 /**
  * The first B1 round is the result that counts; the other two show how much
@@ -91,7 +93,7 @@ export async function runKeepEval(
   const total = paragraphs.length * rounds.length;
   const pairs: KeepPair[] = [];
   for (const [roundIndex, { level, round }] of rounds.entries()) {
-    const options = { level, language: 'nl', promptVersion: LOCAL_PROMPT_VERSION, signal } as const;
+    const options = { level, language: 'nl', promptVersion: KEEP_PROMPT_VERSION, signal } as const;
     for (const { id, text } of paragraphs) {
       const plain = () =>
         timed(signal, async () => {

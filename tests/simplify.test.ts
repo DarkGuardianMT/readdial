@@ -92,7 +92,7 @@ describe('promptVersionFor', () => {
   it('gives local models their own version', () => {
     expect(promptVersionFor('webllm')).toBe(LOCAL_PROMPT_VERSION);
     expect(promptVersionFor('openrouter')).toBe(LATEST_PROMPT_VERSION);
-    expect(LOCAL_PROMPT_VERSION).toBe('v2');
+    expect(LOCAL_PROMPT_VERSION).toBe('v6');
   });
 });
 
