@@ -203,7 +203,8 @@ select:focus-visible {
 .settings input[type='text'],
 .settings input[type='password'],
 .settings input[type='number'],
-.settings select {
+.settings select,
+.setup select {
   width: 100%;
   padding: 6px 9px;
   border: 1px solid var(--border);
@@ -879,6 +880,90 @@ a {
 
 .setup h3 {
   font-size: 15px;
+}
+
+/* First run: three steps */
+.setup-step {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.setup-back {
+  align-self: flex-start;
+  text-decoration: none;
+}
+
+.setup > .button {
+  align-self: flex-start;
+}
+
+.level-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.level-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.level-option:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.level-option input {
+  accent-color: var(--accent);
+}
+
+/* Local or cloud: the whole card is the button. */
+.setup-option.choice {
+  width: 100%;
+  border: 1.5px solid transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.setup-option.choice:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.setup-option.choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.setup-option.choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.choice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 16px;
+}
+
+.badge {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .setup-option {

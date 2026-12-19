@@ -198,6 +198,22 @@ export const en = {
   },
 
   setup: {
+    step: (n: number, total: number) => `Step ${n} of ${total}`,
+    welcome: 'Welcome to ReadDial',
+    welcomeText:
+      'ReadDial makes Dutch pages simpler, at your level. The text stays Dutch; click a word to see what it means in that sentence.',
+    yourLevel: 'Your level',
+    levels: {
+      A2: 'Basic: common words, clear sentences',
+      B1: 'Intermediate: everyday texts',
+      B2: 'Upper intermediate: only the hard parts',
+    },
+    levelLater: 'You can change it any time at the top of the panel.',
+    next: 'Next',
+    back: 'Back',
+    recommended: 'Suggested for this computer',
+    prepareLocal: 'Download the local model',
+    prepareCloud: 'Connect OpenRouter',
     title: 'Choose how ReadDial simplifies text',
     local: 'On this device',
     localCannot: (reason: string) => `${reason} Use a cloud model instead.`,

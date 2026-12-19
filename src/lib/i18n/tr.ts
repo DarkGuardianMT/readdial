@@ -202,6 +202,22 @@ export const tr: UiText = {
   },
 
   setup: {
+    step: (n, total) => `Adım ${n}/${total}`,
+    welcome: 'ReadDial’a hoş geldin',
+    welcomeText:
+      'ReadDial Hollandaca sayfaları senin seviyene göre sadeleştirir. Metin Hollandaca kalır; bir kelimeye tıklayınca o cümledeki anlamını görürsün.',
+    yourLevel: 'Seviyen',
+    levels: {
+      A2: 'Temel: sık kullanılan kelimeler, açık cümleler',
+      B1: 'Orta: günlük metinler',
+      B2: 'İleri: sadece zor yerler',
+    },
+    levelLater: 'Panelin üstünden istediğin zaman değiştirebilirsin.',
+    next: 'Devam',
+    back: 'Geri',
+    recommended: 'Bu bilgisayar için önerilen',
+    prepareLocal: 'Yerel modeli indir',
+    prepareCloud: 'OpenRouter’a bağlan',
     title: 'ReadDial metni nasıl sadeleştirsin?',
     local: 'Bu bilgisayarda',
     localCannot: (reason) => `${reason} Bunun yerine bir bulut modeli kullan.`,
