@@ -99,7 +99,7 @@ const NOT_FOR_READING = [
 ].join(', ');
 
 /** Characters of paragraph text inside `root`: scripts and menus do not count. */
-function paragraphText(root: ParentNode): number {
+export function paragraphText(root: ParentNode): number {
   let length = 0;
   for (const paragraph of Array.from(root.querySelectorAll('p'))) {
     length += (paragraph.textContent ?? '').replace(/\s+/g, '').length;

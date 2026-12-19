@@ -3,24 +3,13 @@
 // It is never registered as a content script, so it does not run on any page
 // by itself. Readability works on a copy of the page, so the page is not changed.
 
-import { Readability } from '@mozilla/readability';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
-import { removeCommentSections, removeNotForReading } from '@/lib/extract/comments';
+import { readArticle } from '@/lib/extract/readable';
 import type { PageExtractResult } from '@/lib/extract/types';
 
 export default defineUnlistedScript((): PageExtractResult => {
   try {
-    // Reader comments can outweigh the article; take them out of the copy first.
-    // If that leaves nothing, try once more with the untouched page.
-    const cleaned = document.cloneNode(true) as Document;
-    removeNotForReading(cleaned);
-    const removed = removeCommentSections(cleaned);
-    let article = new Readability(cleaned).parse();
-    if (!article?.content && removed > 0) {
-      const untouched = document.cloneNode(true) as Document;
-      removeNotForReading(untouched);
-      article = new Readability(untouched).parse();
-    }
+    const article = readArticle(document);
     if (!article?.content) {
       return { ok: false, reason: 'no-article', title: document.title, lang: document.documentElement.lang || '', url: location.href };
     }
