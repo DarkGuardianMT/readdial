@@ -206,6 +206,25 @@ export function PHRASE_PROMPT_V3(input: PhrasePromptInput): string {
   );
 }
 
+/**
+ * Added to the phrase prompt when the reader's own language is the page's
+ * (an English page, help in English; user decision 2026-12-18): nothing is
+ * translated, the phrase is explained in plain words, as a learner's
+ * dictionary does. Kept apart from the prompt versions, whose stored copies
+ * stay as they are. Not measured yet.
+ */
+export function sameLanguageRule({ level, language, helpLanguage }: Pick<PhrasePromptInput, 'level' | 'language' | 'helpLanguage'>): string | null {
+  if ((language as string) !== helpLanguage) return null;
+  const name = PAGE_LANGUAGES.find((lang) => lang.code === language)?.label ?? language;
+  return `The reader's own language is ${name} too, so do not translate. "meaning": a few plain ${name} words that a ${level} reader knows and that mean the same here, as a learner's dictionary would give them; never the phrase itself. "explanation": one short sentence in plain ${name} about what it means here.`;
+}
+
+/** The prompt with the same-language rule before its answer format, when it applies. */
+export function withSameLanguageRule(prompt: string, input: Pick<PhrasePromptInput, 'level' | 'language' | 'helpLanguage'>): string {
+  const rule = sameLanguageRule(input);
+  return rule ? prompt.replace('\n\nAnswer with JSON only', `\n\n${rule}\n\nAnswer with JSON only`) : prompt;
+}
+
 export const PHRASE_PROMPTS = {
   v1: PHRASE_PROMPT_V1,
   v2: PHRASE_PROMPT_V2,

@@ -15,6 +15,7 @@ import {
   SPLIT_VERB_CHECK_PROMPT_V1,
   LATEST_PHRASE_PROMPT_VERSION,
   PHRASE_PROMPTS,
+  withSameLanguageRule,
   type PhrasePromptVersion,
 } from './prompts';
 import { uiText } from '../i18n';
@@ -118,7 +119,7 @@ export function buildPhraseMessages(
   const particle = clicked && word !== undefined && options.focus !== undefined ? splitVerbParticle(text, options.focus, options.language) : null;
   if (particle) after += `\n${SPLIT_PARTICLE_MARKER} "${particle}"`;
   return [
-    { role: 'system', content: prompt({ ...options, withTranslation, withParticle: particle !== null }) },
+    { role: 'system', content: withSameLanguageRule(prompt({ ...options, withTranslation, withParticle: particle !== null }), options) },
     { role: 'user', content: user + stripPageTextMarkers(after) },
   ];
 }

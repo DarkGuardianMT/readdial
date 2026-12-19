@@ -13,7 +13,7 @@
 import { browser, type Browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 import { INTERACTIVE, pickableElement, pickedText, textElements } from '@/lib/page-cards/elements';
-import { googleTranslateTitle, googleTranslateUrl } from '@/lib/translate/google-link';
+import { googleTranslateTitle, googleTranslateUrl, translatesTo } from '@/lib/translate/google-link';
 import { setUiLanguage, uiText } from '@/lib/i18n';
 import { TEXT_SCALE, type Settings } from '@/lib/settings/schema';
 import { loadSettings, watchSettings } from '@/lib/settings/storage';
@@ -500,7 +500,7 @@ export default defineUnlistedScript(() => {
       }
     }
     // The clicked sentence in Google Translate, opened only when the reader clicks the link.
-    if (help.sentenceRange) {
+    if (help.sentenceRange && translatesTo(lang, help.helpLanguage)) {
       const sentence = text.slice(help.sentenceRange.start, help.sentenceRange.end).trim();
       if (sentence) {
         const link = document.createElement('a');

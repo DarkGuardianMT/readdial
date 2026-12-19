@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { googleTranslateTitle, googleTranslateUrl } from '@/lib/translate/google-link';
+import { googleTranslateTitle, googleTranslateUrl, translatesTo } from '@/lib/translate/google-link';
 import { useUiText } from '../ui-text';
 
 interface GoogleTranslateLinkProps {
@@ -12,9 +12,13 @@ interface GoogleTranslateLinkProps {
   className?: string;
 }
 
-/** Opens Google Translate with the text in a new tab; nothing is sent before the click. */
+/**
+ * Opens Google Translate with the text in a new tab; nothing is sent before the
+ * click. Nothing to show when the text is in the help language already.
+ */
 export function GoogleTranslateLink({ text, from, to, children, className }: GoogleTranslateLinkProps) {
   const t = useUiText();
+  if (!translatesTo(from, to)) return null;
   return (
     <a
       className={`translate-link${className ? ` ${className}` : ''}`}

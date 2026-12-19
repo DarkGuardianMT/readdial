@@ -28,7 +28,8 @@ export function useSentenceHelp(settings: ReadingSettings): SentenceHelp | null 
     const api = chromeTranslatorApi();
     return api && new SentenceTranslations(api, () => setVersion((version) => version + 1));
   });
-  if (!translations || settings.provider !== 'webllm') return null;
+  // An English page with help in English has nothing to translate.
+  if (!translations || settings.provider !== 'webllm' || settings.language === settings.helpLanguage) return null;
 
   const pair = { from: settings.language, to: settings.helpLanguage };
   return {

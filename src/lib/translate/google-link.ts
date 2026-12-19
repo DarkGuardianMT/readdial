@@ -17,6 +17,14 @@ function languageCode(tag: string | undefined): string {
   return /^[a-z]{2,3}$/.test(code) ? code : 'auto';
 }
 
+/**
+ * Whether a link from `from` into `to` translates anything: not for an English
+ * page with help in English. An unknown source language ("auto") may.
+ */
+export function translatesTo(from: string | undefined, to: string): boolean {
+  return languageCode(from) !== languageCode(to);
+}
+
 /** Cut at the last space before the limit, so no word is cut in half. */
 function fit(text: string, max: number): string {
   const clean = text.replace(/\s+/g, ' ').trim();
