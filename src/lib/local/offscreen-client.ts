@@ -1,19 +1,21 @@
 // The background script's side of the hidden page that runs the local model
 // (see offscreen-protocol.ts). The page is opened when it is first needed and
-// closed once its model was unused for LOCAL_IDLE_MS.
+// closed once its model was unused for LOCAL_IDLE_MS with no side panel open.
 
 import { browser } from 'wxt/browser';
 import type { Block } from '../extract/paragraphs';
 import { ProviderError, type ChatProvider } from '../providers/types';
 import type { HelpLanguage } from '../settings/schema';
 import { getLocalModel, type LocalModelId } from './models';
-import { OFFSCREEN_TARGET, type OffscreenAnswer, type OffscreenRequest } from './offscreen-protocol';
+import { OFFSCREEN_TARGET, type OffscreenAnswer, type OffscreenBody } from './offscreen-protocol';
+import { SharedModel } from './shared-model';
 
 const PAGE = 'offscreen.html';
 
 let opening: Promise<void> | null = null;
 
-async function ensureOpen(): Promise<void> {
+/** Opens the hidden page if it is not open. Side panels ask for this too (OFFSCREEN_OPEN). */
+export async function ensureOffscreen(): Promise<void> {
   const open = await browser.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
   if (open.length > 0) return;
   // Two requests at once must not open it twice: Chrome allows only one.
@@ -21,7 +23,7 @@ async function ensureOpen(): Promise<void> {
     .createDocument({
       url: PAGE,
       reasons: ['WORKERS', 'DOM_PARSER'],
-      justification: 'Runs the local model, and reads an article, while the side panel is closed.',
+      justification: 'Runs the local model for the side panel and the small window, and reads an article.',
     })
     .finally(() => {
       opening = null;
@@ -29,41 +31,36 @@ async function ensureOpen(): Promise<void> {
   await opening;
 }
 
-type Body = OffscreenRequest extends infer R ? (R extends unknown ? Omit<R, 'target'> : never) : never;
+async function sendOpen(body: OffscreenBody): Promise<OffscreenAnswer | undefined> {
+  await ensureOffscreen();
+  return (await browser.runtime.sendMessage({ target: OFFSCREEN_TARGET, ...body })) as OffscreenAnswer | undefined;
+}
 
-async function send(body: Body): Promise<OffscreenAnswer> {
-  await ensureOpen();
-  const answer = (await browser.runtime.sendMessage({ target: OFFSCREEN_TARGET, ...body })) as OffscreenAnswer | undefined;
+async function send(body: OffscreenBody): Promise<OffscreenAnswer> {
+  const answer = await sendOpen(body);
   if (!answer) throw new ProviderError('unavailable', 'The local model did not answer.');
   if (!answer.ok) throw new ProviderError(answer.kind, answer.message);
   return answer;
 }
 
+/** The hidden page's model, as the background script uses it. */
+const model = new SharedModel({
+  send: (body, open) =>
+    open ? sendOpen(body) : (browser.runtime.sendMessage({ target: OFFSCREEN_TARGET, ...body }).catch(() => undefined) as Promise<OffscreenAnswer | undefined>),
+});
+
 /** Starts loading the model, if it is on this device, so the first request does not wait for it. */
-export async function warmLocalModel(model: LocalModelId, language: HelpLanguage): Promise<void> {
-  await send({ type: 'warm', model, language });
+export async function warmLocalModel(id: LocalModelId, language: HelpLanguage): Promise<void> {
+  await send({ type: 'warm', model: id, language });
 }
 
 /** The local model, behind the same interface as the cloud. */
-export function createOffscreenProvider(model: LocalModelId, language: HelpLanguage): ChatProvider {
+export function createOffscreenProvider(id: LocalModelId, language: HelpLanguage): ChatProvider {
   return {
     id: 'webllm',
-    label: `${getLocalModel(model).label} on this device`,
+    label: `${getLocalModel(id).label} on this device`,
     sendsTextOffDevice: false,
-    async chat(messages, options = {}) {
-      const { signal, onText: _onText, ...rest } = options;
-      if (signal?.aborted) throw new ProviderError('aborted', 'Cancelled.');
-      const id = crypto.randomUUID();
-      const onAbort = () => void send({ type: 'abort', id }).catch(() => {});
-      signal?.addEventListener('abort', onAbort, { once: true });
-      try {
-        const answer = await send({ type: 'chat', id, model, language, messages, options: rest });
-        if (!('result' in answer)) throw new ProviderError('bad-response', 'The local model gave no answer.');
-        return answer.result;
-      } finally {
-        signal?.removeEventListener('abort', onAbort);
-      }
-    },
+    chat: (messages, options) => model.chat(id, messages, options, language),
   };
 }
 

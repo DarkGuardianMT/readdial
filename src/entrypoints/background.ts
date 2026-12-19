@@ -10,8 +10,8 @@ import {
   onTabRemoved,
   watchForPageCards,
 } from '@/lib/page-cards/background-cards';
-import { closeOffscreen, warmLocalModel } from '@/lib/local/offscreen-client';
-import { OFFSCREEN_IDLE } from '@/lib/local/offscreen-protocol';
+import { closeOffscreen, ensureOffscreen, warmLocalModel } from '@/lib/local/offscreen-client';
+import { OFFSCREEN_IDLE, OFFSCREEN_OPEN, PANEL_USES_MODEL } from '@/lib/local/offscreen-protocol';
 import { LOCAL_READ, LOCAL_WARM, isLocalReadMessage } from '@/lib/page-cards/protocol';
 import { watchCloudSites } from '@/lib/settings/cloud-sites';
 import { pruneSiteLanguages } from '@/lib/settings/site-languages';
@@ -84,16 +84,26 @@ export default defineBackground(() => {
   });
   browser.tabs.onRemoved.addListener((tabId) => void onTabRemoved(tabId));
 
-  // The local model without the panel (src/lib/local/offscreen-client.ts).
-  browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse: (answer: true) => void) => {
+  // The local model in the hidden page (src/lib/local/offscreen-client.ts).
+  browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse: (answer: boolean) => void) => {
     const type = (message as { type?: unknown } | null)?.type;
     if (type === LOCAL_WARM) {
       // The small window opened: start loading the model while the reader looks at it.
       void loadSettings().then((settings) =>
         settings.provider === 'webllm' ? warmLocalModel(settings.localModel, settings.helpLanguage).catch(() => {}) : undefined,
       );
+    } else if (type === OFFSCREEN_OPEN) {
+      // A side panel wants the model, which lives in the hidden page.
+      ensureOffscreen().then(
+        () => sendResponse(true),
+        () => sendResponse(false),
+      );
+      return true; // The answer comes later.
+    } else if (type === PANEL_USES_MODEL) {
+      // The panel's paragraphs go first: the small window's work ahead stops (a click on the page still works).
+      stopWorkingAhead();
     } else if (type === OFFSCREEN_IDLE) {
-      // Unused for 10 minutes, or a side panel took the model over.
+      // Unused for 10 minutes with no side panel open.
       stopWorkingAhead();
       void closeOffscreen();
     } else if (isLocalReadMessage(message)) {

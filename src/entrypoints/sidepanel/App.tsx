@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { localEngine } from '@/lib/local/local-engine';
+import { panelModel } from '@/lib/local/panel-model';
 import { isSetupComplete, TEXT_SCALE, type Level, type PageLanguage } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { LanguagePicker } from './components/LanguagePicker';
@@ -58,7 +58,7 @@ function Panel({ state }: { state: SettingsState }) {
   // With a cloud model in use, a local model need not stay in graphics memory.
   // A download that is still running goes on.
   useEffect(() => {
-    if (provider === 'openrouter' && engineKind === 'ready') localEngine.stop();
+    if (provider === 'openrouter' && engineKind === 'ready') panelModel.stop();
   }, [provider, engineKind]);
 
   return (

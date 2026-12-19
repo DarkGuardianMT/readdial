@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { browser, type Browser } from 'wxt/browser';
 import { formatUsd } from '@/lib/budget/format';
 import { choosePageLanguage } from '@/lib/extract/page-language';
 import { isRestrictedUrl } from '@/lib/extract/read-page';
+import type { EngineStatus } from '@/lib/local/engine';
 import { getLocalModel } from '@/lib/local/models';
+import { watchedModel } from '@/lib/local/panel-model';
+import { describeProviderError } from '@/lib/providers/errors';
 import { pageCardsOn, siteOf, startPageCards, stopPageCards } from '@/lib/page-cards/background-cards';
 import { LOCAL_READ, LOCAL_WARM, type LocalReadMessage } from '@/lib/page-cards/protocol';
 import { allowCloudSite, cloudSiteLabel } from '@/lib/settings/cloud-sites';
@@ -151,6 +154,7 @@ function LauncherBody({ settings }: { settings: Settings }) {
           {error}
         </p>
       )}
+      {local && <ModelProblem />}
       <Footer settings={settings} onOpenPanel={openPanel} />
     </main>
   );
@@ -215,6 +219,34 @@ function LevelButtons({ settings, language }: { settings: Settings; language: Pa
   );
 }
 
+/** What the local model in the hidden page is doing; it started loading when this window opened. */
+function useModelStatus(): EngineStatus {
+  return useSyncExternalStore(watchedModel.subscribe, watchedModel.getStatus);
+}
+
+/** "Getting the model ready…", then "Model ready". A failure is said above, with its reason. */
+function ModelState() {
+  const t = useUiText();
+  const status = useModelStatus();
+  if (status.kind === 'error') return null;
+  return (
+    <p className="hint" aria-live="polite">
+      {status.kind === 'ready' ? t.launcher.modelReady : t.launcher.modelPreparing}
+    </p>
+  );
+}
+
+/** Why the local model could not load: before, the window said nothing and the first click failed. */
+function ModelProblem() {
+  const status = useModelStatus();
+  if (status.kind !== 'error') return null;
+  return (
+    <p className="error" role="alert">
+      {describeProviderError(status.error)}
+    </p>
+  );
+}
+
 /** The side panel, as a link: the one big button is for this page. And what was spent this month. */
 function Footer({ settings, onOpenPanel }: { settings: Settings; onOpenPanel: () => void }) {
   const t = useUiText();
@@ -227,6 +259,7 @@ function Footer({ settings, onOpenPanel }: { settings: Settings; onOpenPanel: ()
         </button>
         <div className="launcher-spend">
           <p className="hint">{t.launcher.local(getLocalModel(settings.localModel).label)}</p>
+          <ModelState />
         </div>
       </div>
     );

@@ -4,13 +4,14 @@ export const GPU_LOCK = 'readdial-local-model-gpu';
 // The browser frees graphics memory a moment after the worker ends.
 export const RELEASE_DELAY_MS = 1000;
 
-/** Held, together with GPU_LOCK, while the small window's hidden page has the model. */
+/** Held, together with GPU_LOCK, while the hidden page (the model of the side panels and the small window) has the model. */
 export const SMALL_WINDOW_LOCK = 'readdial-local-model-small-window';
 
 /**
- * One model on the graphics card at a time, across all windows. Every side
- * panel has its own engine; two copies of Qwen3.5 4B do not fit in 6 GB, and
- * on Windows trying froze the computer instead of failing (2026-12-12).
+ * One model on the graphics card at a time. The side panels and the small
+ * window share the hidden page's engine, but the eval page has its own; two
+ * copies of Qwen3.5 4B do not fit in 6 GB, and on Windows trying froze the
+ * computer instead of failing (2026-12-12).
  */
 export function claimGpu(wait: boolean, signal: AbortSignal): Promise<GpuClaim | null> {
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
@@ -37,9 +38,9 @@ export function claimGpu(wait: boolean, signal: AbortSignal): Promise<GpuClaim |
 }
 
 /**
- * claimGpu for the small window's hidden page: it also holds SMALL_WINDOW_LOCK,
- * so a side panel that finds the card taken knows who has it and can take the
- * model over without asking (see smallWindowHasGpu).
+ * claimGpu for the hidden page: it also holds SMALL_WINDOW_LOCK, so the eval
+ * page that finds the card taken knows who has it and can take the model over
+ * without asking (see smallWindowHasGpu).
  */
 export async function claimGpuForSmallWindow(wait: boolean, signal: AbortSignal): Promise<GpuClaim | null> {
   const claim = await claimGpu(wait, signal);
@@ -52,7 +53,7 @@ export async function claimGpuForSmallWindow(wait: boolean, signal: AbortSignal)
   return { release: () => claim.release().finally(free) };
 }
 
-/** Whether the small window's hidden page has the model on the graphics card now. */
+/** Whether the hidden page has the model on the graphics card now. */
 export async function smallWindowHasGpu(): Promise<boolean> {
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   if (!locks) return false;

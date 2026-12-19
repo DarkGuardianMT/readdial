@@ -1,93 +1,198 @@
-// The hidden page's side of the local model without the side panel (see
-// offscreen-protocol.ts). It keeps one engine, answers the background
-// script's requests, and unloads the model after LOCAL_IDLE_MS without use,
-// so the graphics memory is not held while nobody reads.
+// The hidden page's side of the local model (see offscreen-protocol.ts). It
+// keeps the one engine every part of ReadDial uses: the small window's
+// background script and all side panels. The model stays loaded while a side
+// panel is open, and otherwise until it was unused for LOCAL_IDLE_MS, so the
+// graphics memory is not held while nobody reads.
 
 import { browser } from 'wxt/browser';
 import { isListPage } from '../extract/auto-read';
 import { cleanBlocks } from '../extract/paragraphs';
 import { htmlToBlocks } from '../extract/read-page';
-import { setUiLanguage } from '../i18n';
+import { setUiLanguage, uiText } from '../i18n';
 import { ProviderError } from '../providers/types';
 import { chromeTranslatorApi, openTranslator, type Translator } from '../translate/chrome-translator';
 import { LocalEngine, type WorkerLike } from './engine';
 import { claimGpuForSmallWindow } from './gpu-lock';
 import { isLocalModelId } from './models';
-import { LOCAL_IDLE_MS, OFFSCREEN_IDLE, isOffscreenRequest, type OffscreenAnswer, type OffscreenRequest } from './offscreen-protocol';
+import {
+  LOCAL_IDLE_MS,
+  MODEL_STATUS_CHANNEL,
+  OFFSCREEN_IDLE,
+  PANEL_LOCK_PREFIX,
+  isOffscreenRequest,
+  toSharedStatus,
+  type OffscreenAnswer,
+  type OffscreenRequest,
+  type SharedStatus,
+} from './offscreen-protocol';
+
+export type ModelHostEngine = Pick<LocalEngine, 'getStatus' | 'subscribe' | 'prepare' | 'download' | 'stop' | 'chat'>;
+
+export interface ModelHostOptions {
+  engine: ModelHostEngine;
+  /** Whether a side panel is open now: then the model stays loaded. */
+  panelOpen: () => Promise<boolean>;
+  /** Settles once the side panel with this id is closed. */
+  whenPanelGone: (owner: string) => Promise<void>;
+  /** Tells everyone listening what the model does now. */
+  broadcast: (status: SharedStatus) => void;
+  /** The model was unused for long enough and is unloaded: the page may close. */
+  onUnloaded: () => void;
+  idleMs?: number;
+}
+
+/** The model's requests: the part of the hidden page that is unit-tested. */
+export type ModelRequest = Extract<OffscreenRequest, { type: 'warm' | 'chat' | 'abort' | 'status' | 'download' | 'stop' | 'remove' }>;
+
+/** Cancelled requests that had not arrived yet, remembered so that they do not start later. */
+const MAX_EARLY_ABORTS = 100;
+
+export class ModelHost {
+  /** Requests on their way, by id, to cancel them. */
+  private requests = new Map<string, { controller: AbortController; owner?: string }>();
+  private earlyAborts = new Set<string>();
+  private watchedPanels = new Set<string>();
+  private idle: ReturnType<typeof setTimeout> | undefined;
+  private readonly idleMs: number;
+
+  constructor(private readonly options: ModelHostOptions) {
+    this.idleMs = options.idleMs ?? LOCAL_IDLE_MS;
+    const { engine } = options;
+    engine.subscribe(() => options.broadcast(toSharedStatus(engine.getStatus())));
+  }
+
+  /** Every use starts the idle time again; when it ends, the model is unloaded unless something still needs it. */
+  private useNow(): void {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => void this.checkIdle(), this.idleMs);
+  }
+
+  private async checkIdle(): Promise<void> {
+    const kind = this.options.engine.getStatus().kind;
+    const working = this.requests.size > 0 || kind === 'downloading' || kind === 'loading' || kind === 'preparing';
+    // An open side panel keeps the model, as when it had its own (the reader is reading there).
+    if (working || (await this.options.panelOpen().catch(() => false))) {
+      this.useNow();
+      return;
+    }
+    this.options.engine.stop();
+    this.options.onUnloaded();
+  }
+
+  /** Stops a side panel's requests once it is closed: nobody waits for their answers any more. */
+  private watchPanel(owner: string): void {
+    if (this.watchedPanels.has(owner)) return;
+    this.watchedPanels.add(owner);
+    void this.options.whenPanelGone(owner).then(() => {
+      this.watchedPanels.delete(owner);
+      for (const request of this.requests.values()) if (request.owner === owner) request.controller.abort();
+    });
+  }
+
+  /** Stops the model, if it is this one or any; from another tab of ReadDial (BroadcastChannel). */
+  stopIfUsing(model?: string): void {
+    const status = this.options.engine.getStatus();
+    if (status.kind === 'idle') return;
+    if (model === undefined || status.model === model) this.options.engine.stop();
+  }
+
+  async answer(request: ModelRequest): Promise<OffscreenAnswer> {
+    const { engine } = this.options;
+    switch (request.type) {
+      case 'warm':
+        setUiLanguage(request.language);
+        this.useNow();
+        // Fails here quietly: the status tells the small window why.
+        await engine.prepare(request.model).catch(() => {});
+        return { ok: true };
+      case 'chat': {
+        setUiLanguage(request.language);
+        if (this.earlyAborts.delete(request.id)) throw new ProviderError('aborted', uiText().details.cancelled);
+        this.useNow();
+        const controller = new AbortController();
+        this.requests.set(request.id, { controller, owner: request.owner });
+        if (request.owner !== undefined) this.watchPanel(request.owner);
+        try {
+          const result = await engine.chat(request.model, request.messages, { ...request.options, signal: controller.signal });
+          return { ok: true, result };
+        } finally {
+          this.requests.delete(request.id);
+          this.useNow();
+        }
+      }
+      case 'abort': {
+        const running = this.requests.get(request.id);
+        if (running) running.controller.abort();
+        else {
+          // The cancel overtook its request: that one ends as soon as it arrives.
+          this.earlyAborts.add(request.id);
+          if (this.earlyAborts.size > MAX_EARLY_ABORTS) this.earlyAborts.delete(this.earlyAborts.values().next().value as string);
+        }
+        return { ok: true };
+      }
+      case 'status':
+        return { ok: true, status: toSharedStatus(engine.getStatus()) };
+      case 'download':
+        setUiLanguage(request.language);
+        this.useNow();
+        try {
+          await engine.download(request.model, { takeOver: request.takeOver });
+        } finally {
+          this.useNow();
+        }
+        return { ok: true };
+      case 'stop':
+        setUiLanguage(request.language);
+        engine.stop();
+        this.useNow();
+        return { ok: true };
+      case 'remove':
+        this.stopIfUsing(request.model);
+        return { ok: true };
+    }
+  }
+}
+
+function isModelRequest(request: OffscreenRequest): request is ModelRequest {
+  return request.type !== 'blocks' && request.type !== 'translate';
+}
 
 export function hostOffscreen(): void {
   const engine = new LocalEngine({
     createWorker: () =>
       new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'readdial-local-model' }) as WorkerLike,
-    // Several side panels and this page share the graphics card: one model at a time.
+    // The eval page has its own engine: one model on the graphics card at a time.
     claimGpu: claimGpuForSmallWindow,
+  });
+  const status = new BroadcastChannel(MODEL_STATUS_CHANNEL);
+  const locks = navigator.locks;
+  const host = new ModelHost({
+    engine,
+    panelOpen: async () => {
+      const { held = [] } = await locks.query();
+      return held.some((lock) => lock.name?.startsWith(PANEL_LOCK_PREFIX));
+    },
+    // Granted only once the panel let go of it, that is, when it was closed.
+    whenPanelGone: (owner) => locks.request(`${PANEL_LOCK_PREFIX}${owner}`, () => undefined).then(() => undefined),
+    broadcast: (shared) => status.postMessage({ status: shared }),
+    onUnloaded: () => void browser.runtime.sendMessage({ type: OFFSCREEN_IDLE }).catch(() => {}),
   });
 
   /** Chrome's translators, one per language pair, kept open: opening one takes long, translating is quick. */
   const translators = new Map<string, Promise<Translator>>();
 
-  /** Requests on their way, by id, to cancel them. */
-  const requests = new Map<string, AbortController>();
-  let idle: ReturnType<typeof setTimeout> | undefined;
-  /** A side panel took the model: nothing more starts here, and the background script closes this page. */
-  let released = false;
-
-  /** The model stays loaded until it was unused for LOCAL_IDLE_MS. */
-  function unloadLater() {
-    clearTimeout(idle);
-    if (requests.size > 0) return;
-    idle = setTimeout(() => {
-      engine.stop();
-      void browser.runtime.sendMessage({ type: OFFSCREEN_IDLE }).catch(() => {});
-    }, LOCAL_IDLE_MS);
-  }
-
-  // A side panel that takes the model over, or a model removed in Settings, ends it here too
-  // (the same channel as src/lib/local/local-engine.ts).
+  // A model removed in Settings, or the eval page that wants the graphics card,
+  // ends it here too (the same channel as src/lib/local/local-engine.ts).
   const channel = new BroadcastChannel('readdial-local-model');
   channel.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
-    const message = data as { removing?: unknown; takeOver?: unknown; releaseSmallWindow?: unknown } | null;
-    if (message?.releaseSmallWindow === true) {
-      // A side panel opened and wants the model: it goes there, with no question to the reader.
-      released = true;
-      clearTimeout(idle);
-      engine.stop();
-      void browser.runtime.sendMessage({ type: OFFSCREEN_IDLE }).catch(() => {});
-      return;
-    }
-    const status = engine.getStatus();
-    if (status.kind === 'idle') return;
-    if (message?.takeOver === true || (isLocalModelId(message?.removing) && status.model === message.removing)) {
-      engine.stop();
-    }
+    const message = data as { removing?: unknown; releaseHiddenPage?: unknown } | null;
+    if (message?.releaseHiddenPage === true) host.stopIfUsing();
+    else if (isLocalModelId(message?.removing)) host.stopIfUsing(message.removing);
   });
 
   async function answer(request: OffscreenRequest): Promise<OffscreenAnswer> {
+    if (isModelRequest(request)) return host.answer(request);
     switch (request.type) {
-      case 'warm':
-        setUiLanguage(request.language);
-        if (released) return { ok: true };
-        unloadLater();
-        // Fails quietly: a request that comes later shows the reason.
-        await engine.prepare(request.model).catch(() => {});
-        return { ok: true };
-      case 'chat': {
-        setUiLanguage(request.language);
-        if (released) throw new ProviderError('elsewhere', '');
-        clearTimeout(idle);
-        const controller = new AbortController();
-        requests.set(request.id, controller);
-        try {
-          const result = await engine.chat(request.model, request.messages, { ...request.options, signal: controller.signal });
-          return { ok: true, result };
-        } finally {
-          requests.delete(request.id);
-          unloadLater();
-        }
-      }
-      case 'abort':
-        requests.get(request.id)?.abort();
-        return { ok: true };
       case 'blocks': {
         const blocks = cleanBlocks(htmlToBlocks(request.html));
         const list = isListPage(new DOMParser().parseFromString(request.html, 'text/html').body);

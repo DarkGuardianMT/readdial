@@ -1,13 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { EngineStatus } from '@/lib/local/engine';
 import { adviseSetup, readDeviceSignals, type DeviceSignals, type SetupAdvice } from '@/lib/local/device';
-import { localEngine, localSpeed } from '@/lib/local/local-engine';
+import { localSpeed, panelModel } from '@/lib/local/panel-model';
 import type { SpeedSample } from '@/lib/local/speed';
 import { checkLocalSupport, type LocalSupport } from '@/lib/local/support';
 
 /** What the local model is doing right now. */
 export function useEngineStatus(): EngineStatus {
-  return useSyncExternalStore(localEngine.subscribe, localEngine.getStatus);
+  return useSyncExternalStore(panelModel.subscribe, panelModel.getStatus);
 }
 
 /** Whether this computer can run a local model; null while checking. */

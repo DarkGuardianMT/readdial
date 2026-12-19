@@ -1,4 +1,4 @@
-import { moveModelHere } from '@/lib/local/local-engine';
+import { moveModelHere } from '@/lib/local/panel-model';
 import { getLocalModel, type LocalModelId } from '@/lib/local/models';
 import { describeProviderError } from '@/lib/providers/errors';
 import { useEngineStatus } from '../hooks/useLocalModel';

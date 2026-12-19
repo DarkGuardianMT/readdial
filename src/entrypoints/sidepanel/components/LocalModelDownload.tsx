@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { cachedModelFiles, localEngine, onLocalModelRemoved, removeLocalModel } from '@/lib/local/local-engine';
+import { cachedModelFiles, onLocalModelRemoved } from '@/lib/local/model-files';
+import { panelModel, removeLocalModel } from '@/lib/local/panel-model';
 import { formatGigabytes, getLocalModel, type LocalModelId } from '@/lib/local/models';
 import { describeProviderError } from '@/lib/providers/errors';
 import { useEngineStatus } from '../hooks/useLocalModel';
@@ -46,7 +47,7 @@ export function LocalModelDownload({ model, downloaded, onStart }: LocalModelDow
         </div>
         <p className="hint">{t.download.keepOpen}</p>
         <div>
-          <button type="button" className="button secondary" onClick={() => localEngine.stop()}>
+          <button type="button" className="button secondary" onClick={() => panelModel.stop()}>
             {t.download.stop}
           </button>
         </div>
@@ -81,7 +82,7 @@ export function LocalModelDownload({ model, downloaded, onStart }: LocalModelDow
           onClick={() => {
             onStart?.();
             // Failures show up in the engine's status.
-            localEngine.download(model).catch(() => {});
+            panelModel.download(model).catch(() => {});
           }}
         >
           {t.download.download(label, formatGigabytes(downloadBytes))}
