@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { panelModel } from '@/lib/local/panel-model';
-import { isSetupComplete, TEXT_SCALE, type Level, type PageLanguage } from '@/lib/settings/schema';
+import { isSetupComplete, TEXT_SCALE, THEMES, type Level, type PageLanguage, type Theme } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { LanguagePicker } from './components/LanguagePicker';
 import { LevelPicker } from './components/LevelPicker';
 import { useEngineStatus } from './hooks/useLocalModel';
 import { useSettings, type SettingsState } from './hooks/useSettings';
-import { BackIcon, NotebookIcon, SettingsIcon } from './icons';
+import { useTheme } from './hooks/useTheme';
+import { BackIcon, NotebookIcon, SettingsIcon, ThemeAutoIcon, ThemeDarkIcon, ThemeLightIcon } from './icons';
 import { UiTextProvider, useUiText } from './ui-text';
 import { NotebookView } from './views/NotebookView';
 import { ReaderView, type PageLanguageControl } from './views/ReaderView';
@@ -20,6 +21,7 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+  useTheme(state.status === 'ready' ? state.settings.theme : 'auto');
   const scale = TEXT_SCALE[state.status === 'ready' ? state.settings.textSize : 'normal'];
   useEffect(() => {
     document.documentElement.style.setProperty('--text-scale', String(scale));
@@ -38,6 +40,25 @@ const VIEWS = [
   { id: 'notebook', Icon: NotebookIcon },
   { id: 'settings', Icon: SettingsIcon },
 ] as const;
+
+const THEME_ICONS: Record<Theme, typeof ThemeAutoIcon> = {
+  auto: ThemeAutoIcon,
+  light: ThemeLightIcon,
+  dark: ThemeDarkIcon,
+};
+
+/** Goes through the colours: automatic, light, dark. They count for the panel, the small window and the cards on the page. */
+function ThemeButton({ theme }: { theme: Theme }) {
+  const t = useUiText();
+  const Icon = THEME_ICONS[theme];
+  const label = t.app.theme(t.app.themes[theme]);
+  const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] as Theme;
+  return (
+    <button type="button" className="icon-button" aria-label={label} title={label} onClick={() => void updateSettings({ theme: next })}>
+      <Icon />
+    </button>
+  );
+}
 
 function Panel({ state }: { state: SettingsState }) {
   const [view, setView] = useState<View>('reader');
@@ -85,6 +106,7 @@ function Panel({ state }: { state: SettingsState }) {
           <span />
         )}
         <nav className="header-tools" aria-label={t.app.views}>
+          {state.status === 'ready' && <ThemeButton theme={state.settings.theme} />}
           {VIEWS.map(({ id, Icon }) => (
             <button
               key={id}

@@ -20,6 +20,8 @@ export const tr: UiText = {
     level: 'Okuma seviyesi',
     levelIn: (language) => `${language} okuma seviyesi`,
     pageLanguage: 'Bu sayfanın dili',
+    themes: { auto: 'Otomatik', light: 'Açık', dark: 'Koyu' },
+    theme: (name) => `Renk: ${name}. Değiştirmek için tıkla.`,
   },
 
   reader: {
@@ -168,6 +170,7 @@ export const tr: UiText = {
     close: 'Kapat',
     textLabel: 'Sade metin. Ok tuşlarıyla bir kelime seç, açıklaması için Enter’a bas.',
     tipWords: 'Bir kelimeye tıkla (burada ya da yukarıdaki asıl metinde), o cümlede ne demek olduğunu gör.',
+    inOriginal: 'Asıl metinde',
     stopped: 'ReadDial cevap gelmeden durdu.',
     stoppedWord: 'ReadDial cevap gelmeden durdu. Kelimeye yeniden tıkla.',
     nothingSimplified: 'Şu an hiçbir şey sadeleşmiyor.',

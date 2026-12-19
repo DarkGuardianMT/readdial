@@ -123,6 +123,13 @@ describe('withDefaults', () => {
     expect(withDefaults({ textSize: 'huge' as never }).textSize).toBe('normal');
   });
 
+  it('keeps the chosen colours and starts on automatic, also for settings saved before the colour button', () => {
+    expect(withDefaults(null).theme).toBe('auto');
+    expect(withDefaults({ textSize: 'large' }).theme).toBe('auto');
+    expect(withDefaults({ theme: 'dark' }).theme).toBe('dark');
+    expect(withDefaults({ theme: 'blue' as never }).theme).toBe('auto');
+  });
+
   it('keeps the cloud provider of someone who already uses it', () => {
     expect(withDefaults({ provider: 'openrouter', model: 'vendor/model' }).provider).toBe('openrouter');
   });

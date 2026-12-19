@@ -59,6 +59,14 @@ export const TEXT_SCALE: Record<TextSize, number> = { small: 0.9, normal: 1, lar
 export const TOOLBAR_OPENS = ['window', 'panel'] as const;
 export type ToolbarOpens = (typeof TOOLBAR_OPENS)[number];
 
+/**
+ * ReadDial's colours: "auto" follows the computer in the panel and the site
+ * in the card on the page; "light" and "dark" set both. In this order the
+ * button in the panel's top row goes through them.
+ */
+export const THEMES = ['auto', 'light', 'dark'] as const;
+export type Theme = (typeof THEMES)[number];
+
 export interface Limits {
   /** Hard stop for cloud spending per calendar month, in US dollars. */
   monthlyBudgetUsd: number;
@@ -86,6 +94,8 @@ export interface Settings {
   model: string;
   /** Size of the text being read (not of the buttons around it). */
   textSize: TextSize;
+  /** Light or dark colours, or "auto" (see THEMES). */
+  theme: Theme;
   /** Click a paragraph on the page itself to see it simplified there. */
   pageHelp: boolean;
   /** The reader closed the first-use tip about clicking words and paragraphs; it is not shown again. */
@@ -110,6 +120,7 @@ export const DEFAULT_SETTINGS: Settings = {
   localModel: LOCAL_MODELS[0].id,
   model: '',
   textSize: 'normal',
+  theme: 'auto',
   pageHelp: true,
   readerTipSeen: false,
   toolbarOpens: 'window',
@@ -233,6 +244,7 @@ export function withDefaults(stored: (Partial<Settings> & OldSettings) | null | 
     // A model that a later version no longer offers.
     localModel: isLocalModelId(stored?.localModel) ? stored.localModel : DEFAULT_SETTINGS.localModel,
     textSize: TEXT_SIZES.includes(stored?.textSize as TextSize) ? (stored?.textSize as TextSize) : DEFAULT_SETTINGS.textSize,
+    theme: THEMES.includes(stored?.theme as Theme) ? (stored?.theme as Theme) : DEFAULT_SETTINGS.theme,
     toolbarOpens: TOOLBAR_OPENS.includes(stored?.toolbarOpens as ToolbarOpens)
       ? (stored?.toolbarOpens as ToolbarOpens)
       : DEFAULT_SETTINGS.toolbarOpens,

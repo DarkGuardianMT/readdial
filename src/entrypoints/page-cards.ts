@@ -15,7 +15,7 @@ import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 import { INTERACTIVE, pickableElement, pickedText, textElements } from '@/lib/page-cards/elements';
 import { googleTranslateTitle, googleTranslateUrl, translatesTo } from '@/lib/translate/google-link';
 import { setUiLanguage, uiText } from '@/lib/i18n';
-import { TEXT_SCALE, type PageLanguage, type Settings } from '@/lib/settings/schema';
+import { TEXT_SCALE, type PageLanguage, type Settings, type Theme } from '@/lib/settings/schema';
 import { loadSettings, watchSettings } from '@/lib/settings/storage';
 import { matchBlocks } from '@/lib/page-cards/match';
 import {
@@ -61,10 +61,15 @@ export default defineUnlistedScript(() => {
   // The card's host is made now, so the settings below can set its text size.
   const host = document.createElement('div');
   host.style.cssText = 'position:absolute;top:0;left:0;z-index:2147483647;';
-  // The card speaks the reader's language and shows the text at the reader's size.
+  /** The reader's colours: "auto" follows the page (see cardIsDark). */
+  let theme: Theme = 'auto';
+  // The card speaks the reader's language and shows the text at the reader's size and colours.
   const followSettings = (settings: Settings) => {
     setUiLanguage(settings.helpLanguage);
     host.style.setProperty('--text-scale', String(TEXT_SCALE[settings.textSize]));
+    theme = settings.theme;
+    // An open card changes at once when the reader presses the colour button in the panel.
+    if (host.isConnected) card.classList.toggle('dark', cardIsDark(theme));
   };
   void loadSettings().then(followSettings, () => {});
   const unwatchSettings = watchSettings(followSettings);
@@ -172,13 +177,18 @@ export default defineUnlistedScript(() => {
   // --- Marks on the page ----------------------------------------------------
 
   const style = document.createElement('style');
-  style.textContent = `
+  /** On a dark site the marks and the shading are a lighter indigo, so they show. */
+  const pageRules = (dark: boolean) => {
+    const indigo = dark ? '139, 140, 248' : '91, 91, 214';
+    return `
     [${MARK}], [${PICK}] { cursor: pointer; }
-    [${MARK}]:hover, [${PICK}]:hover { outline: 2px dashed rgba(91, 91, 214, 0.45); outline-offset: 3px; border-radius: 2px; }
-    [${OPEN}] { outline: 2px solid rgba(91, 91, 214, 0.7); outline-offset: 3px; border-radius: 2px; }
-    ::highlight(${SENTENCE_SHADE}) { background-color: rgba(91, 91, 214, 0.14); }
-    ::highlight(${PHRASE_SHADE}) { background-color: rgba(91, 91, 214, 0.32); }
+    [${MARK}]:hover, [${PICK}]:hover { outline: 2px dashed rgba(${indigo}, 0.45); outline-offset: 3px; border-radius: 2px; }
+    [${OPEN}] { outline: 2px solid rgba(${indigo}, 0.7); outline-offset: 3px; border-radius: 2px; }
+    ::highlight(${SENTENCE_SHADE}) { background-color: rgba(${indigo}, ${dark ? 0.16 : 0.14}); }
+    ::highlight(${PHRASE_SHADE}) { background-color: rgba(${indigo}, ${dark ? 0.38 : 0.32}); }
   `;
+  };
+  style.textContent = pageRules(false);
   let marked: Element[] = [];
   /**
    * The original texts the side panel or the background script knows, by
@@ -201,6 +211,7 @@ export default defineUnlistedScript(() => {
       element.setAttribute(MARK, String(index));
       marked.push(element);
     });
+    style.textContent = pageRules(pageIsDark());
     document.head.append(style);
     watchReach();
     return marked.length;
@@ -276,53 +287,52 @@ export default defineUnlistedScript(() => {
   shadow.innerHTML = `
     <style>
       :host { all: initial; }
+      /* Light by default; .dark follows the page, or the reader's colour choice (see cardIsDark). */
       .card {
+        --fg: #1b1d22; --muted: #646a79; --soft: #8a90a0; --border: #e0e2e9; --accent: #5b5bd6; --bg: #ffffff;
+        --help-bg: #f4f4fd; --help-border: #e4e4f8; --tint: rgba(91, 91, 214, 0.16); --sentence: rgba(91, 91, 214, 0.08);
         box-sizing: border-box;
-        font: calc(15px * var(--text-scale, 1))/1.5 'Segoe UI Variable Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-        color: #1b1d22;
-        background: #ffffff;
-        border: 1px solid #e0e2e9;
-        border-left: 3px solid #5b5bd6;
+        font: calc(15px * var(--text-scale, 1))/1.55 'Segoe UI Variable Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color: var(--fg);
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--accent);
         border-radius: 14px;
         box-shadow: 0 10px 30px rgba(20, 22, 40, 0.16);
         padding: 10px 14px 12px;
       }
-      .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-      .label { font-size: 12px; color: #646a79; }
-      .close, .retry { font: inherit; font-size: 13px; background: none; border: none; color: #5b5bd6; cursor: pointer; padding: 2px 4px; }
-      .close { font-size: 18px; line-height: 1; color: #646a79; }
-      .text { margin: 0; }
-      .muted { color: #646a79; margin: 0; }
+      .card.dark {
+        --fg: #e8eaf0; --muted: #a2a8b8; --soft: #7d8394; --border: #30343e; --accent: #8b8cf8; --bg: #1a1d23;
+        --help-bg: #23263a; --help-border: #30344f; --tint: rgba(139, 140, 248, 0.25); --sentence: rgba(139, 140, 248, 0.14);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      }
+      .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+      .label { font-size: 12px; color: var(--soft); }
+      .close, .retry { font: inherit; font-size: 13px; background: none; border: none; color: var(--accent); cursor: pointer; padding: 2px 4px; }
+      .close { font-size: 18px; line-height: 1; color: var(--soft); }
+      .text { margin: 0; font-size: calc(15.5px * var(--text-scale, 1)); }
+      .muted { color: var(--muted); margin: 0; }
       .text.clickable { cursor: pointer; }
-      .phrase { text-decoration: underline dotted; text-underline-offset: 3px; }
-      .phrase.active { background: rgba(91, 91, 214, 0.16); border-radius: 4px; }
-      .text:focus-visible { outline: 1px dashed rgba(91, 91, 214, 0.5); outline-offset: 3px; }
-      .cursor { outline: 2px solid #5b5bd6; outline-offset: 1px; border-radius: 2px; }
-      .help { margin-top: 8px; padding-top: 8px; border-top: 1px solid #e0e2e9; }
-      .help p { margin: 0 0 4px; }
-      .words { font-weight: 600; }
-      .lemma { color: #646a79; font-weight: 400; }
-      .meaning { font-size: calc(15px * var(--text-scale, 1)); }
-      .explanation { font-size: calc(14px * var(--text-scale, 1)); }
-      .sentence-label { margin-top: 8px; font-size: 12px; color: #646a79; }
-      .translation { font-size: calc(15px * var(--text-scale, 1)); padding: 6px 10px; border-radius: 8px; background: #eef0f4; }
-      .sentence { background: rgba(91, 91, 214, 0.08); border-radius: 2px; }
-      .hint { font-size: 12px; color: #646a79; margin: 6px 0 0; }
-      .help .links { margin: 8px 0 0; }
-      .translate-link { font-size: 13px; color: #646a79; text-decoration: underline dotted; text-underline-offset: 3px; }
-      .translate-link:hover { color: #5b5bd6; }
-      .card.dark .translate-link { color: #8f95a6; }
-      .card.dark .translate-link:hover { color: #8b8cf8; }
-      /* Follows the page, not the computer: a dark card on a light news site looks wrong. */
-      .card.dark { color: #e8eaf0; background: #1c1f26; border-color: #30343e; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); border-left-color: #8b8cf8; }
-      .card.dark .label, .card.dark .muted, .card.dark .close { color: #8f95a6; }
-      .card.dark .retry { color: #8b8cf8; }
-      .card.dark .help { border-top-color: #30343e; }
-      .card.dark .lemma, .card.dark .sentence-label, .card.dark .hint { color: #8f95a6; }
-      .card.dark .sentence { background: rgba(139, 140, 248, 0.14); }
-      .card.dark .translation { background: #262a33; }
-      .card.dark .phrase.active { background: rgba(139, 140, 248, 0.25); }
-      .card.dark .cursor { outline-color: #8b8cf8; }
+      .phrase { text-decoration: underline dotted; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+      .phrase.active { background: var(--tint); border-radius: 4px; }
+      .text:focus-visible { outline: 1px dashed var(--accent); outline-offset: 3px; }
+      .cursor { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }
+      /* The help on a word: a box of its own under the text, the meaning first of all. */
+      .help { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--help-bg); border: 1px solid var(--help-border); }
+      .help p { margin: 0; }
+      .where { font-size: 12px; color: var(--soft); margin-bottom: 2px !important; }
+      .words { font-size: calc(13.5px * var(--text-scale, 1)); font-weight: 650; color: var(--accent); }
+      .lemma { color: var(--soft); font-weight: 400; }
+      .meaning { font-size: calc(18px * var(--text-scale, 1)); font-weight: 650; line-height: 1.35; margin: 2px 0 4px !important; }
+      .explanation { font-size: calc(14px * var(--text-scale, 1)); color: var(--muted); }
+      .help .muted { font-size: calc(14px * var(--text-scale, 1)); }
+      .sentence-label { margin-top: 10px !important; font-size: 12px; color: var(--soft); }
+      .translation { margin-top: 3px !important; padding-left: 10px; border-left: 3px solid var(--accent); font-size: calc(15px * var(--text-scale, 1)); }
+      .sentence { background: var(--sentence); border-radius: 2px; }
+      .hint { font-size: 12px; color: var(--soft); margin: 8px 0 0; }
+      .help .links { margin: 10px 0 0; }
+      .translate-link { font-size: 12.5px; color: var(--soft); text-decoration: underline dotted; text-underline-offset: 3px; }
+      .translate-link:hover { color: var(--accent); }
     </style>
     <div class="card" role="dialog" aria-label="ReadDial">
       <div class="top"><span class="label"></span><button class="close" type="button" aria-label="Close">&times;</button></div>
@@ -354,7 +364,7 @@ export default defineUnlistedScript(() => {
     label.textContent = 'ReadDial';
     closeButton.setAttribute('aria-label', uiText().card.close);
     render({ kind: 'waiting' });
-    card.classList.toggle('dark', pageIsDark());
+    card.classList.toggle('dark', cardIsDark(theme));
     if (!host.isConnected) document.documentElement.append(host);
     place();
     makeRoom();
@@ -602,6 +612,8 @@ export default defineUnlistedScript(() => {
         box.append(row);
       }
     }
+    // A word clicked in the original paragraph above: said, so it is clear which word this is.
+    if (help.original && box.childElementCount > 0) box.prepend(add(uiText().card.inOriginal, 'where'));
     if (box.childElementCount > 0) body.append(box);
     else body.append(add(uiText().card.tipWords, 'hint'));
   }
@@ -815,6 +827,14 @@ export default defineUnlistedScript(() => {
     },
   };
 });
+
+/**
+ * Whether the card is dark: as the reader chose with the colour button, or on
+ * "auto" as the page is, since a dark card on a light news site looks wrong.
+ */
+function cardIsDark(theme: Theme): boolean {
+  return theme === 'auto' ? pageIsDark() : theme === 'dark';
+}
 
 /** Whether the page has a dark background, so the card can match it. */
 function pageIsDark(): boolean {

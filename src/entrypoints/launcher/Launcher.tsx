@@ -16,6 +16,7 @@ import { updateSettings } from '@/lib/settings/storage';
 import { useCloudSites } from '../sidepanel/hooks/useCloudSites';
 import { useSettings } from '../sidepanel/hooks/useSettings';
 import { useSpend } from '../sidepanel/hooks/useSpend';
+import { useTheme } from '../sidepanel/hooks/useTheme';
 import { UiTextProvider, useUiText } from '../sidepanel/ui-text';
 
 type Tab = Browser.tabs.Tab;
@@ -29,6 +30,7 @@ type Tab = Browser.tabs.Tab;
  */
 export function Launcher() {
   const state = useSettings();
+  useTheme(state.status === 'ready' ? state.settings.theme : 'auto');
   if (state.status !== 'ready') return null;
   // The window's own words follow "Explain words in", as in the side panel.
   return (
