@@ -18,7 +18,8 @@ import {
 } from '@/lib/settings/schema';
 import { listOf, type UiText } from '@/lib/i18n';
 import { updateSettings } from '@/lib/settings/storage';
-import { allowCloudSite, cloudPermission, cloudSiteLabel, type CloudPermission } from '@/lib/settings/cloud-sites';
+import { allowCloudSite, cloudPermission, cloudSiteLabel, cloudSource, type CloudPermission } from '@/lib/settings/cloud-sites';
+import { rememberSiteLanguage } from '@/lib/settings/site-languages';
 import type { ParagraphState } from '@/lib/simplify/queue';
 import { GoogleTranslateLink } from '../components/GoogleTranslateLink';
 import { ReadableText } from '../components/ReadableText';
@@ -117,6 +118,12 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   useEffect(() => {
     onPageLanguage?.(article ? { language, choose } : null);
   }, [article, language, choose, onPageLanguage]);
+  // The small window then knows an allowed site's language without looking (site-languages.ts).
+  useEffect(() => {
+    if (!article || !choice?.sure || choice.other !== null) return;
+    const source = cloudSource(article);
+    if (source.kind === 'site') void rememberSiteLanguage(source.site, choice.language).catch(() => {});
+  }, [article, choice]);
   const cloudAllowed = !cloud || permission === 'allowed';
   const askCloud = setupComplete && !wrongLanguage && typeof permission === 'object' ? (permission?.ask ?? null) : null;
   const cloudBlocked = setupComplete && !wrongLanguage && permission === 'never';

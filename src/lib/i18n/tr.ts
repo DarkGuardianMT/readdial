@@ -365,7 +365,7 @@ export const tr: UiText = {
     kept: 'Sadece bu tarayıcıda saklananlar',
     keptSettings: 'Ayarların ve bu ayın harcama sayacı.',
     keptKey: 'OpenRouter anahtarın. Sadece OpenRouter’a gönderilir ve Google hesabına asla eşitlenmez.',
-    keptSites: 'İzin verdiğin siteler (aşağıda).',
+    keptSites: 'İzin verdiğin siteler (aşağıda) ve her birinin dili.',
     keptNotebook:
       'Kelime defterin: baktığın her ifade, anlamı, cümleleri ve her cümlenin geçtiği site (haberin adresi değil). Bu bilgisayardan hiç çıkmaz. Tek kelimeyi defterde, hepsini burada silebilirsin.',
     keptModels: (_count, list) => `Yerel model: ${list}. Model bölümünden kaldırabilirsin.`,

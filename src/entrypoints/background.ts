@@ -14,6 +14,7 @@ import { closeOffscreen, warmLocalModel } from '@/lib/local/offscreen-client';
 import { OFFSCREEN_IDLE } from '@/lib/local/offscreen-protocol';
 import { LOCAL_READ, LOCAL_WARM, isLocalReadMessage } from '@/lib/page-cards/protocol';
 import { watchCloudSites } from '@/lib/settings/cloud-sites';
+import { pruneSiteLanguages } from '@/lib/settings/site-languages';
 import { isSetupComplete, toolbarOpensWindow } from '@/lib/settings/schema';
 import {
   loadApiKey,
@@ -71,7 +72,12 @@ export default defineBackground(() => {
 
   // Help on the page without the side panel (src/lib/page-cards/background-cards.ts).
   watchForPageCards();
-  watchCloudSites((sites) => void onCloudSitesChanged(sites));
+  watchCloudSites((sites) => {
+    void onCloudSitesChanged(sites);
+    // A forgotten site's language goes with it (src/lib/settings/site-languages.ts).
+    void pruneSiteLanguages();
+  });
+  browser.permissions.onRemoved.addListener(() => void pruneSiteLanguages());
   browser.runtime.onConnect.addListener((port) => hostPageCards(port));
   browser.tabs.onUpdated.addListener((tabId, change, tab) => {
     if (change.status === 'complete') void onTabLoaded(tabId, tab);

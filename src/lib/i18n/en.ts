@@ -362,7 +362,7 @@ export const en = {
     kept: 'Kept in this browser only',
     keptSettings: 'Your settings and this month’s spending counter.',
     keptKey: 'Your OpenRouter key. It is sent only to OpenRouter and never synced to your Google account.',
-    keptSites: 'The sites you allowed, listed below.',
+    keptSites: 'The sites you allowed, listed below, and the language each one is in.',
     keptNotebook:
       'Your word notebook: every phrase you looked up, with its meaning, its sentences and the site each one was on (not the article’s address). It never leaves this computer. Delete one word in the notebook, or all of it here.',
     keptModels: (count: number, list: string) => `Local model${count === 1 ? '' : 's'}: ${list}. Remove them under Model.`,

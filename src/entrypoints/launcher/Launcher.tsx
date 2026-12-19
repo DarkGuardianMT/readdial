@@ -8,6 +8,7 @@ import { pageCardsOn, siteOf, startPageCards, stopPageCards } from '@/lib/page-c
 import { LOCAL_READ, LOCAL_WARM, type LocalReadMessage } from '@/lib/page-cards/protocol';
 import { allowCloudSite, cloudSiteLabel } from '@/lib/settings/cloud-sites';
 import { LEVELS, type PageLanguage, type Settings } from '@/lib/settings/schema';
+import { rememberSiteLanguage, siteLanguage } from '@/lib/settings/site-languages';
 import { updateSettings } from '@/lib/settings/storage';
 import { useCloudSites } from '../sidepanel/hooks/useCloudSites';
 import { useSettings } from '../sidepanel/hooks/useSettings';
@@ -156,13 +157,16 @@ function LauncherBody({ settings }: { settings: Settings }) {
 }
 
 /**
- * The page's language, to show the level in it, read from the page's words.
- * With one reading language there is nothing to find.
+ * The page's language, to show the level in it: remembered for an allowed site
+ * (a site is nearly always in one language), else read from the page's words,
+ * which takes a moment. With one reading language there is nothing to find.
  */
 async function pageLanguage(tab: Tab | undefined, reading: Settings['readingLanguages']): Promise<PageLanguage> {
   const first = reading[0] ?? 'nl';
   const site = siteOf(tab?.url);
   if (reading.length < 2 || tab?.id === undefined || !tab.url || !site || isRestrictedUrl(tab.url)) return first;
+  const known = await siteLanguage(site).catch(() => null);
+  if (known) return known;
   try {
     const [injection] = await browser.scripting.executeScript({
       target: { tabId: tab.id },
@@ -175,6 +179,7 @@ async function pageLanguage(tab: Tab | undefined, reading: Settings['readingLang
     const page = injection?.result as { lang: string; text: string } | undefined;
     if (!page) return first;
     const choice = choosePageLanguage(page.text, page.lang, reading);
+    if (choice.sure && choice.other === null) void rememberSiteLanguage(site, choice.language).catch(() => {});
     return choice.language;
   } catch {
     return first; // ReadDial may not read this tab.
