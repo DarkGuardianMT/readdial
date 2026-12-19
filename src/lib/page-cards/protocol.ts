@@ -55,6 +55,13 @@ export interface CardHelp {
   sentence?: { text: string } | { progress: string };
   /** Where the clicked sentence is in the text, to shade it. */
   sentenceRange?: { start: number; end: number };
+  /**
+   * The reader clicked a word in the original paragraph on the page, not in
+   * the card: `details`, `message` and `sentence` are about that word, and
+   * these places are in the original text (the one the page was given), to
+   * shade them on the page. `phrases` stay the card's own underlines.
+   */
+  original?: { spans: { start: number; end: number }[] | null; sentenceRange?: { start: number; end: number } };
 }
 
 /** What the card shows for one paragraph. */
@@ -81,8 +88,12 @@ export type PageToPanel =
   /** The reader clicked a text that is not one of the panel's paragraphs. */
   | { type: 'pick'; text: string }
   | { type: 'retry'; index: number }
-  /** The reader clicked the word that starts at `offset` in the card's text. */
-  | { type: 'word'; index: number; offset: number }
+  /**
+   * The reader clicked the word that starts at `offset` in the card's text,
+   * or with `original` in the original text of the open card's paragraph (the
+   * text the page was given for that index).
+   */
+  | { type: 'word'; index: number; offset: number; original?: boolean }
   /**
    * The furthest of the article's paragraphs that was on screen on the page,
    * so the local model keeps a few paragraphs ahead of the reader.
@@ -113,11 +124,14 @@ export function isPageToPanel(value: unknown): value is PageToPanel {
       const text = (value as { text?: unknown }).text;
       return typeof text === 'string' && text.trim() !== '';
     }
-    case 'word':
+    case 'word': {
+      const original = (value as { original?: unknown }).original;
       return (
         Number.isInteger((value as { index?: unknown }).index) &&
-        Number.isInteger((value as { offset?: unknown }).offset)
+        Number.isInteger((value as { offset?: unknown }).offset) &&
+        (original === undefined || typeof original === 'boolean')
       );
+    }
     case 'stale':
     case 'closed':
       return true;

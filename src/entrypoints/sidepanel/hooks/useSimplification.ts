@@ -42,6 +42,8 @@ export interface Simplification {
   reach: (index: number) => void;
   /** The index of a text the reader picked on the page. Only `focus` has it simplified. */
   pick: (text: string) => number;
+  /** The original text at `index`: an article block, or after them a text the reader picked. */
+  textAt: (index: number) => string | undefined;
   /** For a picked text: why it is not simplified, or null. Undefined for the article's own blocks. */
   pickRefusal: (index: number) => string | null | undefined;
   /** The paragraph or picked text the reader asked about on the page (a card), or null: it goes first of all. */
@@ -266,6 +268,12 @@ export function useSimplification(
       reach(index);
     },
     pick: (text) => (article ? pickIndex(article.blocks, indices, picksOf(article), text) : -1),
+    textAt: (index) =>
+      !article || index < 0
+        ? undefined
+        : index < article.blocks.length
+          ? article.blocks[index]?.text
+          : picksOf(article)[index - article.blocks.length],
     pickRefusal: refusalOf,
     startNow: (index) => {
       queueRef.current?.startNow(index);

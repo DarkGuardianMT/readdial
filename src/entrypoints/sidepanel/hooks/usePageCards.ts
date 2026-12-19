@@ -4,7 +4,7 @@ import { isSimplifiable } from '@/lib/extract/paragraphs';
 import { classifyScriptError } from '@/lib/extract/read-page';
 import type { Article } from '@/lib/extract/types';
 import { PAGE_CARDS_PORT, isPageToPanel, type CardContent, type CardHelp, type PanelToPage } from '@/lib/page-cards/protocol';
-import { cardHelp, phraseIndexAt } from '@/lib/page-cards/help';
+import { cardHelp, originalWordHelp, phraseIndexAt } from '@/lib/page-cards/help';
 import { sentenceAt, wordAt } from '@/lib/phrases/locate';
 import type { ReadingSettings } from '@/lib/settings/schema';
 import { uiText } from '@/lib/i18n';
@@ -13,11 +13,14 @@ import type { Simplification } from './useSimplification';
 
 export { cardHelp };
 
-/** The word the reader clicked in the open card. */
+/** The word the reader clicked in the open card, or in its original paragraph on the page. */
 interface CardClick {
   index: number;
-  /** The text it was clicked in: a new level gives a new text, and the click is forgotten. */
+  /** The card's text at the click: a new level gives a new text, and the click is forgotten. */
+  card: string;
+  /** The text it was clicked in: the card's, or with `original` the paragraph's original text. */
   text: string;
+  original: boolean;
   offset: number;
   word: string;
   /** A lookup that names this word was sent. */
@@ -78,27 +81,33 @@ export function usePageCards(
     if (!port || index === null || !now.article) return;
     const content = cardContent(index, now.simplification, now.settings, now.blockedReason, now.simplification.pickRefusal(index));
     if (content.kind === 'done' && now.phraseHelp.available) {
-      const click = clickRef.current?.index === index && clickRef.current.text === content.text ? clickRef.current : null;
-      const state = now.phraseHelp.get(content.text);
+      const click = clickRef.current?.index === index && clickRef.current.card === content.text ? clickRef.current : null;
+      const cardState = now.phraseHelp.get(content.text);
+      // The text the word was clicked in: the card's, or the original paragraph's on the page.
+      const state = click ? now.phraseHelp.get(click.text) : cardState;
       // The first lookup did not cover the clicked word: ask once more, naming it.
       if (click && !click.asked && state?.status === 'done' && phraseIndexAt(state.phrases, click.offset) < 0) {
         click.asked = true;
-        now.phraseHelp.analyze(content.text, click.offset);
+        now.phraseHelp.analyze(click.text, click.offset);
         return;
       }
-      const sentence = click ? sentenceAt(content.text, click.offset) : '';
-      content.help = cardHelp(
-        content.text,
-        state,
-        click,
-        now.settings.helpLanguage,
-        sentence ? now.phraseHelp.sentences?.get(sentence) : undefined,
-      );
+      const sentence = click ? sentenceAt(click.text, click.offset) : '';
+      const translation = sentence ? now.phraseHelp.sentences?.get(sentence) : undefined;
+      const helpLanguage = now.settings.helpLanguage;
+      let shownIndex: number | null;
+      if (click?.original) {
+        const clicked = cardHelp(click.text, state, click, helpLanguage, translation);
+        content.help = originalWordHelp(cardHelp(content.text, cardState, null, helpLanguage, undefined), clicked);
+        shownIndex = clicked.active;
+      } else {
+        content.help = cardHelp(content.text, cardState, click, helpLanguage, translation);
+        shownIndex = content.help.active;
+      }
       // The card now shows the clicked phrase's meaning: once per click into the notebook.
-      const shown = content.help.active === null ? undefined : state?.phrases[content.help.active];
+      const shown = shownIndex === null ? undefined : state?.phrases[shownIndex];
       if (click && shown && !click.saved) {
         click.saved = true;
-        now.phraseHelp.opened(content.text, shown);
+        now.phraseHelp.opened(click.text, shown);
       }
     }
     const message: PanelToPage = { type: 'card', index, label: cardLabel(now.settings, now.simplification), content };
@@ -201,7 +210,7 @@ export function usePageCards(
             now.reach(message.index);
             break;
           case 'word':
-            onWord(message.index, message.offset);
+            onWord(message.index, message.offset, message.original === true);
             break;
           case 'closed':
             openRef.current = null;
@@ -223,19 +232,33 @@ export function usePageCards(
     })();
   }, [push]);
 
-  /** A click on a word in the card: show its phrase, or look the paragraph up. */
-  function onWord(index: number, offset: number) {
+  /**
+   * A click on a word in the card, or once the card shows its simplified text
+   * on a word in the original paragraph on the page: show its phrase, or look
+   * up the text it was clicked in. The original text is another text with its
+   * own phrases, so the two are looked up and kept apart.
+   */
+  function onWord(index: number, offset: number, original: boolean) {
     const now = latest.current;
     const state = now.simplification.states[index];
     if (index !== openRef.current || state?.status !== 'done' || !now.phraseHelp.available) return;
-    const text = state.text;
+    const text = original ? now.simplification.textAt(index) : state.text;
+    if (text === undefined) return;
     const word = wordAt(text, offset);
     if (!word) return;
     const phrases = now.phraseHelp.get(text);
     const known = phrases ? phraseIndexAt(phrases.phrases, word.start) >= 0 : false;
     // While a lookup of the whole paragraph is on its way, wait for it first.
     const waiting = phrases?.status === 'loading';
-    clickRef.current = { index, text, offset: word.start, word: word.word, asked: !known && !waiting };
+    clickRef.current = {
+      index,
+      card: state.text,
+      text,
+      original,
+      offset: word.start,
+      word: word.word,
+      asked: !known && !waiting,
+    };
     if (!known && !waiting) now.phraseHelp.analyze(text, word.start);
     now.phraseHelp.sentences?.translate(sentenceAt(text, word.start));
     push();

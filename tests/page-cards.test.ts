@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { cardContent, cardHelp } from '@/entrypoints/sidepanel/hooks/usePageCards';
 import { pickableElement, pickedText } from '@/lib/page-cards/elements';
 import { matchBlocks } from '@/lib/page-cards/match';
+import { originalWordHelp } from '@/lib/page-cards/help';
+import { knownOffset, pageRange, pageSpans, pageWordAt, pairWords } from '@/lib/page-cards/original-words';
 import { pickIndex, pickRefusal } from '@/lib/page-cards/picks';
 import { isPageToPanel, isPanelToPage } from '@/lib/page-cards/protocol';
 import { startSimplifyQueue } from '@/lib/simplify/queue';
@@ -129,6 +131,62 @@ describe('cardHelp', () => {
     });
     expect(cardHelp(text, { status: 'error', phrases: [], message: 'Too slow.' }, click, 'tr', undefined).message).toBe('Too slow.');
   });
+
+  it('shows a word clicked in the original paragraph beside the card text, with places in the original', () => {
+    const card = cardHelp('Het hangt af van je geld.', { status: 'done', phrases: [] }, null, 'tr', undefined);
+    const clicked = cardHelp(text, { status: 'done', phrases: [phrase] }, { offset: 12, word: 'hangt', asked: true }, 'tr', {
+      status: 'done',
+      text: 'Düzenleme gelirine bağlı.',
+    });
+    expect(originalWordHelp(card, clicked)).toEqual({
+      helpLanguage: 'tr',
+      phrases: [],
+      active: null,
+      looking: false,
+      details: clicked.details,
+      sentence: { text: 'Düzenleme gelirine bağlı.' },
+      original: { spans: phrase.spans, sentenceRange: { start: 0, end: text.length } },
+    });
+    const notFound = cardHelp(text, { status: 'done', phrases: [phrase] }, { offset: 24, word: 'inkomen', asked: true }, 'tr', undefined);
+    expect(originalWordHelp(card, notFound)).toMatchObject({ message: 'No explanation was found for “inkomen”.', original: { spans: null } });
+  });
+});
+
+describe('words in the original paragraph', () => {
+  const known = 'De regeling hangt af van je inkomen. Vraag het aan bij de gemeente.';
+  // The page has a hidden label, a footnote marker and a word split by a tag.
+  const page = 'Lees ook De regeling hangt af van je inko' + 'men [1]. Vraag het aan bij de gemeente.';
+
+  it('turns a click on the page into a place in the known text, through the words both share', () => {
+    const pairs = pairWords(page, known);
+    const at = (word: string) => pageWordAt(pairs, page.indexOf(word) + 1);
+    expect(knownOffset(pairs, at('hangt') as number)).toBe(known.indexOf('hangt'));
+    expect(knownOffset(pairs, at('gemeente') as number)).toBe(known.indexOf('gemeente'));
+    // Words the known text does not have, and space between words.
+    expect(knownOffset(pairs, at('Lees') as number)).toBeNull();
+    expect(knownOffset(pairs, pageWordAt(pairs, page.indexOf('[1]') + 1) as number)).toBeNull();
+    expect(pageWordAt(pairs, page.indexOf('. Vraag') + 1)).toBeNull();
+  });
+
+  it('places a phrase in two parts and a whole sentence back on the page', () => {
+    const pairs = pairWords(page, known);
+    const hangt = known.indexOf('hangt');
+    const af = known.indexOf(' af ') + 1;
+    const spans = pageSpans(pairs, [
+      { start: hangt, end: hangt + 5 },
+      { start: af, end: af + 2 },
+    ]);
+    expect(spans.map((span) => page.slice(span.start, span.end))).toEqual(['hangt', 'af']);
+    const range = pageRange(pairs, { start: 0, end: known.indexOf('.') + 1 });
+    expect(range && page.slice(range.start, range.end)).toBe('De regeling hangt af van je inko' + 'men');
+  });
+
+  it('pairs a repeated word with the right place', () => {
+    const text = 'Het huis is oud en het huis is groot.';
+    const pairs = pairWords(`Foto. ${text}`, text);
+    const second = text.lastIndexOf('huis');
+    expect(knownOffset(pairs, pageWordAt(pairs, 6 + second) as number)).toBe(second);
+  });
 });
 
 describe('page card messages', () => {
@@ -138,6 +196,8 @@ describe('page card messages', () => {
     expect(isPageToPanel({ type: 'ready', found: 2 })).toBe(true);
     expect(isPageToPanel({ type: 'word', index: 2, offset: 14 })).toBe(true);
     expect(isPageToPanel({ type: 'word', index: 2 })).toBe(false);
+    expect(isPageToPanel({ type: 'word', index: 2, offset: 14, original: true })).toBe(true);
+    expect(isPageToPanel({ type: 'word', index: 2, offset: 14, original: 'yes' })).toBe(false);
     expect(isPageToPanel({ type: 'pick', text: 'Een titel van vier woorden' })).toBe(true);
     expect(isPageToPanel({ type: 'pick', text: ' ' })).toBe(false);
     expect(isPageToPanel({ type: 'pick' })).toBe(false);

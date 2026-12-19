@@ -27,12 +27,19 @@ import {
   type CardHelp,
   type PageToPanel,
 } from '@/lib/page-cards/protocol';
-import { tokenize } from '@/lib/phrases/locate';
+import { tokenize, type Span } from '@/lib/phrases/locate';
+import { knownOffset, pageRange, pageSpans, pageWordAt, pairWords } from '@/lib/page-cards/original-words';
 
 const MARK = 'data-readdial-block';
 const OPEN = 'data-readdial-open';
 /** On the text under the mouse that the panel did not read but that can be clicked too. */
 const PICK = 'data-readdial-pick';
+/**
+ * Shading of the clicked sentence and phrase in the original paragraph on the
+ * page. A CSS highlight: the page's own text and elements stay as they are.
+ */
+const SENTENCE_SHADE = 'readdial-sentence';
+const PHRASE_SHADE = 'readdial-phrase';
 
 interface Instance {
   stop(): void;
@@ -169,11 +176,20 @@ export default defineUnlistedScript(() => {
     [${MARK}], [${PICK}] { cursor: pointer; }
     [${MARK}]:hover, [${PICK}]:hover { outline: 2px dashed rgba(91, 91, 214, 0.45); outline-offset: 3px; border-radius: 2px; }
     [${OPEN}] { outline: 2px solid rgba(91, 91, 214, 0.7); outline-offset: 3px; border-radius: 2px; }
+    ::highlight(${SENTENCE_SHADE}) { background-color: rgba(91, 91, 214, 0.14); }
+    ::highlight(${PHRASE_SHADE}) { background-color: rgba(91, 91, 214, 0.32); }
   `;
   let marked: Element[] = [];
+  /**
+   * The original texts the side panel or the background script knows, by
+   * index: the article's paragraphs and the texts the reader picked. A word
+   * clicked in the open paragraph is sent as a place in this text.
+   */
+  const originals = new Map<number, string>();
 
   function mark(blocks: { index: number; text: string }[]): number {
     unmark();
+    for (const block of blocks) originals.set(block.index, block.text);
     const elements = textElements(document.body);
     const matches = matchBlocks(
       blocks,
@@ -381,6 +397,7 @@ export default defineUnlistedScript(() => {
 
   function closeCard() {
     if (openElement === null) return;
+    shadeOriginal(undefined);
     freeRoom();
     openElement.removeAttribute(OPEN);
     openElement = null;
@@ -406,6 +423,7 @@ export default defineUnlistedScript(() => {
     const textHadFocus = shadow.activeElement instanceof HTMLElement && shadow.activeElement.classList.contains('text');
     shown = content;
     body.replaceChildren();
+    shadeOriginal(content.kind === 'done' ? content.help?.original : undefined);
     const paragraph = (text: string, className: string) => {
       const element = document.createElement('p');
       element.className = className;
@@ -564,8 +582,11 @@ export default defineUnlistedScript(() => {
       }
     }
     // The clicked sentence in Google Translate, opened only when the reader clicks the link.
-    if (help.sentenceRange && translatesTo(lang, help.helpLanguage)) {
-      const sentence = text.slice(help.sentenceRange.start, help.sentenceRange.end).trim();
+    // A word clicked in the original paragraph: its sentence there.
+    const source = help.original ? (openIndex === null ? undefined : originals.get(openIndex)) : text;
+    const range = help.original ? help.original.sentenceRange : help.sentenceRange;
+    if (source !== undefined && range && translatesTo(lang, help.helpLanguage)) {
+      const sentence = source.slice(range.start, range.end).trim();
       if (sentence) {
         const link = document.createElement('a');
         link.className = 'translate-link';
@@ -582,7 +603,88 @@ export default defineUnlistedScript(() => {
       }
     }
     if (box.childElementCount > 0) body.append(box);
-    else body.append(add(uiText().article.tipWords, 'hint'));
+    else body.append(add(uiText().card.tipWords, 'hint'));
+  }
+
+  // --- Words in the original paragraph ----------------------------------------
+
+  /** The open paragraph's text on the page, from its text nodes, and where each node starts in it. */
+  function pageText(element: Element): { text: string; nodes: { node: Text; start: number }[] } {
+    const nodes: { node: Text; start: number }[] = [];
+    let text = '';
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement?.closest('script, style, noscript, template')) continue;
+      nodes.push({ node: node as Text, start: text.length });
+      text += (node as Text).data;
+    }
+    return { text, nodes };
+  }
+
+  /** A DOM range for a span of that text. */
+  function domRange(nodes: { node: Text; start: number }[], span: Span): Range | null {
+    const at = (offset: number, end: boolean) =>
+      nodes.find(({ node, start }) => (end ? offset > start : offset >= start) && offset <= start + node.data.length);
+    const from = at(span.start, false);
+    const to = at(span.end, true);
+    if (!from || !to) return null;
+    const range = document.createRange();
+    range.setStart(from.node, span.start - from.start);
+    range.setEnd(to.node, span.end - to.start);
+    return range;
+  }
+
+  /** The text position under the mouse. */
+  function caretAt(x: number, y: number): { node: Node; offset: number } | null {
+    const doc = document as Document & {
+      caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+      caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    };
+    const position = doc.caretPositionFromPoint?.(x, y);
+    if (position) return { node: position.offsetNode, offset: position.offset };
+    const range = doc.caretRangeFromPoint?.(x, y);
+    return range ? { node: range.startContainer, offset: range.startOffset } : null;
+  }
+
+  /**
+   * The word clicked in the open card's original paragraph, as a place in the
+   * original text the panel knows; null when the click was not on a word, or
+   * on one that text does not have (a hidden label, say).
+   */
+  function originalWordAt(event: MouseEvent): number | null {
+    const known = openIndex === null ? undefined : originals.get(openIndex);
+    if (!openElement || known === undefined) return null;
+    const caret = caretAt(event.clientX, event.clientY);
+    if (!caret || caret.node.nodeType !== Node.TEXT_NODE || !openElement.contains(caret.node)) return null;
+    const { text, nodes } = pageText(openElement);
+    const at = nodes.find(({ node }) => node === caret.node);
+    if (!at) return null;
+    const pairs = pairWords(text, known);
+    const word = pageWordAt(pairs, at.start + caret.offset);
+    const token = word === null ? undefined : pairs.page[word];
+    if (word === null || !token) return null;
+    // The caret is only the nearest place to the click: the click must be on the word itself.
+    const rects = Array.from(domRange(nodes, token)?.getClientRects() ?? []);
+    const { clientX: x, clientY: y } = event;
+    if (!rects.some((rect) => x >= rect.left - 1 && x <= rect.right + 1 && y >= rect.top - 1 && y <= rect.bottom + 1)) return null;
+    return knownOffset(pairs, word);
+  }
+
+  /** Shades the clicked sentence and phrase in the open card's original paragraph, or clears the shading. */
+  function shadeOriginal(original: CardHelp['original']) {
+    const registry = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
+    const HighlightClass = (globalThis as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+    if (!registry || !HighlightClass) return;
+    registry.delete(SENTENCE_SHADE);
+    registry.delete(PHRASE_SHADE);
+    const known = openIndex === null ? undefined : originals.get(openIndex);
+    if (!original || !openElement || known === undefined) return;
+    const { text, nodes } = pageText(openElement);
+    const pairs = pairWords(text, known);
+    const ranges = (spans: Span[]) => spans.map((span) => domRange(nodes, span)).filter((range): range is Range => range !== null);
+    const sentence = original.sentenceRange ? pageRange(pairs, original.sentenceRange) : null;
+    if (sentence) registry.set(SENTENCE_SHADE, new HighlightClass(...ranges([sentence])));
+    if (original.spans) registry.set(PHRASE_SHADE, new HighlightClass(...ranges(pageSpans(pairs, original.spans))));
   }
 
   // --- Page events ----------------------------------------------------------
@@ -603,8 +705,17 @@ export default defineUnlistedScript(() => {
     }
     // Selecting text to copy it is not a click on the paragraph.
     if (String(window.getSelection() ?? '').trim() !== '') return;
-    if (element === openElement) closeCard();
-    else openCard(element, block ? Number(block.getAttribute(MARK)) : pickedText(element));
+    if (element !== openElement) {
+      openCard(element, block ? Number(block.getAttribute(MARK)) : pickedText(element));
+      return;
+    }
+    // The card is open: a word in its original paragraph is explained once the
+    // card shows the simplified text; while it is still on its way such a
+    // click does nothing. Elsewhere in the paragraph a click closes the card.
+    const words = shown?.kind === 'done' ? shown.help !== null : shown?.kind === 'waiting';
+    const offset = words && openIndex !== null ? originalWordAt(event) : null;
+    if (offset === null) closeCard();
+    else if (shown?.kind === 'done' && openIndex !== null) send({ type: 'word', index: openIndex, offset, original: true });
   };
   /** Shows which other text can be clicked, only for the text under the mouse. */
   const onOver = (event: MouseEvent) => {
@@ -633,6 +744,8 @@ export default defineUnlistedScript(() => {
         if (message.text !== pickedWaiting || !openElement) return;
         pickedWaiting = null;
         openIndex = message.index;
+        // The panel knows the picked text by this index now; a word in it is sent as a place in it.
+        if (!originals.has(message.index)) originals.set(message.index, message.text);
         break;
       case 'card':
         if (message.index !== openIndex) return;
@@ -666,6 +779,7 @@ export default defineUnlistedScript(() => {
   function cleanUp() {
     closeCard();
     unmark();
+    originals.clear();
     document.removeEventListener('click', onClick, true);
     document.removeEventListener('mouseover', onOver, true);
     document.removeEventListener('keydown', onKey, true);

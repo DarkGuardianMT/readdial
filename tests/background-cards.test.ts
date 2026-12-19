@@ -288,6 +288,39 @@ describe('hostPageCards', () => {
       expect(await loadNotebook()).toHaveLength(1);
     });
 
+    it('explains a word clicked in the original paragraph as a text of its own, and keeps the card text', async () => {
+      const { sent, send } = await simplified();
+      const fiets = DUTCH.indexOf('fiets');
+      send({ type: 'word', index: 0, offset: fiets + 1, original: true });
+      await vi.waitFor(() =>
+        expect(sent.at(-1)).toMatchObject({ content: { help: { looking: false, details: { meaning: 'bisiklet' } } } }),
+      );
+      const last = sent.at(-1) as unknown as { content: { text: string; help: Record<string, unknown> } };
+      expect(last.content.text).toBe(simple);
+      expect(last.content.help).toMatchObject({
+        active: null,
+        original: { spans: [{ start: fiets, end: fiets + 5 }], sentenceRange: { start: 0, end: DUTCH.length } },
+      });
+      expect(last.content.help.sentenceRange).toBeUndefined();
+      expect(analyze).toHaveBeenCalledTimes(1);
+      expect(analyze.mock.calls[0]?.[1]).toBe(DUTCH);
+      expect(analyze.mock.calls[0]?.[2]).toMatchObject({ focus: fiets, priority: 'user' });
+      await vi.waitFor(async () => expect((await loadNotebook())[0]?.examples[0]?.sentence).toBe(DUTCH));
+
+      // The simplified text has phrases of its own: a click there asks about that text.
+      send({ type: 'word', index: 0, offset: at('fiets') });
+      await vi.waitFor(() => expect(analyze).toHaveBeenCalledTimes(2));
+      expect(analyze.mock.calls[1]?.[1]).toBe(simple);
+      await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { help: { active: 0, details: { meaning: 'bisiklet' } } } }));
+      expect((sent.at(-1) as { content: { help: { original?: unknown } } }).content.help.original).toBeUndefined();
+
+      // The original's phrase opens again without a request, and the card keeps its underlines.
+      send({ type: 'word', index: 0, offset: fiets, original: true });
+      await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { help: { original: { spans: [{ start: fiets }] } } } }));
+      expect(analyze).toHaveBeenCalledTimes(2);
+      expect((sent.at(-1) as { content: { help: { phrases: unknown[] } } }).content.help.phrases).toHaveLength(1);
+    });
+
     it('says so when the model explains another word than the one clicked', async () => {
       const { sent, send } = await simplified();
       const before = sent.length;
@@ -503,6 +536,16 @@ describe('the local model ahead of the reader', () => {
     // Only the clicked sentence goes to Chrome's Translator.
     expect(translate).toHaveBeenCalledWith('Mensen gaan met de fiets naar het werk.', 'nl', 'tr');
     expect(createProvider).not.toHaveBeenCalled();
+
+    // In the original paragraph: the original sentence and text.
+    send({ type: 'word', index: 0, offset: DUTCH.indexOf('werk'), original: true });
+    await vi.waitFor(() => expect(explainLocal).toHaveBeenCalledTimes(2));
+    expect(explainLocal.mock.calls[1]?.[2]).toBe(DUTCH);
+    expect(explainLocal.mock.calls[1]?.[3]).toBe(DUTCH.indexOf('werk'));
+    expect(translate).toHaveBeenLastCalledWith(DUTCH, 'nl', 'tr');
+    await vi.waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({ content: { text: simple, help: { original: { spans: null } } } }),
+    );
   });
 
   it('asks the local model about the clicked word only, and writes English help itself', async () => {

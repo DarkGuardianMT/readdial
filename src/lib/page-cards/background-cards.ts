@@ -51,7 +51,7 @@ import { promptVersionFor } from '../simplify/prompts';
 import { LOCAL_AHEAD_PARAGRAPHS, describeSimplifyError } from '../simplify/queue';
 import { simplifyParagraph } from '../simplify/simplify';
 import { saveLookup } from '../notebook/store';
-import { cardHelp, phraseIndexAt, type CardPhrases } from './help';
+import { cardHelp, originalWordHelp, phraseIndexAt, type CardPhrases } from './help';
 import { pickIndex, pickRefusal } from './picks';
 import {
   PAGE_CARDS_BACKGROUND_PORT,
@@ -97,7 +97,7 @@ type CardsByTab = Record<string, TabCards>;
 
 const tabsItem = storage.defineItem<CardsByTab>('session:pageCards', { fallback: {} });
 
-/** Phrases explained in simplified texts, oldest first: [key, phrases]. */
+/** Phrases explained in simplified texts and in original paragraphs, oldest first: [key, phrases]. */
 const phrasesItem = storage.defineItem<[string, LocatedPhrase[]][]>('session:pageCardPhrases', { fallback: [] });
 
 export { MAX_ANSWERS, answerKey, rememberAnswer };
@@ -556,13 +556,13 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     if (message.type === 'pick') void whileBusy(pick(message.text));
     else if (message.type === 'open') void whileBusy(open(message.index));
     else if (message.type === 'retry') void whileBusy(simplify(message.index));
-    else if (message.type === 'word') void whileBusy(explain(message.index, message.offset));
+    else if (message.type === 'word') void whileBusy(explain(message.index, message.offset, message.original === true));
     else if (message.type === 'reached') void whileBusy(readerReached(tabId, url, message.index, options));
     else if (message.type === 'keep') void whileBusy(keepAfterPanel(tabId, url, message.language, options));
   });
 
   /** The last word the reader clicked: only its card is shown, an older lookup's is not. */
-  let lastClick: { index: number; offset: number } | null = null;
+  let lastClick: { index: number; offset: number; original: boolean } | null = null;
   /** Lookups on their way, by phrasesKey: a second click on the same text waits for the first. */
   const lookups = new Map<string, Promise<unknown>>();
 
@@ -690,23 +690,31 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
    * side panel with the cloud model). The local model explains only the
    * clicked word, in English that Chrome translates, as in the side panel
    * (see explainLocalWord); Chrome also translates the clicked sentence.
+   * With `original` the word was clicked in the original paragraph on the
+   * page, once its card showed the simplified text: the original is looked up
+   * as a text of its own, and the card keeps its simplified text.
    */
-  async function explain(index: number, offset: number, waited = false): Promise<void> {
+  async function explain(index: number, offset: number, original: boolean, waited = false): Promise<void> {
     const version = settingsVersion;
     const now = await current(index);
     if (!now) return;
-    const { state, text: original, settings, apiKey, sites } = now;
+    const { state, text: source, settings, apiKey, sites } = now;
     const local = settings.provider === 'webllm';
     if (local) {
       if (!(await loadLocalModels()).includes(settings.localModel)) return;
     } else if (apiKey === '' || settings.model === '' || !sites.includes(state.site)) return;
-    const answer = (await answersItem.getValue()).find(([entry]) => entry === answerKey(settings, state.site, original));
+    const answer = (await answersItem.getValue()).find(([entry]) => entry === answerKey(settings, state.site, source));
     if (!answer) return;
-    const text = answer[1];
+    /** The simplified text the card shows. */
+    const simplified = answer[1];
+    /** The text the word was clicked in. */
+    const text = original ? source : simplified;
     const word = wordAt(text, offset);
     if (!word) return;
-    const click = { index, offset: word.start };
+    const click = { index, offset: word.start, original };
     if (!waited) lastClick = click;
+    /** The card's own underlines, when the word was clicked in the original. */
+    const cardPhrases = original ? await knownPhrases(phrasesKey(settings, state.site, simplified)) : [];
     const translate = options.translate ?? translateText;
     /** The clicked sentence in the help language, once Chrome translated it (local model only). */
     let sentence: string | undefined;
@@ -715,15 +723,21 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     let saved = false;
     const show = (phrases: CardPhrases, asked: boolean) => {
       shown = { phrases, asked };
-      if (lastClick?.index !== click.index || lastClick.offset !== click.offset) return;
-      const help = cardHelp(
+      if (lastClick?.index !== click.index || lastClick.offset !== click.offset || lastClick.original !== original) return;
+      const clicked = cardHelp(
         text,
         phrases,
         { offset: word.start, word: word.word, asked },
         settings.helpLanguage,
         sentence === undefined ? undefined : { status: 'done', text: sentence },
       );
-      const phrase = help.active === null ? undefined : phrases.phrases[help.active];
+      const help = original
+        ? originalWordHelp(
+            cardHelp(simplified, { status: 'done', phrases: cardPhrases }, null, settings.helpLanguage, undefined),
+            clicked,
+          )
+        : clicked;
+      const phrase = clicked.active === null ? undefined : phrases.phrases[clicked.active];
       if (phrase && !saved) {
         saved = true;
         void (options.saveLookup ?? saveLookup)({
@@ -743,7 +757,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
         label: uiText().card.label(settings.level, local ? uiText().card.onThisComputer : uiText().card.cloud),
         content: {
           kind: 'done',
-          text,
+          text: simplified,
           lang: settings.language,
           help,
         },
@@ -772,7 +786,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     if (running && !waited) {
       // The lookup on its way may cover this word too; if not, ask once more, naming it.
       await running.catch(() => undefined);
-      await explain(index, offset, true);
+      await explain(index, offset, original, true);
       return;
     }
 

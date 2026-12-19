@@ -162,6 +162,7 @@ export const en = {
     retry: 'Retry',
     close: 'Close',
     textLabel: 'Simplified text. Choose a word with the arrow keys and press Enter to explain it.',
+    tipWords: 'Click a word, here or in the original paragraph above, to see what it means in its sentence.',
     stopped: 'ReadDial stopped before the answer came.',
     stoppedWord: 'ReadDial stopped before the answer came. Click the word again.',
     nothingSimplified: 'Nothing is simplified right now.',

@@ -75,3 +75,24 @@ function describeTranslation(state: Exclude<TranslationState, { status: 'done' }
       return uiText().phrase.translateFailedShort;
   }
 }
+
+/**
+ * Help for a word the reader clicked in the original paragraph on the page:
+ * the card keeps its own text and underlines (`card`), and shows the meaning,
+ * message and sentence of the click in the original text (`clicked`, from
+ * cardHelp on that text), whose places go along to shade them on the page.
+ */
+export function originalWordHelp(card: CardHelp, clicked: CardHelp): CardHelp {
+  const spans = clicked.active === null ? null : (clicked.phrases[clicked.active] ?? null);
+  const help: CardHelp = {
+    helpLanguage: card.helpLanguage,
+    phrases: card.phrases,
+    active: null,
+    looking: clicked.looking,
+    original: { spans, ...(clicked.sentenceRange ? { sentenceRange: clicked.sentenceRange } : {}) },
+  };
+  if (clicked.details) help.details = clicked.details;
+  if (clicked.message) help.message = clicked.message;
+  if (clicked.sentence) help.sentence = clicked.sentence;
+  return help;
+}
