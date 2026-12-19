@@ -71,7 +71,7 @@ async function main(): Promise<void> {
       split: { type: 'string', default: 'dev' },
       final: { type: 'boolean', default: false },
       prompt: { type: 'string', default: LATEST_PROMPT_VERSION },
-      level: { type: 'string', default: DEFAULT_SETTINGS.level },
+      level: { type: 'string', default: DEFAULT_SETTINGS.levels.nl },
       model: { type: 'string' },
       ids: { type: 'string' },
       limit: { type: 'string' },

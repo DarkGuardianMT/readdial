@@ -18,6 +18,8 @@ export const tr: UiText = {
     settings: 'Ayarlar',
     loading: 'Yükleniyor…',
     level: 'Okuma seviyesi',
+    levelIn: (language) => `${language} okuma seviyesi`,
+    pageLanguage: 'Bu sayfanın dili',
   },
 
   reader: {
@@ -36,7 +38,7 @@ export const tr: UiText = {
     details: (detail) => `Ayrıntı: ${detail}`,
     choosePageText: 'Sayfada metin seç',
     pageHelpBlockedSetup: 'Önce ReadDial’ın yan panelinde kurulumu bitir.',
-    pageHelpBlockedLanguage: (language) => `Bu sayfa ${language} görünüyor; ReadDial Hollandaca metni sadeleştirir.`,
+    pageHelpBlockedLanguage: (language, reading) => `Bu sayfa ${language} görünüyor; okuduğun diller: ${reading}.`,
     pageHelpBlockedSite: (site) => `Paragraflarının sadeleşmesi için ReadDial yan panelinde ${site} sitesine izin ver.`,
     pageHelpBlockedNoSite: 'ReadDial bu metni buluta göndermiyor: hangi siteden geldiğini anlayamadı.',
   },
@@ -83,8 +85,8 @@ export const tr: UiText = {
     tipPage: 'Sayfada bir paragrafa tıkla, sade hali hemen altında açılır.',
     gotIt: 'Anladım',
     labelledOther: (lang, target) => `Bu sayfa dilinin “${lang}” olduğunu söylüyor, ${target} değil.`,
-    wrongLanguage: (language, target) =>
-      `Bu metin ${target} değil, ${language} görünüyor. ReadDial ${target} metni kolaylaştırır, bu yüzden bunu olduğu gibi gösteriyor.`,
+    wrongLanguage: (language, reading) =>
+      `Bu metin ${language} görünüyor; okuduğun diller: ${reading}. Bu yüzden ReadDial onu olduğu gibi gösteriyor.`,
     simplifyAnyway: 'Yine de sadeleştir',
     longPage: (limit) => `Uzun sayfa: sadece ilk ${limit} paragraf sadeleşir.`,
     tables: (count, cardsOn) =>
@@ -180,7 +182,7 @@ export const tr: UiText = {
     settingsChangedWord: 'Bu kelime yoldayken ayarlar değişti. Ona yeniden tıkla.',
     unknownSite: 'ReadDial bu sayfanın hangi siteye ait olduğunu anlayamıyor.',
     tabMoved: 'Sekmede artık başka bir sayfa var. ReadDial düğmesine yeniden bas.',
-    pickedLanguage: (language) => `Bu metin ${language} görünüyor; ReadDial Hollandaca metni sadeleştirir.`,
+    pickedLanguage: (language, reading) => `Bu metin ${language} görünüyor; okuduğun diller: ${reading}.`,
     pickedMax: (max) =>
       `Bu sayfada ${max} metin seçtin, ReadDial’ın sadeleştirdiği en çok sayı bu. Ayarlar’da “Sayfa başına en çok paragraf” sınırını yükseltebilirsin.`,
   },
@@ -206,7 +208,7 @@ export const tr: UiText = {
     step: (n, total) => `Adım ${n}/${total}`,
     welcome: 'ReadDial’a hoş geldin',
     welcomeText:
-      'ReadDial Hollandaca sayfaları senin seviyene göre sadeleştirir. Metin Hollandaca kalır; bir kelimeye tıklayınca o cümledeki anlamını görürsün.',
+      'ReadDial Hollandaca ve İngilizce sayfaları senin seviyene göre sadeleştirir. Metin kendi dilinde kalır; bir kelimeye tıklayınca o cümledeki anlamını görürsün.',
     yourLevel: 'Seviyen',
     levels: {
       A2: 'Temel: sık kullanılan kelimeler, açık cümleler',
@@ -274,7 +276,8 @@ export const tr: UiText = {
 
   settings: {
     reading: 'Okuma',
-    readingIn: 'Okuduğum dil',
+    readingIn: 'Okuduğum diller',
+    readingHint: 'Her sayfa yazıldığı dilde sadeleşir. Başka dildeki sayfa olduğu gibi gösterilir.',
     explainIn: 'Kelimeleri açıklama dili',
     explainHint: 'ReadDial’ın kendi düğmeleri ve notları da bu dilde görünür.',
     textSize: 'Yazı boyutu',
@@ -471,6 +474,8 @@ export const tr: UiText = {
     noF16: 'Bu ekran kartında yerel modelin ihtiyaç duyduğu bir özellik yok (16 bit gölgelendiriciler).',
     notChecked: 'Ekran kartı yerel model için kontrol edilemedi.',
   },
+
+  and: 've',
 
   languages: {
     nl: 'Hollandaca',

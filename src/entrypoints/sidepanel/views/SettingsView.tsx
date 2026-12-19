@@ -5,6 +5,7 @@ import {
   PROVIDERS,
   TARGET_LANGUAGES,
   hasErrors,
+  normalizeReadingLanguages,
   validateSettings,
   DEFAULT_CLOUD_MODEL,
   TEXT_SCALE,
@@ -168,19 +169,35 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
       <fieldset>
         <legend>{t.settings.reading}</legend>
 
-        <label className="field">
-          <span className="field-label">{t.settings.readingIn}</span>
-          <select
-            value={draft.targetLanguage}
-            onChange={(e) => update({ targetLanguage: e.target.value as Settings['targetLanguage'] })}
-          >
-            {TARGET_LANGUAGES.map((lang) => (
-              <option key={lang.code} value={lang.code}>
-                {t.languages[lang.code]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="field" role="group" aria-labelledby={`${id}-reading`}>
+          <span className="field-label" id={`${id}-reading`}>
+            {t.settings.readingIn}
+          </span>
+          <div className="check-row">
+            {TARGET_LANGUAGES.map(({ code }) => {
+              const on = draft.readingLanguages.includes(code);
+              return (
+                <label key={code} className="check">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    // At least one: the last one cannot be turned off.
+                    disabled={on && draft.readingLanguages.length === 1}
+                    onChange={() =>
+                      update({
+                        readingLanguages: normalizeReadingLanguages(
+                          on ? draft.readingLanguages.filter((other) => other !== code) : [...draft.readingLanguages, code],
+                        ),
+                      })
+                    }
+                  />
+                  <span>{t.languages[code]}</span>
+                </label>
+              );
+            })}
+          </div>
+          <p className="hint">{t.settings.readingHint}</p>
+        </div>
 
         <label className="field">
           <span className="field-label">{t.settings.explainIn}</span>

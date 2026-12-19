@@ -1,15 +1,22 @@
-import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { browser } from 'wxt/browser';
 import { afterLoad, rememberArticle } from '@/lib/extract/auto-read';
-import { otherLanguage, type GuessedLanguage } from '@/lib/extract/language';
+import type { GuessedLanguage } from '@/lib/extract/language';
+import { choosePageLanguage } from '@/lib/extract/page-language';
 import { isActionClickedMessage } from '@/lib/extract/messages';
 import { countParagraphs, splitPastedText } from '@/lib/extract/paragraphs';
 import { readActivePage } from '@/lib/extract/read-page';
 import { hasSiteAccess, removeSiteAccess, requestSiteAccess, siteMatchPattern } from '@/lib/extract/site-access';
 import type { LocalModelId } from '@/lib/local/models';
 import type { Article, ReadPageError } from '@/lib/extract/types';
-import type { HelpLanguage, Settings } from '@/lib/settings/schema';
-import type { UiText } from '@/lib/i18n';
+import {
+  readingSettings,
+  type HelpLanguage,
+  type PageLanguage,
+  type ReadingSettings,
+  type Settings,
+} from '@/lib/settings/schema';
+import { listOf, type UiText } from '@/lib/i18n';
 import { updateSettings } from '@/lib/settings/storage';
 import { allowCloudSite, cloudPermission, cloudSiteLabel, type CloudPermission } from '@/lib/settings/cloud-sites';
 import type { ParagraphState } from '@/lib/simplify/queue';
@@ -33,6 +40,14 @@ interface ReaderViewProps {
   localModels: LocalModelId[];
   setupComplete: boolean;
   onOpenSettings: () => void;
+  /** The language of the article being read, for the label at the top of the panel; null without one. */
+  onPageLanguage?: (page: PageLanguageControl | null) => void;
+}
+
+/** The article's language, and how the reader corrects it. */
+export interface PageLanguageControl {
+  language: PageLanguage;
+  choose: (language: PageLanguage) => void;
 }
 
 type ReaderState =
@@ -59,7 +74,7 @@ function errorMessage(t: UiText, error: ReadPageError): string {
   }
 }
 
-export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpenSettings }: ReaderViewProps) {
+export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpenSettings, onPageLanguage }: ReaderViewProps) {
   const t = useUiText();
   const [state, setState] = useState<ReaderState>({ status: 'idle' });
   const article = state.status === 'ready' ? state.article : null;
@@ -73,28 +88,50 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   const [pasteAllowed, setPasteAllowed] = useState<Article | null>(null);
   const permission: CloudPermission | null =
     cloud && article ? cloudPermission(article, cloudSites, pasteAllowed === article) : null;
-  // A page that is clearly in another language is shown as it is, until the reader asks for it anyway.
-  const textLanguage = useMemo(
-    () => (article ? otherLanguage(articleText(article), settings.targetLanguage) : null),
-    [article, settings.targetLanguage],
+  // Each page is simplified in the language its words are in, among the ones
+  // the reader reads (see page-language.ts). A page clearly in another language
+  // is shown as it is, until the reader asks for it anyway or picks a language
+  // at the top of the panel.
+  const readingKey = settings.readingLanguages.join(',');
+  const choice = useMemo(
+    () => (article ? choosePageLanguage(articleText(article), article.lang, settings.readingLanguages) : null),
+    // readingKey stands for settings.readingLanguages, a new array on every settings change.
+    [article, readingKey],
   );
+  const textLanguage = choice?.other ?? null;
+  const [chosen, setChosen] = useState<{ article: Article; language: PageLanguage } | null>(null);
+  const language: PageLanguage =
+    chosen !== null && chosen.article === article ? chosen.language : (choice?.language ?? settings.readingLanguages[0] ?? 'nl');
+  const reading = useMemo(() => readingSettings(settings, language), [settings, language]);
   const [anyway, setAnyway] = useState<Article | null>(null);
   const wrongLanguage = textLanguage !== null && anyway !== article ? textLanguage : null;
+  const choose = useCallback(
+    (next: PageLanguage) => {
+      if (!article) return;
+      setChosen({ article, language: next });
+      // Picking a language for a page in another one is asking for it anyway.
+      if (textLanguage !== null) setAnyway(article);
+    },
+    [article, textLanguage],
+  );
+  useEffect(() => {
+    onPageLanguage?.(article ? { language, choose } : null);
+  }, [article, language, choose, onPageLanguage]);
   const cloudAllowed = !cloud || permission === 'allowed';
   const askCloud = setupComplete && !wrongLanguage && typeof permission === 'object' ? (permission?.ask ?? null) : null;
   const cloudBlocked = setupComplete && !wrongLanguage && permission === 'never';
-  const simplification = useSimplification(article, settings, apiKey, setupComplete && cloudAllowed && !wrongLanguage, article !== null && anyway === article);
+  const simplification = useSimplification(article, reading, apiKey, setupComplete && cloudAllowed && !wrongLanguage, article !== null && anyway === article);
   const originals = useOriginals(article);
-  const phraseHelp = usePhraseHelp(simplification.provider, settings, article, apiKey);
+  const phraseHelp = usePhraseHelp(simplification.provider, reading, article, apiKey);
   const pageCards = usePageCards(
     article,
     simplification,
-    settings,
+    reading,
     phraseHelp,
     !setupComplete
       ? t.reader.pageHelpBlockedSetup
       : wrongLanguage
-        ? t.reader.pageHelpBlockedLanguage(t.languages[wrongLanguage])
+        ? t.reader.pageHelpBlockedLanguage(t.languages[wrongLanguage], readingNames(t, settings))
         : askCloud?.kind === 'site'
         ? t.reader.pageHelpBlockedSite(cloudSiteLabel(askCloud.site))
         : cloudBlocked
@@ -331,7 +368,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       {!pasteOpen && state.status === 'ready' && (
         <ArticleView
           article={state.article}
-          settings={settings}
+          settings={reading}
           simplification={simplification}
           originals={originals}
           phraseHelp={phraseHelp}
@@ -349,6 +386,11 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       )}
     </section>
   );
+}
+
+/** "Dutch and English": the languages the reader reads. */
+function readingNames(t: UiText, settings: Settings): string {
+  return listOf(t, settings.readingLanguages.map((code) => t.languages[code]));
 }
 
 /** The article's paragraphs as one text, to tell its language. */
@@ -384,7 +426,7 @@ function ArticleView({
 }: {
   article: Article;
   setupComplete: boolean;
-  settings: Settings;
+  settings: ReadingSettings;
   simplification: Simplification;
   originals: Originals;
   phraseHelp: PhraseHelp;
@@ -406,13 +448,13 @@ function ArticleView({
   const paragraphs = countParagraphs(article.blocks);
   const limit = settings.limits.maxParagraphsPerPage;
   const host = article.url ? safeHost(article.url) : null;
-  const target = t.languages[settings.targetLanguage];
+  const target = t.languages[settings.language];
   const pageLang = article.lang.toLowerCase();
   // The page's own label, when the words themselves do not tell.
-  const labelledOther = textLanguage === null && pageLang !== '' && !pageLang.startsWith(settings.targetLanguage);
+  const labelledOther = textLanguage === null && pageLang !== '' && !pageLang.startsWith(settings.language);
   const { states, indices, provider } = simplification;
   // The language of the page text, so screen readers pronounce it right.
-  const originalLang = textLanguage ?? (article.lang || settings.targetLanguage);
+  const originalLang = textLanguage ?? (article.lang || settings.language);
   const bodyRef = useRef<HTMLDivElement>(null);
   useOnScreen(bodyRef, article, simplification.prioritize);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -532,7 +574,7 @@ function ArticleView({
         )}
         {wrongLanguage && (
           <div className="notice" role="status">
-            <p>{t.article.wrongLanguage(t.languages[wrongLanguage], target)}</p>
+            <p>{t.article.wrongLanguage(t.languages[wrongLanguage], readingNames(t, settings))}</p>
             <button type="button" className="button secondary" onClick={onSimplifyAnyway}>
               {t.article.simplifyAnyway}
             </button>
@@ -576,7 +618,7 @@ function ArticleView({
                 <SimplifiedParagraph
                   original={block.text}
                   state={state}
-                  lang={settings.targetLanguage}
+                  lang={settings.language}
                   originalLang={originalLang}
                   originalShown={originals.isShown(index)}
                   helpLanguage={settings.helpLanguage}

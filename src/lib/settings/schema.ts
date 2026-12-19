@@ -18,9 +18,20 @@ export const PAGE_LANGUAGES = [
 ] as const;
 export type PageLanguage = (typeof PAGE_LANGUAGES)[number]['code'];
 
-/** Languages the user can read in (the text stays in this language). */
-export const TARGET_LANGUAGES = [{ code: 'nl', label: 'Dutch' }] as const satisfies readonly (typeof PAGE_LANGUAGES)[number][];
+/** Languages the user can read in (the text stays in this language), in the order Settings lists them. */
+export const TARGET_LANGUAGES = [
+  { code: 'nl', label: 'Dutch' },
+  { code: 'en', label: 'English' },
+] as const satisfies readonly (typeof PAGE_LANGUAGES)[number][];
 export type TargetLanguage = (typeof TARGET_LANGUAGES)[number]['code'];
+
+export function isTargetLanguage(value: unknown): value is TargetLanguage {
+  return TARGET_LANGUAGES.some((lang) => lang.code === value);
+}
+
+export function isPageLanguage(value: unknown): value is PageLanguage {
+  return PAGE_LANGUAGES.some((lang) => lang.code === value);
+}
 
 /** Languages used to explain words and phrases (the user's own language). */
 export const HELP_LANGUAGES = [
@@ -58,9 +69,16 @@ export interface Limits {
 }
 
 export interface Settings {
-  targetLanguage: TargetLanguage;
+  /**
+   * The languages the reader reads, at least one, in TARGET_LANGUAGES order.
+   * Each page is simplified in the one it is written in (see
+   * extract/page-language.ts); a page in none of them is held back until the
+   * reader asks for it anyway.
+   */
+  readingLanguages: TargetLanguage[];
   helpLanguage: HelpLanguage;
-  level: Level;
+  /** The reader's level in each language (Dutch A2 and English B2, say). */
+  levels: Record<PageLanguage, Level>;
   provider: ProviderId;
   /** The model used when the provider is "webllm". */
   localModel: LocalModelId;
@@ -82,9 +100,11 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  targetLanguage: 'nl',
+  // A new install reads both (user decision, 2026-12-19); settings saved
+  // before English keep Dutch only (see withDefaults).
+  readingLanguages: ['nl', 'en'],
   helpLanguage: 'tr',
-  level: 'B1',
+  levels: { nl: 'B1', en: 'B1' },
   // Local first: free, no account, and the text stays on the device.
   provider: 'webllm',
   localModel: LOCAL_MODELS[0].id,
@@ -156,14 +176,60 @@ export function activeModelKey(settings: Settings): string {
   return `${settings.provider}:${settings.provider === 'webllm' ? settings.localModel : settings.model}`;
 }
 
+/** Settings as stored by a version before English: one reading language and one level. */
+interface OldSettings {
+  targetLanguage?: unknown;
+  level?: unknown;
+  /** Never stored on purpose: the page's language in ReadingSettings. */
+  language?: unknown;
+}
+
+const isLevel = (value: unknown): value is Level => LEVELS.includes(value as Level);
+
+/** The reading languages in TARGET_LANGUAGES order, without unknown or repeated ones. */
+export function normalizeReadingLanguages(languages: readonly unknown[]): TargetLanguage[] {
+  return TARGET_LANGUAGES.map((lang) => lang.code).filter((code) => languages.includes(code));
+}
+
+/**
+ * The settings for one page or text: with the language it is simplified in
+ * and the reader's level in that language. Never stored.
+ */
+export interface ReadingSettings extends Settings {
+  language: PageLanguage;
+  level: Level;
+}
+
+export function readingSettings(settings: Settings, language: PageLanguage): ReadingSettings {
+  return { ...settings, language, level: settings.levels[language] };
+}
+
 /**
  * Merge stored data over the defaults so settings saved by an older version
- * (with missing fields) still load as a complete object.
+ * (with missing fields) still load as a complete object. Settings from before
+ * English (one `targetLanguage` and one `level`) become that one reading
+ * language at that level, and the old fields are dropped; nothing stored at
+ * all is a new install.
  */
-export function withDefaults(stored: Partial<Settings> | null | undefined): Settings {
+export function withDefaults(stored: (Partial<Settings> & OldSettings) | null | undefined): Settings {
+  const { targetLanguage: oldLanguage, level: oldLevel, language: _reading, ...rest } = stored ?? {};
+  const reading = normalizeReadingLanguages(Array.isArray(rest.readingLanguages) ? rest.readingLanguages : []);
+  const levels: Record<PageLanguage, Level> = { ...DEFAULT_SETTINGS.levels };
+  for (const { code } of PAGE_LANGUAGES) {
+    const level = rest.levels?.[code];
+    if (isLevel(level)) levels[code] = level;
+  }
+  if (!rest.levels && isLevel(oldLevel)) levels[isTargetLanguage(oldLanguage) ? oldLanguage : 'nl'] = oldLevel;
   return {
     ...DEFAULT_SETTINGS,
-    ...stored,
+    ...rest,
+    readingLanguages:
+      reading.length > 0
+        ? reading
+        : stored
+          ? [isTargetLanguage(oldLanguage) ? oldLanguage : 'nl']
+          : [...DEFAULT_SETTINGS.readingLanguages],
+    levels,
     // A model that a later version no longer offers.
     localModel: isLocalModelId(stored?.localModel) ? stored.localModel : DEFAULT_SETTINGS.localModel,
     textSize: TEXT_SIZES.includes(stored?.textSize as TextSize) ? (stored?.textSize as TextSize) : DEFAULT_SETTINGS.textSize,

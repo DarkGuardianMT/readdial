@@ -3,9 +3,10 @@
 // request each) and are simplified only after a click.
 // Pure module, unit-tested.
 
-import { otherLanguage } from '../extract/language';
-import { uiText } from '../i18n';
+import { choosePageLanguage } from '../extract/page-language';
+import { listOf, uiText } from '../i18n';
 import { normalizeWhitespace, type Block } from '../extract/paragraphs';
+import type { TargetLanguage } from '../settings/schema';
 
 /**
  * The index of a picked text, adding it to `picks` when it is new. Picks are
@@ -37,11 +38,11 @@ export function pickRefusal(
   text: string,
   /** How many texts were picked on this page before this one. */
   before: number,
-  options: { targetLanguage: string; maxPerPage: number; anyLanguage: boolean },
+  options: { readingLanguages: readonly TargetLanguage[]; maxPerPage: number; anyLanguage: boolean },
 ): string | null {
-  const other = options.anyLanguage ? null : otherLanguage(text, options.targetLanguage);
+  const other = options.anyLanguage ? null : choosePageLanguage(text, '', options.readingLanguages).other;
   const t = uiText();
-  if (other) return t.card.pickedLanguage(t.languages[other]);
+  if (other) return t.card.pickedLanguage(t.languages[other], listOf(t, options.readingLanguages.map((code) => t.languages[code])));
   if (before >= options.maxPerPage) return t.card.pickedMax(options.maxPerPage);
   return null;
 }

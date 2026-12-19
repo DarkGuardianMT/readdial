@@ -29,3 +29,9 @@ export function setUiLanguage(language: HelpLanguage): void {
 export function uiLanguage(): HelpLanguage {
   return current;
 }
+
+/** "Dutch and English", "Dutch, English and German", in the words of `t`. */
+export function listOf(t: UiText, items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return `${items.slice(0, -1).join(', ')} ${t.and} ${items[items.length - 1]}`;
+}

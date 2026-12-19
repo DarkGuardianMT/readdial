@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Settings } from '@/lib/settings/schema';
+import type { ReadingSettings } from '@/lib/settings/schema';
 import {
   SentenceTranslations,
   chromeTranslatorApi,
@@ -22,7 +22,7 @@ export interface SentenceHelp {
  * right than those models, while cloud models explain phrases well themselves.
  * Null when it is not used or this browser does not have it.
  */
-export function useSentenceHelp(settings: Settings): SentenceHelp | null {
+export function useSentenceHelp(settings: ReadingSettings): SentenceHelp | null {
   const [, setVersion] = useState(0);
   const [translations] = useState(() => {
     const api = chromeTranslatorApi();
@@ -30,7 +30,7 @@ export function useSentenceHelp(settings: Settings): SentenceHelp | null {
   });
   if (!translations || settings.provider !== 'webllm') return null;
 
-  const pair = { from: settings.targetLanguage, to: settings.helpLanguage };
+  const pair = { from: settings.language, to: settings.helpLanguage };
   return {
     get: (sentence) => translations.get(sentence, pair),
     translate: (sentence) => void translations.translate(sentence, pair),

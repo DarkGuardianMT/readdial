@@ -85,8 +85,9 @@ export function SetupChoice({ settings, localModels, onOpenSettings }: SetupChoi
                     type="radio"
                     name="setup-level"
                     value={level}
-                    checked={settings.level === level}
-                    onChange={() => void updateSettings({ level })}
+                    checked={settings.levels[settings.readingLanguages[0] ?? 'nl'] === level}
+                    // One question at the start: the same level in every language, each changed later at the top of the panel.
+                    onChange={() => void updateSettings({ levels: { nl: level, en: level } })}
                   />
                   <span>
                     <strong>{level}</strong> {t.setup.levels[level]}

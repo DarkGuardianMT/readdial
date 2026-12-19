@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     options: {
       prompt: { type: 'string', default: LATEST_PHRASE_PROMPT_VERSION },
       language: { type: 'string', default: 'nl' },
-      level: { type: 'string', default: DEFAULT_SETTINGS.level },
+      level: { type: 'string', default: DEFAULT_SETTINGS.levels.nl },
       'help-language': { type: 'string', default: 'tr' },
       model: { type: 'string' },
       ids: { type: 'string' },

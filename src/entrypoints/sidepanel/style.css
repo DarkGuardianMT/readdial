@@ -252,6 +252,24 @@ select:focus-visible {
   min-width: 0;
 }
 
+.check-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.check input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .segmented {
   display: flex;
   gap: 2px;
@@ -449,6 +467,33 @@ a {
   padding: 2px 10px;
   font-size: 13px;
   font-weight: 600;
+}
+
+/* The top row while reading: the page's language, then the level in it. Fits the narrowest panel (320 px). */
+.reading-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.language-picker {
+  min-width: 0;
+  max-width: 112px;
+  padding: 5px 4px 5px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--track);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.reading-picker .level-picker .segment span {
+  padding: 2px 8px;
 }
 
 /* The article's one status line, its details and its tools */

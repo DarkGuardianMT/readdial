@@ -13,6 +13,8 @@ export const en = {
     settings: 'Settings',
     loading: 'Loading…',
     level: 'Reading level',
+    levelIn: (language: string) => `Reading level in ${language}`,
+    pageLanguage: 'Language of this page',
   },
 
   reader: {
@@ -31,7 +33,7 @@ export const en = {
     details: (detail: string) => `Details: ${detail}`,
     choosePageText: 'Choose text on the page',
     pageHelpBlockedSetup: 'Finish setting up ReadDial in its side panel first.',
-    pageHelpBlockedLanguage: (language: string) => `This page looks like ${language}; ReadDial simplifies Dutch.`,
+    pageHelpBlockedLanguage: (language: string, reading: string) => `This page looks like ${language}; you read ${reading}.`,
     pageHelpBlockedSite: (site: string) => `Allow ${site} in the ReadDial side panel to have its paragraphs simplified.`,
     pageHelpBlockedNoSite: 'ReadDial does not send this text to the cloud: it could not tell which website it comes from.',
   },
@@ -78,8 +80,8 @@ export const en = {
     tipPage: 'Click a paragraph on the page to see it simplified right under it.',
     gotIt: 'Got it',
     labelledOther: (lang: string, target: string) => `This page says its language is “${lang}”, not ${target}.`,
-    wrongLanguage: (language: string, target: string) =>
-      `This text looks like ${language}, not ${target}. ReadDial makes ${target} text easier to read, so it shows this one as it is.`,
+    wrongLanguage: (language: string, reading: string) =>
+      `This text looks like ${language}, and you read ${reading}, so ReadDial shows it as it is.`,
     simplifyAnyway: 'Simplify anyway',
     longPage: (limit: number) => `Long page: only the first ${limit} paragraphs are simplified.`,
     tables: (count: number, cardsOn: boolean) =>
@@ -175,7 +177,7 @@ export const en = {
     settingsChangedWord: 'The settings changed while this word was on its way. Click it again.',
     unknownSite: 'ReadDial cannot tell which website this page belongs to.',
     tabMoved: 'The tab shows another page now. Click the ReadDial button again.',
-    pickedLanguage: (language: string) => `This text looks like ${language}; ReadDial simplifies Dutch.`,
+    pickedLanguage: (language: string, reading: string) => `This text looks like ${language}; you read ${reading}.`,
     pickedMax: (max: number) =>
       `You picked ${max} texts on this page, the most ReadDial simplifies. You can raise “Max paragraphs per page” in Settings.`,
   },
@@ -202,7 +204,7 @@ export const en = {
     step: (n: number, total: number) => `Step ${n} of ${total}`,
     welcome: 'Welcome to ReadDial',
     welcomeText:
-      'ReadDial makes Dutch pages simpler, at your level. The text stays Dutch; click a word to see what it means in that sentence.',
+      'ReadDial makes Dutch and English pages simpler, at your level. The text stays in its own language; click a word to see what it means in that sentence.',
     yourLevel: 'Your level',
     levels: {
       A2: 'Basic: common words, clear sentences',
@@ -270,7 +272,8 @@ export const en = {
 
   settings: {
     reading: 'Reading',
-    readingIn: 'I am reading in',
+    readingIn: 'Languages I read',
+    readingHint: 'Each page is simplified in the language it is written in. A page in another language is shown as it is.',
     explainIn: 'Explain words in',
     explainHint: 'ReadDial’s own buttons and notes use this language too.',
     textSize: 'Text size',
@@ -470,6 +473,9 @@ export const en = {
     noF16: 'This graphics card lacks a feature the local model needs (16-bit shaders).',
     notChecked: 'The graphics card could not be checked for the local model.',
   },
+
+  /** The word before the last item of a list: "Dutch and English" (see listOf in index.ts). */
+  and: 'and',
 
   languages: {
     nl: 'Dutch',

@@ -5,7 +5,7 @@ import { analyzeViaEnglish, explainClicked, type TranslateText } from '@/lib/phr
 import { mergePhrases } from '@/lib/phrases/locate';
 import { phrasePromptVersionFor } from '@/lib/phrases/prompts';
 import type { ChatProvider } from '@/lib/providers/types';
-import { activeModelKey, type Settings } from '@/lib/settings/schema';
+import { activeModelKey, type ReadingSettings } from '@/lib/settings/schema';
 import { describeSimplifyError } from '@/lib/simplify/queue';
 import { uiText } from '@/lib/i18n';
 import { saveLookup } from '@/lib/notebook/store';
@@ -46,7 +46,7 @@ export interface PhraseHelp {
  */
 export function usePhraseHelp(
   provider: ChatProvider | null,
-  settings: Settings,
+  settings: ReadingSettings,
   article: Article | null,
   apiKey: string,
 ): PhraseHelp {
@@ -60,7 +60,7 @@ export function usePhraseHelp(
 
   const sentences = useSentenceHelp(settings);
 
-  const { level, targetLanguage, helpLanguage } = settings;
+  const { level, language, helpLanguage } = settings;
   // A local model writes a few words a second, so a whole list takes long.
   const wordFirst = settings.provider === 'webllm';
   // Chrome translates what a local model writes in English: far better than its own Turkish.
@@ -68,7 +68,7 @@ export function usePhraseHelp(
   const model = activeModelKey(settings);
   const way = viaChrome ? 'chrome' : 'model';
   const promptVersion = phrasePromptVersionFor(settings.provider);
-  const keyFor = (text: string) => `${model}|${helpLanguage}|${level}|${promptVersion}|${way}|${text}`;
+  const keyFor = (text: string) => `${model}|${helpLanguage}|${language}|${level}|${promptVersion}|${way}|${text}`;
 
   /**
    * Phrases of a whole paragraph, new ones only. Through Chrome when it is
@@ -82,7 +82,7 @@ export function usePhraseHelp(
     priority: 'user' | 'background',
     focus?: number,
   ): Promise<LocatedPhrase[]> => {
-    const options = { level, language: targetLanguage, helpLanguage, focus, signal, priority, promptVersion };
+    const options = { level, language, helpLanguage, focus, signal, priority, promptVersion };
     if (sentences && viaChrome) {
       let translatorFailed = false;
       const translate: TranslateText = (input, from, to) =>
@@ -141,7 +141,7 @@ export function usePhraseHelp(
         lemma: phrase.lemma,
         meaning: phrase.meaning,
         explanation: phrase.explanation,
-        pageLanguage: targetLanguage,
+        pageLanguage: language,
         helpLanguage,
         // Pasted text has no page to go back to.
         url: current?.source === 'page' ? current.url : null,
@@ -157,9 +157,9 @@ export function usePhraseHelp(
       const { signal } = controllerRef.current;
       const clickedOnly = wordFirst && focus !== undefined;
       // Before any await: Chrome opens a translator only right after a click.
-      if (viaChrome) sentences?.prepare([{ from: targetLanguage, to: helpLanguage }, { from: 'en', to: helpLanguage }]);
+      if (viaChrome) sentences?.prepare([{ from: language, to: helpLanguage }, { from: 'en', to: helpLanguage }]);
       set(key, { status: 'loading', phrases: already });
-      const options = { level, language: targetLanguage, helpLanguage, signal, priority: 'user' as const };
+      const options = { level, language, helpLanguage, signal, priority: 'user' as const };
       let lookup: Promise<LocatedPhrase[]>;
       if (clickedOnly && viaChrome && sentences) {
         // Measured best: English meaning through Chrome, checked against the

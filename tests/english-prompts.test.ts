@@ -82,8 +82,8 @@ describe('English phrase prompts', () => {
 });
 
 describe('English in the product', () => {
-  it('is not a reading language in Settings yet', () => {
-    expect(TARGET_LANGUAGES.map((language) => language.code)).toEqual(['nl']);
+  it('is a reading language in Settings', () => {
+    expect(TARGET_LANGUAGES.map((language) => language.code)).toEqual(['nl', 'en']);
   });
 });
 

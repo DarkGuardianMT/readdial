@@ -22,12 +22,12 @@ import { loadNotebook } from '@/lib/notebook/store';
 import { PAGE_CARDS_BACKGROUND_PORT, isBackgroundCardsCommand, type PanelToPage } from '@/lib/page-cards/protocol';
 import { locatePhrases } from '@/lib/phrases/locate';
 import { allowCloudSite } from '@/lib/settings/cloud-sites';
-import { DEFAULT_SETTINGS, toolbarOpensWindow, withDefaults, type Settings } from '@/lib/settings/schema';
+import { DEFAULT_SETTINGS, readingSettings, toolbarOpensWindow, withDefaults } from '@/lib/settings/schema';
 import { saveApiKey, updateSettings } from '@/lib/settings/storage';
 
 const DUTCH =
   'De gemeente wil dat meer mensen met de fiets naar het werk gaan, omdat dat goed is voor de gezondheid en het milieu.';
-const cloud: Settings = { ...DEFAULT_SETTINGS, provider: 'openrouter', model: 'google/gemma-4-31b-it' };
+const cloud = readingSettings({ ...DEFAULT_SETTINGS, provider: 'openrouter', model: 'google/gemma-4-31b-it' }, 'nl');
 
 describe('toolbarOpensWindow', () => {
   it('opens the small window once a model is set up, cloud or local', () => {
@@ -59,10 +59,11 @@ describe('background card helpers', () => {
     expect(afterNavigation(state, undefined)).toBe('stop');
   });
 
-  it('keys answers by level, model, site and text', () => {
+  it('keys answers by language, level, model, site and text', () => {
     const key = answerKey(cloud, 'https://www.nos.nl', ' Een  tekst ');
     expect(key).toBe(answerKey(cloud, 'https://www.nos.nl', 'Een tekst'));
     expect(key).not.toBe(answerKey({ ...cloud, level: 'A2' }, 'https://www.nos.nl', 'Een tekst'));
+    expect(key).not.toBe(answerKey({ ...cloud, language: 'en' }, 'https://www.nos.nl', 'Een tekst'));
     expect(key).not.toBe(answerKey(cloud, 'https://nos.nl', 'Een tekst'));
   });
 
@@ -169,13 +170,32 @@ describe('hostPageCards', () => {
     expect(simplify).not.toHaveBeenCalled();
   });
 
-  it('does not send text that is clearly not Dutch', async () => {
+  const ENGLISH =
+    'The council wants more people to cycle to work, because it is good for their health and for the environment, and it also wants to build safer roads with more space for bikes.';
+
+  it('does not send text in a language the reader does not read', async () => {
+    await updateSettings({ readingLanguages: ['nl'] });
     await turnOn(7, page);
     const { port, sent, send } = fakePort(page);
     hostPageCards(port, options);
-    send({ type: 'pick', text: 'The council wants more people to cycle to work, because it is good for their health and for the environment, and it also wants to build safer roads with more space for bikes.' });
+    send({ type: 'pick', text: ENGLISH });
     await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'not-simplified' } }));
     expect(simplify).not.toHaveBeenCalled();
+  });
+
+  it('simplifies a text in English as English, at the English level, for a reader of both', async () => {
+    await updateSettings({ levels: { nl: 'A2', en: 'B2' } });
+    await turnOn(7, page);
+    const { port, sent, send } = fakePort(page);
+    hostPageCards(port, options);
+    send({ type: 'pick', text: ENGLISH });
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'done', lang: 'en' } }));
+    expect(simplify).toHaveBeenCalledWith(expect.anything(), ENGLISH, expect.objectContaining({ language: 'en', level: 'B2' }));
+    expect(sent.at(-1)).toMatchObject({ label: 'ReadDial · B2 · bulutta' });
+    // A Dutch text on the same page keeps the Dutch level.
+    send({ type: 'pick', text: DUTCH });
+    await vi.waitFor(() => expect(simplify).toHaveBeenCalledTimes(2));
+    expect(simplify).toHaveBeenLastCalledWith(expect.anything(), DUTCH, expect.objectContaining({ language: 'nl', level: 'A2' }));
   });
 
   it('refuses connections that are not from a page tab', async () => {
@@ -315,10 +335,12 @@ describe('the local model ahead of the reader', () => {
       ...[1, 2, 3, 4, 5].map((n) => ({ kind: 'paragraph' as const, text: paragraph(n) })),
       { kind: 'paragraph' as const, text: 'Kort.' },
     ];
-    expect(aheadParagraphs(blocks, false, { targetLanguage: 'nl', limits })).toEqual([1, 2, 3, 4].map(paragraph));
-    expect(aheadParagraphs(blocks, true, { targetLanguage: 'nl', limits })).toEqual([]);
+    expect(aheadParagraphs(blocks, false, { readingLanguages: ['nl'], limits })).toEqual([1, 2, 3, 4].map(paragraph));
+    expect(aheadParagraphs(blocks, true, { readingLanguages: ['nl'], limits })).toEqual([]);
     const english = [{ kind: 'paragraph' as const, text: 'The council wants more people to cycle to work, because it is good for their health and for the environment.' }];
-    expect(aheadParagraphs(english, false, { targetLanguage: 'nl', limits })).toEqual([]);
+    expect(aheadParagraphs(english, false, { readingLanguages: ['nl'], limits })).toEqual([]);
+    // A reader of English gets the English article ahead.
+    expect(aheadParagraphs(english, false, { readingLanguages: ['nl', 'en'], limits })).toEqual([english[0]!.text]);
   });
 
   it('numbers picked texts after the article paragraphs', () => {

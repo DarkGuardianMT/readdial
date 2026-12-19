@@ -19,7 +19,7 @@
 
 import { browser, type Browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
-import { otherLanguage } from '../extract/language';
+import { choosePageLanguage, pickedTextLanguage } from '../extract/page-language';
 import { isSimplifiable, normalizeWhitespace, type Block } from '../extract/paragraphs';
 import type { PageExtractResult } from '../extract/types';
 import { articleBlocks, createOffscreenProvider, translateText } from '../local/offscreen-client';
@@ -31,7 +31,15 @@ import { phrasePromptVersionFor } from '../phrases/prompts';
 import { createGuardedProvider } from '../providers/guarded-provider';
 import { atomically } from '../settings/atomic';
 import { cloudSource, loadCloudSites } from '../settings/cloud-sites';
-import { activeModelKey, type ProviderId, type Settings } from '../settings/schema';
+import {
+  activeModelKey,
+  readingSettings,
+  type PageLanguage,
+  type ProviderId,
+  type ReadingSettings,
+  type Settings,
+  type TargetLanguage,
+} from '../settings/schema';
 import { loadApiKey, loadLocalModels, loadSettings, watchApiKey, watchSettings } from '../settings/storage';
 import type { ChatPriority, ChatProvider } from '../providers/types';
 import { setUiLanguage, uiText } from '../i18n';
@@ -66,6 +74,11 @@ export interface TabCards {
   provider?: ProviderId;
   /** How far the local model works ahead: the whole article, or only its first paragraphs until the reader clicks one. */
   auto?: 'all' | 'first';
+  /**
+   * The page's language, when known: told by the small window, or found when
+   * the local model read the article. Missing: the reader's first language.
+   */
+  language?: PageLanguage;
 }
 
 /** Paragraphs simplified ahead on the next article of a site, before the reader clicks one. */
@@ -92,9 +105,9 @@ export function siteOf(url: string | undefined): string | null {
   return source.kind === 'site' ? source.site : null;
 }
 
-/** Phrases depend on the help language, the level, the model and the prompt, and on the simplified text. */
-export function phrasesKey(settings: Settings, site: string, text: string): string {
-  const run = `${settings.helpLanguage}|${settings.level}|${activeModelKey(settings)}|${phrasePromptVersionFor(settings.provider)}`;
+/** Phrases depend on the help language, the page language, the level, the model and the prompt, and on the simplified text. */
+export function phrasesKey(settings: ReadingSettings, site: string, text: string): string {
+  const run = `${settings.helpLanguage}|${settings.language}|${settings.level}|${activeModelKey(settings)}|${phrasePromptVersionFor(settings.provider)}`;
   return `${run}\n${site}\n${text}`;
 }
 
@@ -116,16 +129,32 @@ export function textAt(state: TabCards, index: number): string | undefined {
   return index < blocks.length ? blocks[index] : state.picks[index - blocks.length];
 }
 
-/** The article's paragraphs to simplify ahead: none on a list page or in another language. */
+/** The article's paragraphs to simplify ahead: none on a list page or in a language the reader does not read. */
 export function aheadParagraphs(
   blocks: Block[],
   list: boolean,
-  settings: Pick<Settings, 'targetLanguage' | 'limits'>,
+  settings: Pick<Settings, 'readingLanguages' | 'limits'>,
+  /** The page's own language label. */
+  label = '',
 ): string[] {
   if (list) return [];
   const texts = blocks.filter(isSimplifiable).map((block) => block.text);
-  if (texts.length === 0 || otherLanguage(texts.join(' '), settings.targetLanguage)) return [];
+  if (texts.length === 0 || choosePageLanguage(texts.join(' '), label, settings.readingLanguages).other) return [];
   return texts.slice(0, settings.limits.maxParagraphsPerPage);
+}
+
+/**
+ * The language the text at `index` is simplified in: the page's for the
+ * article's paragraphs; a picked text's own when its words tell, else the page's.
+ */
+export function textLanguage(
+  state: Pick<TabCards, 'blocks' | 'language'>,
+  index: number,
+  text: string,
+  reading: readonly TargetLanguage[],
+): PageLanguage {
+  const page = state.language ?? reading[0] ?? 'nl';
+  return index < (state.blocks?.length ?? 0) ? page : pickedTextLanguage(text, page, reading).language;
 }
 
 /** The next paragraph to simplify ahead, or -1: not done, not on its way, not failed. */
@@ -166,13 +195,13 @@ export async function pageCardsOn(tabId: number, url: string | undefined): Promi
  * Turns the help on in a tab. Needs access to the tab: right after a click on
  * the toolbar button (activeTab), and afterwards on the same site.
  */
-export async function startPageCards(tabId: number, url: string): Promise<void> {
+export async function startPageCards(tabId: number, url: string, language?: PageLanguage): Promise<void> {
   const site = siteOf(url);
   if (!site) throw new Error(uiText().card.unknownSite);
   const { provider } = await loadSettings();
   ahead.get(tabId)?.abort();
   await browser.scripting.executeScript({ target: { tabId }, files: ['/page-cards.js'] });
-  await changeTabs((tabs) => ({ ...tabs, [tabId]: { url, site, picks: [], provider } }));
+  await changeTabs((tabs) => ({ ...tabs, [tabId]: { url, site, picks: [], provider, ...(language ? { language } : {}) } }));
   // In the page script's own world, where it left its handle (src/entrypoints/page-cards.ts).
   const [result] = await browser.scripting.executeScript({
     target: { tabId },
@@ -224,7 +253,8 @@ export async function onTabLoaded(tabId: number, tab: Browser.tabs.Tab): Promise
     return;
   }
   try {
-    await startPageCards(tabId, tab.url);
+    // The next page of the same site: most likely in the same language. The local model reads it again.
+    await startPageCards(tabId, tab.url, state?.language);
   } catch {
     await changeTabs(({ [tabId]: _removed, ...others }) => others);
     return;
@@ -291,15 +321,16 @@ export async function readArticle(tabId: number, mode: 'all' | 'first', options:
   }
   if (!page?.ok) return;
   const { blocks, list } = await (options.articleBlocks ?? articleBlocks)(page.html);
-  const texts = aheadParagraphs(blocks, list, settings);
+  const texts = aheadParagraphs(blocks, list, settings, page.lang);
   if (texts.length === 0) return;
+  const language = choosePageLanguage(texts.join(' '), page.lang, settings.readingLanguages).language;
   const site = siteOf(page.url);
   const stored = await atomically('pageCards', async () => {
     const tabs = await tabsItem.getValue();
     const state = tabs[tabId];
     // Still the page it was read from, and nothing picked yet (picked indices would move).
     if (!state || state.site !== site || state.picks.length > 0) return false;
-    await tabsItem.setValue({ ...tabs, [tabId]: { ...state, blocks: texts, auto: mode } });
+    await tabsItem.setValue({ ...tabs, [tabId]: { ...state, blocks: texts, auto: mode, language } });
     return true;
   });
   if (!stored) return;
@@ -333,12 +364,13 @@ async function runAhead(tabId: number, options: HostOptions): Promise<void> {
   const failed = new Set<number>();
   try {
     for (;;) {
-      const [state, settings, answers] = await Promise.all([
+      const [state, stored, answers] = await Promise.all([
         tabsItem.getValue().then((tabs) => tabs[tabId]),
         loadSettings(),
         answersItem.getValue(),
       ]);
-      if (controller.signal.aborted || !state || state.provider !== 'webllm' || settings.provider !== 'webllm') return;
+      if (controller.signal.aborted || !state || state.provider !== 'webllm' || stored.provider !== 'webllm') return;
+      const settings = readingSettings(stored, state.language ?? stored.readingLanguages[0] ?? 'nl');
       const done = (text: string) => {
         const key = answerKey(settings, state.site, text);
         return answers.some(([entry]) => entry === key) || answering.has(key);
@@ -365,7 +397,7 @@ const answering = new Map<string, Promise<string>>();
  * way, or from a new one. The caller has checked consent and the model.
  */
 async function answerText(
-  settings: Settings,
+  settings: ReadingSettings,
   apiKey: string,
   site: string,
   text: string,
@@ -386,7 +418,7 @@ async function answerText(
   const work = (async () => {
     const result = await (options.simplify ?? simplifyParagraph)(provider, text, {
       level: settings.level,
-      language: settings.targetLanguage,
+      language: settings.language,
       promptVersion: promptVersionFor(settings.provider),
       signal,
       priority,
@@ -495,8 +527,9 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     }
     const text = textAt(state, index);
     if (text === undefined) return null;
-    const [settings, apiKey, sites] = await Promise.all([loadSettings(), loadApiKey(), loadCloudSites()]);
-    setUiLanguage(settings.helpLanguage);
+    const [stored, apiKey, sites] = await Promise.all([loadSettings(), loadApiKey(), loadCloudSites()]);
+    setUiLanguage(stored.helpLanguage);
+    const settings = readingSettings(stored, textLanguage(state, index, text, stored.readingLanguages));
     return { state, text, settings, apiKey, sites };
   }
 
@@ -559,7 +592,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
       index < article
         ? null
         : pickRefusal(text, index - article, {
-            targetLanguage: settings.targetLanguage,
+            readingLanguages: settings.readingLanguages,
             maxPerPage: settings.limits.maxParagraphsPerPage,
             anyLanguage: false,
           });
@@ -592,12 +625,12 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
   }
 
   /** A simplified text in the card; every word in it can be clicked for help. */
-  async function done(settings: Settings, site: string, text: string): Promise<CardContent> {
+  async function done(settings: ReadingSettings, site: string, text: string): Promise<CardContent> {
     const phrases = await knownPhrases(phrasesKey(settings, site, text));
     return {
       kind: 'done',
       text,
-      lang: settings.targetLanguage,
+      lang: settings.language,
       help: cardHelp(text, { status: 'done', phrases }, null, settings.helpLanguage, undefined),
     };
   }
@@ -650,7 +683,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
           lemma: phrase.lemma,
           meaning: phrase.meaning,
           explanation: phrase.explanation,
-          pageLanguage: settings.targetLanguage,
+          pageLanguage: settings.language,
           helpLanguage: settings.helpLanguage,
           url: url ?? null,
         });
@@ -662,7 +695,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
         content: {
           kind: 'done',
           text,
-          lang: settings.targetLanguage,
+          lang: settings.language,
           help,
         },
       });
@@ -670,7 +703,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     const range = local && settings.helpLanguage !== 'en' ? sentenceSpanAt(text, word.start) : null;
     if (range) {
       // Quick, beside the model's answer; without a Translator the card simply has no sentence.
-      void translate(text.slice(range.start, range.end).trim(), settings.targetLanguage, settings.helpLanguage).then(
+      void translate(text.slice(range.start, range.end).trim(), settings.language, settings.helpLanguage).then(
         (translated) => {
           sentence = translated;
           if (shown) show(shown.phrases, shown.asked);
@@ -696,7 +729,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
 
     const asking: ClickedOptions = {
       level: settings.level,
-      language: settings.targetLanguage,
+      language: settings.language,
       helpLanguage: settings.helpLanguage,
       signal: controller.signal,
       priority: 'user',

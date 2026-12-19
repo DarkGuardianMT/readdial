@@ -6,7 +6,7 @@ import { NOTHING_SENT, type SentText } from '@/lib/providers/counting-provider';
 import { createGuardedProvider } from '@/lib/providers/guarded-provider';
 import { cloudSource } from '@/lib/settings/cloud-sites';
 import type { ChatProvider } from '@/lib/providers/types';
-import { activeModelKey, type Settings } from '@/lib/settings/schema';
+import { activeModelKey, type ReadingSettings } from '@/lib/settings/schema';
 import { promptVersionFor } from '@/lib/simplify/prompts';
 import {
   SIMPLIFY_CONCURRENCY,
@@ -54,7 +54,7 @@ export interface Simplification {
  */
 export function useSimplification(
   article: Article | null,
-  settings: Settings,
+  settings: ReadingSettings,
   apiKey: string,
   enabled: boolean,
   /** The reader chose "Simplify anyway": texts picked on the page are not checked for their language either. */
@@ -117,9 +117,9 @@ export function useSimplification(
     () => (article ? simplifiableIndices(article.blocks, maxParagraphs) : []),
     [article, maxParagraphs],
   );
-  const { level, targetLanguage } = settings;
+  const { level, language, readingLanguages } = settings;
   const promptVersion = promptVersionFor(settings.provider);
-  const runKey = enabled ? `${level}|${activeModelKey(settings)}|${promptVersion}` : null;
+  const runKey = enabled ? `${language}|${level}|${activeModelKey(settings)}|${promptVersion}` : null;
   // A local model writes one answer at a time, so a second request would only wait.
   const concurrency = settings.provider === 'webllm' ? 1 : SIMPLIFY_CONCURRENCY;
   // Another key starts over what is not finished: requests with the old key
@@ -138,7 +138,7 @@ export function useSimplification(
     if (!article || index < article.blocks.length) return undefined;
     const before = index - article.blocks.length;
     const text = picksOf(article)[before];
-    return text === undefined ? undefined : pickRefusal(text, before, { targetLanguage, maxPerPage: maxParagraphs, anyLanguage });
+    return text === undefined ? undefined : pickRefusal(text, before, { readingLanguages, maxPerPage: maxParagraphs, anyLanguage });
   };
   /** Simplifies a picked text, unless that was done, is on its way, failed (Retry) or is not allowed. */
   const simplifyPick = (index: number) => {
@@ -192,7 +192,7 @@ export function useSimplification(
         if (kept !== null) return kept;
         const result = await simplifyParagraph(current, text, {
           level,
-          language: targetLanguage,
+          language,
           promptVersion,
           signal,
           priority,
@@ -209,7 +209,7 @@ export function useSimplification(
     // Another level or model while a picked text's card is open: that one again, the other picks when opened.
     if (focusRef.current.article === article && focusRef.current.index !== null) simplifyPick(focusRef.current.index);
     return () => queue.cancel();
-  }, [article, runKey, runApiKey, indices, level, targetLanguage, concurrency, promptVersion, site]);
+  }, [article, runKey, runApiKey, indices, level, language, concurrency, promptVersion, site]);
 
   return {
     states,

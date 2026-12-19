@@ -15,9 +15,9 @@ describe('settings storage', () => {
   });
 
   it('saves settings to storage.local and trims the model id', async () => {
-    await updateSettings({ level: 'B2', model: '  vendor/model  ' });
+    await updateSettings({ levels: { nl: 'B2', en: 'A2' }, model: '  vendor/model  ' });
     const loaded = await loadSettings();
-    expect(loaded.level).toBe('B2');
+    expect(loaded.levels).toEqual({ nl: 'B2', en: 'A2' });
     expect(loaded.model).toBe('vendor/model');
   });
 
@@ -33,7 +33,7 @@ describe('settings storage', () => {
 
   it('keeps the API key out of the settings object', async () => {
     await saveApiKey('sk-test');
-    await updateSettings({ level: 'A2' });
+    await updateSettings({ levels: { nl: 'A2', en: 'B1' } });
     const local = await fakeBrowser.storage.local.get('settings');
     expect(JSON.stringify(local)).not.toContain('sk-test');
   });
@@ -53,13 +53,13 @@ describe('changes made at nearly the same time', () => {
 
   it('keeps both settings changes, also of single limits', async () => {
     await Promise.all([
-      updateSettings({ level: 'A2' }),
+      updateSettings((current) => ({ levels: { ...current.levels, en: 'A2' } })),
       updateSettings({ helpLanguage: 'en' }),
       updateSettings({ limits: { maxParagraphsPerPage: 10 } }),
       updateSettings((current) => ({ limits: { monthlyBudgetUsd: current.limits.monthlyBudgetUsd + 1 } })),
     ]);
     const loaded = await loadSettings();
-    expect(loaded).toMatchObject({ level: 'A2', helpLanguage: 'en' });
+    expect(loaded).toMatchObject({ levels: { nl: 'B1', en: 'A2' }, helpLanguage: 'en' });
     expect(loaded.limits).toMatchObject({
       maxParagraphsPerPage: 10,
       monthlyBudgetUsd: DEFAULT_SETTINGS.limits.monthlyBudgetUsd + 1,
@@ -76,18 +76,18 @@ describe('changes made at nearly the same time', () => {
 });
 
 describe('the Settings draft', () => {
-  const stored = { ...DEFAULT_SETTINGS, level: 'B1' as const };
+  const stored = { ...DEFAULT_SETTINGS, levels: { nl: 'B1' as const, en: 'B1' as const } };
 
   it('saves only what the reader changed', () => {
-    const draft = { ...stored, level: 'B2' as const, limits: { ...stored.limits, maxParagraphsPerPage: 5 } };
-    expect(settingsPatch(stored, draft)).toEqual({ level: 'B2', limits: { maxParagraphsPerPage: 5 } });
+    const draft = { ...stored, readingLanguages: ['en' as const], limits: { ...stored.limits, maxParagraphsPerPage: 5 } };
+    expect(settingsPatch(stored, draft)).toEqual({ readingLanguages: ['en'], limits: { maxParagraphsPerPage: 5 } });
     expect(settingsPatch(stored, stored)).toEqual({});
   });
 
   it('takes changes from another window and keeps the reader\'s own', () => {
-    const draft = { ...stored, level: 'B2' as const };
-    const elsewhere = { ...stored, level: 'A2' as const, helpLanguage: 'en' as const, limits: { ...stored.limits, monthlyBudgetUsd: 9 } };
-    expect(rebaseDraft(draft, stored, elsewhere)).toEqual({ ...elsewhere, level: 'B2' });
+    const draft = { ...stored, readingLanguages: ['en' as const] };
+    const elsewhere = { ...stored, levels: { nl: 'A2' as const, en: 'B1' as const }, helpLanguage: 'en' as const, limits: { ...stored.limits, monthlyBudgetUsd: 9 } };
+    expect(rebaseDraft(draft, stored, elsewhere)).toEqual({ ...elsewhere, readingLanguages: ['en'] });
   });
 
   it('saves the valid changes and leaves out a value with an error', () => {

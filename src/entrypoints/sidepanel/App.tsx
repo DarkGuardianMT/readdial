@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { localEngine } from '@/lib/local/local-engine';
-import { isSetupComplete, TEXT_SCALE } from '@/lib/settings/schema';
+import { isSetupComplete, TEXT_SCALE, type Level, type PageLanguage } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
+import { LanguagePicker } from './components/LanguagePicker';
 import { LevelPicker } from './components/LevelPicker';
 import { useEngineStatus } from './hooks/useLocalModel';
 import { useSettings, type SettingsState } from './hooks/useSettings';
 import { BackIcon, NotebookIcon, SettingsIcon } from './icons';
 import { UiTextProvider, useUiText } from './ui-text';
 import { NotebookView } from './views/NotebookView';
-import { ReaderView } from './views/ReaderView';
+import { ReaderView, type PageLanguageControl } from './views/ReaderView';
 import { SettingsView } from './views/SettingsView';
 
 
@@ -43,6 +44,16 @@ function Panel({ state }: { state: SettingsState }) {
   const t = useUiText();
   const engineKind = useEngineStatus().kind;
   const provider = state.status === 'ready' ? state.settings.provider : null;
+  // The article's language; without an article, the language whose level the top row shows.
+  const [page, setPage] = useState<PageLanguageControl | null>(null);
+  const [noArticleLanguage, setNoArticleLanguage] = useState<PageLanguage | null>(null);
+  const onPageLanguage = useCallback((next: PageLanguageControl | null) => setPage(next), []);
+  const headerLanguage: PageLanguage | null =
+    state.status !== 'ready'
+      ? null
+      : (page?.language ?? noArticleLanguage ?? state.settings.readingLanguages[0] ?? 'nl');
+  const setLevel = (language: PageLanguage, level: Level) =>
+    void updateSettings((current) => ({ levels: { ...current.levels, [language]: level } }));
 
   // With a cloud model in use, a local model need not stay in graphics memory.
   // A download that is still running goes on.
@@ -60,8 +71,16 @@ function Panel({ state }: { state: SettingsState }) {
             <BackIcon />
             {t.app.reader}
           </button>
-        ) : state.status === 'ready' ? (
-          <LevelPicker level={state.settings.level} onChange={(level) => void updateSettings({ level })} />
+        ) : state.status === 'ready' && headerLanguage !== null ? (
+          // The language of the page and the reader's level in it: each language has its own level.
+          <div className="reading-picker">
+            <LanguagePicker language={headerLanguage} onChange={page ? page.choose : setNoArticleLanguage} />
+            <LevelPicker
+              level={state.settings.levels[headerLanguage]}
+              label={t.app.levelIn(t.languages[headerLanguage])}
+              onChange={(level) => setLevel(headerLanguage, level)}
+            />
+          </div>
         ) : (
           <span />
         )}
@@ -103,6 +122,7 @@ function Panel({ state }: { state: SettingsState }) {
               localModels={state.localModels}
               setupComplete={isSetupComplete(state.settings, state.apiKey, state.localModels)}
               onOpenSettings={() => setView('settings')}
+              onPageLanguage={onPageLanguage}
             />
           </main>
           <main

@@ -35,7 +35,7 @@ describe('matchBlocks', () => {
 
 describe('cardContent', () => {
   const provider = { id: 'webllm', label: 'Local', sendsTextOffDevice: false, chat: async () => ({ text: '', model: 'local' }) } as ChatProvider;
-  const settings = { targetLanguage: 'nl', limits: { maxParagraphsPerPage: 40, maxCharsPerRequest: 2000 } } as never;
+  const settings = { language: 'nl', limits: { maxParagraphsPerPage: 40, maxCharsPerRequest: 2000 } } as never;
 
   it('says why nothing is simplified', () => {
     expect(cardContent(1, { states: {}, indices: [], provider: null }, settings, 'Allow it first.')).toEqual({
@@ -288,7 +288,7 @@ describe('picked texts', () => {
   });
 
   it('refuses text in another language and more texts than the page limit', () => {
-    const options = { targetLanguage: 'nl', maxPerPage: 2, anyLanguage: false };
+    const options = { readingLanguages: ['nl' as const], maxPerPage: 2, anyLanguage: false };
     const english =
       'The mayor said that the road will be closed for a month because the bridge is old and it has to be repaired before the winter.';
     const dutch =

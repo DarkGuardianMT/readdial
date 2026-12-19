@@ -6,7 +6,7 @@ import { useSimplification } from '@/entrypoints/sidepanel/hooks/useSimplificati
 import type { Article } from '@/lib/extract/types';
 import { answerKey, answersItem } from '@/lib/page-cards/kept-answers';
 import { allowCloudSite } from '@/lib/settings/cloud-sites';
-import { DEFAULT_SETTINGS, type Settings } from '@/lib/settings/schema';
+import { DEFAULT_SETTINGS, readingSettings, type ReadingSettings } from '@/lib/settings/schema';
 import { renderHook } from './render-hook';
 
 const TEXT = 'De gemeente sluit de weg in de zomer af, omdat de brug gerepareerd moet worden.';
@@ -18,7 +18,7 @@ const article: Article = {
   lang: 'nl',
   blocks: [{ kind: 'paragraph', text: TEXT }],
 };
-const settings: Settings = { ...DEFAULT_SETTINGS, provider: 'openrouter', model: 'vendor/model-a' };
+const settings = readingSettings({ ...DEFAULT_SETTINGS, provider: 'openrouter', model: 'vendor/model-a' }, 'nl');
 
 /** A request the panel sent, answered by the test. */
 interface Sent {
@@ -55,7 +55,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 30));
 const wait = () => act(settled);
 
 interface Props {
-  settings: Settings;
+  settings: ReadingSettings;
   apiKey: string;
 }
 const renderPanel = (props: Props) =>

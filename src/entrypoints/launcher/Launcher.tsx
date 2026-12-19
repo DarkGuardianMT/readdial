@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { browser, type Browser } from 'wxt/browser';
 import { formatUsd } from '@/lib/budget/format';
+import { choosePageLanguage } from '@/lib/extract/page-language';
 import { isRestrictedUrl } from '@/lib/extract/read-page';
 import { getLocalModel } from '@/lib/local/models';
 import { pageCardsOn, siteOf, startPageCards, stopPageCards } from '@/lib/page-cards/background-cards';
 import { LOCAL_READ, LOCAL_WARM, type LocalReadMessage } from '@/lib/page-cards/protocol';
 import { allowCloudSite, cloudSiteLabel } from '@/lib/settings/cloud-sites';
-import { LEVELS, type Settings } from '@/lib/settings/schema';
+import { LEVELS, type PageLanguage, type Settings } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { useCloudSites } from '../sidepanel/hooks/useCloudSites';
 import { useSettings } from '../sidepanel/hooks/useSettings';
@@ -41,6 +42,8 @@ function LauncherBody({ settings }: { settings: Settings }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const local = settings.provider === 'webllm';
+  /** The page's language: its level is the one shown. */
+  const [language, setLanguage] = useState<PageLanguage | null>(null);
 
   // A local model starts loading now, while the reader looks at this window (a few seconds).
   useEffect(() => {
@@ -48,13 +51,15 @@ function LauncherBody({ settings }: { settings: Settings }) {
   }, [local]);
 
   useEffect(() => {
+    // Once, when the window opens, with the reading languages of that moment.
     void browser.tabs.query({ active: true, currentWindow: true }).then(async ([active]) => {
       setTab(active ?? null);
+      setLanguage(await pageLanguage(active, settings.readingLanguages));
       setOn(active?.id !== undefined ? (await pageCardsOn(active.id, active.url)) !== null : false);
     });
   }, []);
 
-  if (sites === null || on === null) return null;
+  if (sites === null || on === null || language === null) return null;
   const url = tab?.url;
   const site = siteOf(url);
   const tabId = tab?.id;
@@ -75,7 +80,7 @@ function LauncherBody({ settings }: { settings: Settings }) {
     setError(null);
     try {
       if (allowFirst) await allowCloudSite(site);
-      await startPageCards(tabId, url);
+      await startPageCards(tabId, url, language ?? undefined);
       if (local) {
         // The background script reads the article and works through it.
         const read: LocalReadMessage = { type: LOCAL_READ, tabId };
@@ -137,7 +142,7 @@ function LauncherBody({ settings }: { settings: Settings }) {
       {/* The name and the level in one row: the window stays short. */}
       <div className="launcher-top">
         <h1>ReadDial</h1>
-        <LevelButtons settings={settings} />
+        <LevelButtons settings={settings} language={language} />
       </div>
       {body}
       {error && (
@@ -150,22 +155,57 @@ function LauncherBody({ settings }: { settings: Settings }) {
   );
 }
 
-function LevelButtons({ settings }: { settings: Settings }) {
+/**
+ * The page's language, to show the level in it, read from the page's words.
+ * With one reading language there is nothing to find.
+ */
+async function pageLanguage(tab: Tab | undefined, reading: Settings['readingLanguages']): Promise<PageLanguage> {
+  const first = reading[0] ?? 'nl';
+  const site = siteOf(tab?.url);
+  if (reading.length < 2 || tab?.id === undefined || !tab.url || !site || isRestrictedUrl(tab.url)) return first;
+  try {
+    const [injection] = await browser.scripting.executeScript({
+      target: { tabId: tab.id },
+      // The article, when the page marks it, without menus; a few thousand characters are plenty.
+      func: () => ({
+        lang: document.documentElement.lang || '',
+        text: (document.querySelector('article') ?? document.querySelector('main') ?? document.body)?.innerText.slice(0, 6000) ?? '',
+      }),
+    });
+    const page = injection?.result as { lang: string; text: string } | undefined;
+    if (!page) return first;
+    const choice = choosePageLanguage(page.text, page.lang, reading);
+    return choice.language;
+  } catch {
+    return first; // ReadDial may not read this tab.
+  }
+}
+
+/** The level in the page's language; with two reading languages, the language is named. */
+function LevelButtons({ settings, language }: { settings: Settings; language: PageLanguage }) {
   const t = useUiText();
-  return (
-    <div className="segmented" role="radiogroup" aria-label={t.app.level}>
+  const name = t.languages[language];
+  const buttons = (
+    <div className="segmented" role="radiogroup" aria-label={t.app.levelIn(name)}>
       {LEVELS.map((level) => (
         <label key={level} className="segment">
           <input
             type="radio"
             name="level"
             value={level}
-            checked={settings.level === level}
-            onChange={() => void updateSettings({ level })}
+            checked={settings.levels[language] === level}
+            onChange={() => void updateSettings((current) => ({ levels: { ...current.levels, [language]: level } }))}
           />
           <span>{level}</span>
         </label>
       ))}
+    </div>
+  );
+  if (settings.readingLanguages.length < 2) return buttons;
+  return (
+    <div className="launcher-level">
+      <span className="launcher-language">{name}</span>
+      {buttons}
     </div>
   );
 }

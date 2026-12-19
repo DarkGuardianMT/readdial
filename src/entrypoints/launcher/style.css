@@ -37,6 +37,23 @@ body {
   flex: none;
 }
 
+/* With two reading languages: the page's language before its level. */
+.launcher-level {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.launcher-language {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .launcher .notice {
   display: flex;
   flex-direction: column;

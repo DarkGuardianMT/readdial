@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOCAL_MODELS } from '@/lib/local/models';
 import {
+  readingSettings,
   DEFAULT_SETTINGS,
   hasErrors,
   isSetupComplete,
@@ -76,11 +77,44 @@ describe('withDefaults', () => {
   });
 
   it('fills in fields missing from older saved settings', () => {
-    const merged = withDefaults({ level: 'A2', limits: { monthlyBudgetUsd: 5 } as Settings['limits'] });
-    expect(merged.level).toBe('A2');
+    const merged = withDefaults({ textSize: 'large', limits: { monthlyBudgetUsd: 5 } as Settings['limits'] });
+    expect(merged.textSize).toBe('large');
     expect(merged.limits.monthlyBudgetUsd).toBe(5);
     expect(merged.limits.maxCharsPerRequest).toBe(DEFAULT_SETTINGS.limits.maxCharsPerRequest);
     expect(merged.helpLanguage).toBe(DEFAULT_SETTINGS.helpLanguage);
+  });
+
+  it('reads both languages at B1 on a new install', () => {
+    expect(withDefaults(null)).toMatchObject({ readingLanguages: ['nl', 'en'], levels: { nl: 'B1', en: 'B1' } });
+  });
+
+  it('keeps Dutch only, at the same level, for settings saved before English', () => {
+    const old = { targetLanguage: 'nl', level: 'A2', helpLanguage: 'en' } as never;
+    const merged = withDefaults(old);
+    expect(merged.readingLanguages).toEqual(['nl']);
+    expect(merged.levels).toEqual({ nl: 'A2', en: 'B1' });
+    expect(merged.helpLanguage).toBe('en');
+    // The old fields are not written back.
+    expect(merged).not.toHaveProperty('targetLanguage');
+    expect(merged).not.toHaveProperty('level');
+    // Saved settings without any language field were Dutch too.
+    expect(withDefaults({ textSize: 'large' }).readingLanguages).toEqual(['nl']);
+  });
+
+  it('keeps known reading languages in order, never none, and known levels only', () => {
+    expect(withDefaults({ readingLanguages: ['en', 'nl', 'en'] }).readingLanguages).toEqual(['nl', 'en']);
+    expect(withDefaults({ readingLanguages: ['en'] }).readingLanguages).toEqual(['en']);
+    expect(withDefaults({ readingLanguages: ['de'] as never }).readingLanguages).toEqual(['nl']);
+    expect(withDefaults({ readingLanguages: [] }).readingLanguages).toEqual(['nl']);
+    expect(withDefaults({ levels: { nl: 'C1', en: 'A2' } as never }).levels).toEqual({ nl: 'B1', en: 'A2' });
+    // Never stored: the page's language belongs to ReadingSettings only.
+    expect(withDefaults({ language: 'en' } as never)).not.toHaveProperty('language');
+  });
+
+  it('gives each page the level of its language', () => {
+    const settings = withDefaults({ readingLanguages: ['nl', 'en'], levels: { nl: 'A2', en: 'B2' } });
+    expect(readingSettings(settings, 'en')).toMatchObject({ language: 'en', level: 'B2' });
+    expect(readingSettings(settings, 'nl')).toMatchObject({ language: 'nl', level: 'A2' });
   });
 
   it('keeps a known text size and falls back to normal for an unknown one', () => {

@@ -6,7 +6,7 @@ import type { Article } from '@/lib/extract/types';
 import { PAGE_CARDS_PORT, isPageToPanel, type CardContent, type CardHelp, type PanelToPage } from '@/lib/page-cards/protocol';
 import { cardHelp, phraseIndexAt } from '@/lib/page-cards/help';
 import { sentenceAt, wordAt } from '@/lib/phrases/locate';
-import type { Settings } from '@/lib/settings/schema';
+import type { ReadingSettings } from '@/lib/settings/schema';
 import { uiText } from '@/lib/i18n';
 import type { PhraseHelp } from './usePhraseHelp';
 import type { Simplification } from './useSimplification';
@@ -50,7 +50,7 @@ export interface PageCards {
 export function usePageCards(
   article: Article | null,
   simplification: Simplification,
-  settings: Settings,
+  settings: ReadingSettings,
   phraseHelp: PhraseHelp,
   blockedReason: string | null,
 ): PageCards {
@@ -240,7 +240,7 @@ export function usePageCards(
   };
 }
 
-function cardLabel(settings: Settings, simplification: Simplification): string {
+function cardLabel(settings: ReadingSettings, simplification: Simplification): string {
   const t = uiText();
   return t.card.label(settings.level, simplification.provider?.sendsTextOffDevice ? t.card.cloud : t.card.onThisComputer);
 }
@@ -249,7 +249,7 @@ function cardLabel(settings: Settings, simplification: Simplification): string {
 export function cardContent(
   index: number,
   simplification: Pick<Simplification, 'states' | 'indices' | 'provider'>,
-  settings: Pick<Settings, 'targetLanguage' | 'limits'>,
+  settings: Pick<ReadingSettings, 'language' | 'limits'>,
   blockedReason: string | null,
   /** For a text the reader picked on the page: why it is not simplified, or null. */
   pickRefusal?: string | null,
@@ -270,7 +270,7 @@ export function cardContent(
       return {
         kind: 'done',
         text: state.text,
-        lang: settings.targetLanguage,
+        lang: settings.language,
         help: null,
       };
     case 'error':
