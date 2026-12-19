@@ -145,7 +145,7 @@ The evaluation scripts and how to run them are described in
 ## Known limits
 
 - Reads Dutch and English; help in Turkish or English. English was measured
-  less than Dutch, and English help on English pages not at all
+  less than Dutch, and English help on English pages only once, in the cloud
   ([docs/evaluation.md](docs/evaluation.md)).
 - Local models sometimes change the meaning. Check the original when it matters:
   most wrong numbers are caught and such an answer is not shown, but a changed negation or

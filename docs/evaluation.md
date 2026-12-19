@@ -81,6 +81,13 @@ click (16 against 17): "in which case", clicked on "in", which appears three
 times in that sentence. Asked four times each, v2 found it 3 times and v3 once;
 that may be noise or a small cost of the new rule.
 
+English help on English pages adds a rule to the phrase prompt: no translation,
+plain English words. On the English phrase sentences (Gemma 4 31B, B1, one run)
+no answer explained a phrase with itself; meanings scored 25 of 36 without a
+click and 29 of 36 with one. The points lost are mostly phrases built from easy
+words that were not marked ("in which case", "go out to work"), as with
+Turkish help; "as long as" and "provided" became a plain "if".
+
 **Tried and left out:** Mistral Small 3.2 and Gemini 3.1 Flash Lite (cloud,
 meaning errors); Qwen3 4B (local, simplified little and changed digits);
 Ministral 3 3B (local, garbled output with WebLLM 0.2.89).
@@ -97,7 +104,7 @@ Ministral 3 3B (local, garbled output with WebLLM 0.2.89).
   On the test split Gemma 4 31B also turned a possibility into a fact twice
   (nl-009, nl-026). A new test set split by article is planned.
 - **Mostly B1 and Turkish:** A2 was measured once for the cloud model (above).
-  B2 and English help work the same way but have no scores.
+  B2 has no scores; English help was scored once, on English pages only.
 - **Not the full product:** each paragraph and sentence was sent on its own,
   without the clicked position or the rest of the page.
 
