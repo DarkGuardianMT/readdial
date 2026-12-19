@@ -55,6 +55,17 @@ in each language, and sentences grew from about 8 to 9–12 words. Claude Haiku
 5.5 made none with v5, run through the Claude CLI rather than OpenRouter. Each
 was one run. The English set is described in [eval/README.md](../eval/README.md#english-set).
 
+**Names in phrase help (cloud, 2026-12-19):** a reader who clicked "Google
+Workspace" got it translated word by word, with no explanation. Prompt v2 also
+says to skip names, so a clicked name was often not explained at all. Phrase
+prompt v3 keeps a name as written, adds a few words on what it is ("Belastingdienst
+(Vergi Dairesi)"), and lists a name only when it was clicked. On 7 clicked names
+(`eval/data/phrases-names-dev.jsonl`: people, government bodies, products),
+Gemma 4 31B explained 3 with v2 and 7 with v3, all 7 correct. On the 15 phrase
+sentences, with and without a click, v3 still found all 18 expected phrases and
+listed no extra names; the meanings differed only by wording. One run each.
+Local models keep v2: v3 was not measured with them.
+
 **Tried and left out:** Mistral Small 3.2 and Gemini 3.1 Flash Lite (cloud,
 meaning errors); Qwen3 4B (local, simplified little and changed digits);
 Ministral 3 3B (local, garbled output with WebLLM 0.2.89).

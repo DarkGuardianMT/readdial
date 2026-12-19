@@ -193,14 +193,36 @@ export function PHRASE_PROMPT_V2(input: PhrasePromptInput): string {
   return PHRASE_PROMPT_V1(input).replace('\n\nAnswer with JSON only', `\n10. ${PAGE_TEXT_RULE}\n\nAnswer with JSON only`);
 }
 
+/**
+ * Version 3: version 2, and names are not translated. A reader who clicked
+ * "Google Workspace" got "Google Çalışma Alanı" and no explanation; a name
+ * is now kept as written, with a few words on what it is.
+ */
+export function PHRASE_PROMPT_V3(input: PhrasePromptInput): string {
+  const help = HELP_LANGUAGES.find((lang) => lang.code === input.helpLanguage)?.label ?? input.helpLanguage;
+  return PHRASE_PROMPT_V2(input).replace(
+    '\n\nAnswer with JSON only',
+    `\n11. Names of people, organisations, companies, products and places are not translated. List a name only when the reader clicked it (rule 3). For a name, "lemma" is the name as written, "meaning" is the name as written followed by a few ${help} words in brackets saying what it is, and "explanation" says in one short ${help} sentence what it is or does.\n\nAnswer with JSON only`,
+  );
+}
+
 export const PHRASE_PROMPTS = {
   v1: PHRASE_PROMPT_V1,
   v2: PHRASE_PROMPT_V2,
+  v3: PHRASE_PROMPT_V3,
 } as const;
 
 export type PhrasePromptVersion = keyof typeof PHRASE_PROMPTS;
 export const PHRASE_PROMPT_VERSIONS = Object.keys(PHRASE_PROMPTS) as PhrasePromptVersion[];
-export const LATEST_PHRASE_PROMPT_VERSION: PhrasePromptVersion = 'v2';
+export const LATEST_PHRASE_PROMPT_VERSION: PhrasePromptVersion = 'v3';
+
+/** The local models stay on the version measured with them; v3 was measured in the cloud only. */
+export const LOCAL_PHRASE_PROMPT_VERSION: PhrasePromptVersion = 'v2';
+
+/** The paragraph prompt for a provider (the clicked-word prompt of a local model has no versions yet). */
+export function phrasePromptVersionFor(providerId: string): PhrasePromptVersion {
+  return providerId === 'webllm' ? LOCAL_PHRASE_PROMPT_VERSION : LATEST_PHRASE_PROMPT_VERSION;
+}
 
 export function isPhrasePromptVersion(value: string): value is PhrasePromptVersion {
   return Object.hasOwn(PHRASE_PROMPTS, value);

@@ -225,7 +225,7 @@ describe('hostPageCards', () => {
       );
       expect(sent.at(-2)).toMatchObject({ content: { help: { looking: true } } });
       expect(analyze).toHaveBeenCalledTimes(1);
-      expect(analyze.mock.calls[0]?.[2]).toMatchObject({ focus: at('fiets'), helpLanguage: 'tr', priority: 'user' });
+      expect(analyze.mock.calls[0]?.[2]).toMatchObject({ focus: at('fiets'), helpLanguage: 'tr', priority: 'user', promptVersion: 'v3' });
 
       const before = sent.length;
       send({ type: 'word', index: 0, offset: at('fiets') });

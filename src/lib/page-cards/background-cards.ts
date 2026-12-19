@@ -27,7 +27,7 @@ import { answerKey, answersItem } from './kept-answers';
 import { analyzePhrases, type LocatedPhrase } from '../phrases/analyze';
 import { explainClicked, type ClickedOptions, type TranslateText } from '../phrases/clicked';
 import { mergePhrases, sentenceSpanAt, wordAt } from '../phrases/locate';
-import { LATEST_PHRASE_PROMPT_VERSION } from '../phrases/prompts';
+import { phrasePromptVersionFor } from '../phrases/prompts';
 import { createGuardedProvider } from '../providers/guarded-provider';
 import { atomically } from '../settings/atomic';
 import { cloudSource, loadCloudSites } from '../settings/cloud-sites';
@@ -93,7 +93,7 @@ export function siteOf(url: string | undefined): string | null {
 
 /** Phrases depend on the help language, the level, the model and the prompt, and on the simplified text. */
 export function phrasesKey(settings: Settings, site: string, text: string): string {
-  const run = `${settings.helpLanguage}|${settings.level}|${activeModelKey(settings)}|${LATEST_PHRASE_PROMPT_VERSION}`;
+  const run = `${settings.helpLanguage}|${settings.level}|${activeModelKey(settings)}|${phrasePromptVersionFor(settings.provider)}`;
   return `${run}\n${site}\n${text}`;
 }
 
@@ -697,7 +697,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
             mayStillSend: () => !controller.signal.aborted && settingsVersion === version,
           }),
           text,
-          { ...asking, focus: word.start },
+          { ...asking, focus: word.start, promptVersion: phrasePromptVersionFor(settings.provider) },
           known,
         ).then((result) => result.phrases);
     lookups.set(key, lookup);

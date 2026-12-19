@@ -3,7 +3,7 @@ import type { Article } from '@/lib/extract/types';
 import { analyzePhrases, type LocatedPhrase } from '@/lib/phrases/analyze';
 import { analyzeViaEnglish, explainClicked, type TranslateText } from '@/lib/phrases/clicked';
 import { mergePhrases } from '@/lib/phrases/locate';
-import { LATEST_PHRASE_PROMPT_VERSION } from '@/lib/phrases/prompts';
+import { phrasePromptVersionFor } from '@/lib/phrases/prompts';
 import type { ChatProvider } from '@/lib/providers/types';
 import { activeModelKey, type Settings } from '@/lib/settings/schema';
 import { describeSimplifyError } from '@/lib/simplify/queue';
@@ -64,7 +64,8 @@ export function usePhraseHelp(
   const viaChrome = wordFirst && helpLanguage !== 'en' && sentences !== null;
   const model = activeModelKey(settings);
   const way = viaChrome ? 'chrome' : 'model';
-  const keyFor = (text: string) => `${model}|${helpLanguage}|${level}|${LATEST_PHRASE_PROMPT_VERSION}|${way}|${text}`;
+  const promptVersion = phrasePromptVersionFor(settings.provider);
+  const keyFor = (text: string) => `${model}|${helpLanguage}|${level}|${promptVersion}|${way}|${text}`;
 
   /**
    * Phrases of a whole paragraph, new ones only. Through Chrome when it is
@@ -78,7 +79,7 @@ export function usePhraseHelp(
     priority: 'user' | 'background',
     focus?: number,
   ): Promise<LocatedPhrase[]> => {
-    const options = { level, language: targetLanguage, helpLanguage, focus, signal, priority };
+    const options = { level, language: targetLanguage, helpLanguage, focus, signal, priority, promptVersion };
     if (sentences && viaChrome) {
       let translatorFailed = false;
       const translate: TranslateText = (input, from, to) =>

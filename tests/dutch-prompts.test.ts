@@ -11,6 +11,7 @@ import {
   CLICKED_PHRASE_PROMPT_V1,
   PHRASE_PROMPT_VERSIONS,
   PHRASE_PROMPTS,
+  phrasePromptVersionFor,
   PICK_MEANING_PROMPT_V1,
   SPLIT_VERB_CHECK_PROMPT_V1,
 } from '@/lib/phrases/prompts';
@@ -37,6 +38,16 @@ describe('Dutch prompts', () => {
     const v6 = SIMPLIFY_PROMPTS.v6('A2', 'nl');
     expect(v6).toContain('Simplifying is not shortening');
     expect(v6).toContain('4. Keep every negation');
+  });
+
+  it('phrase prompt v3 is v2 with the rule on names, for the cloud only', () => {
+    const input = { level: 'B1' as const, language: 'nl' as const, helpLanguage: 'tr' as const };
+    const v2 = PHRASE_PROMPTS.v2(input);
+    const v3 = PHRASE_PROMPTS.v3(input);
+    expect(v3.startsWith(v2.slice(0, v2.indexOf('\n\nAnswer with JSON only')))).toBe(true);
+    expect(v3).toContain('11. Names of people, organisations, companies, products and places are not translated.');
+    expect(phrasePromptVersionFor('openrouter')).toBe('v3');
+    expect(phrasePromptVersionFor('webllm')).toBe('v2');
   });
 
   it('phrase prompts are unchanged', async () => {
