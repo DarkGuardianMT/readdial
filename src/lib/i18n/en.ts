@@ -369,7 +369,7 @@ export const en = {
       'Your word notebook: every phrase you looked up, with its meaning, its sentences and the site each one was on (not the article’s address). It never leaves this computer. Delete one word in the notebook, or all of it here.',
     keptModels: (count: number, list: string) => `Local model${count === 1 ? '' : 's'}: ${list}. Remove them under Model.`,
     notSaved:
-      'Apart from the word notebook, ReadDial does not save the pages you read or the answers: they are gone when the panel closes. What you sent to OpenRouter or Google is kept by their own rules.',
+      'Apart from the word notebook, ReadDial does not save the pages you read. The answers stay in memory only, never on disk, until Chrome closes: at most the last 200, each with its site, so the help on the page still shows them after the panel closes. Forget removes the ones the cloud made for that site. What you sent to OpenRouter or Google is kept by their own rules.',
     deleteNotebook: 'Delete notebook',
     deleteNotebookAsk: (count: number) => `Delete all ${plural(count, 'word', 'words')} in the notebook? This cannot be undone.`,
     deleteNotebookYes: 'Yes, delete',

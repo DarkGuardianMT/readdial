@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Article } from '@/lib/extract/types';
-import { keptAnswer } from '@/lib/page-cards/kept-answers';
+import { keepAnswer, keptAnswer } from '@/lib/page-cards/kept-answers';
 import { pickIndex, pickRefusal } from '@/lib/page-cards/picks';
 import { NOTHING_SENT, type SentText } from '@/lib/providers/counting-provider';
 import { createGuardedProvider } from '@/lib/providers/guarded-provider';
@@ -184,7 +184,7 @@ export function useSimplification(
       cacheRef.current.set(article, perArticle);
     }
     const cache = perArticle;
-    // For the answers the small window already made (see kept-answers.ts).
+    // For the answers kept in storage.session, by the small window and by this panel (see kept-answers.ts).
     const runSettings = settings;
 
     // Keep finished paragraphs; everything else is simplified (again).
@@ -223,6 +223,11 @@ export function useSimplification(
           signal,
           priority,
         });
+        // Kept for the cards on the page once the panel closes, and for the small window.
+        // Not a stopped answer (it may be half a text), not pasted text (no site).
+        if (site !== null && !signal.aborted) {
+          await keepAnswer(runSettings, site, text, result.text).catch(() => {});
+        }
         return result.text;
       },
       onChange: (index, state) => {

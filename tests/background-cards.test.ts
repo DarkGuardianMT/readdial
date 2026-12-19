@@ -14,13 +14,16 @@ import {
   answersOfSites,
   explainLocalWord,
   hostPageCards,
+  keepAfterPanel,
   phrasesKey,
   rememberAnswer,
   siteOf,
   type HostOptions,
+  type TabCards,
 } from '@/lib/page-cards/background-cards';
+import { keepAnswer } from '@/lib/page-cards/kept-answers';
 import { loadNotebook } from '@/lib/notebook/store';
-import { PAGE_CARDS_BACKGROUND_PORT, isBackgroundCardsCommand, type PanelToPage } from '@/lib/page-cards/protocol';
+import { PAGE_CARDS_BACKGROUND_PORT, isBackgroundCardsCommand, isPageToPanel, type PanelToPage } from '@/lib/page-cards/protocol';
 import { locatePhrases } from '@/lib/phrases/locate';
 import { allowCloudSite } from '@/lib/settings/cloud-sites';
 import { DEFAULT_SETTINGS, readingSettings, toolbarOpensWindow, withDefaults } from '@/lib/settings/schema';
@@ -518,5 +521,100 @@ describe('the local model ahead of the reader', () => {
     expect(phrases.map((phrase) => phrase.meaning)).toEqual(['bicycle']);
     expect(translate).not.toHaveBeenCalled();
     expect(provider.chat).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the cards after the side panel closed', () => {
+  const page = 'https://www.nos.nl/artikel/1';
+  const site = 'https://www.nos.nl';
+  let executeScript: ReturnType<typeof vi.fn>;
+  const blocks = Array.from({ length: 6 }, (_, n) => `${DUTCH} (${n})`);
+
+  beforeEach(async () => {
+    fakeBrowser.reset();
+    // The page script answers startBackground; the article script returns the page.
+    executeScript = vi.fn(async (injection: { func?: unknown; files?: string[] }) => {
+      if (injection.func) return [{ result: true }];
+      if (injection.files?.includes('/extract-article.js')) {
+        return [{ result: { ok: true, title: 't', html: '<p></p>', lang: 'nl', siteName: null, url: page } }];
+      }
+      return [{}];
+    });
+    (fakeBrowser as unknown as { scripting: unknown }).scripting = { executeScript };
+    await updateSettings({ provider: 'openrouter', model: 'google/gemma-4-31b-it' });
+    await saveApiKey('sk-test');
+    await allowCloudSite(site);
+  });
+
+  const tabState = async () =>
+    ((await fakeBrowser.storage.session.get('pageCards')).pageCards as Record<number, TabCards> | undefined)?.[7];
+
+  it('only takes a page language it knows', () => {
+    expect(isPageToPanel({ type: 'keep' })).toBe(true);
+    expect(isPageToPanel({ type: 'keep', language: 'en' })).toBe(true);
+    expect(isPageToPanel({ type: 'keep', language: 'xx' })).toBe(false);
+  });
+
+  it('turns the small window’s help on in the tab, in the page’s language, when the page says the panel closed', async () => {
+    const { port, send } = fakePort(page);
+    hostPageCards(port, {});
+    send({ type: 'keep', language: 'en' });
+    await vi.waitFor(async () => expect(await tabState()).toMatchObject({ url: page, site, provider: 'openrouter', language: 'en' }));
+    // The cloud starts nothing by itself: the article is not read.
+    expect(executeScript.mock.calls.some(([injection]) => injection.files?.includes('/extract-article.js'))).toBe(false);
+  });
+
+  it('shows what the panel simplified without asking again', async () => {
+    const { port, sent, send } = fakePort(page);
+    const simplify = vi.fn();
+    expect(await keepAfterPanel(7, page, 'nl')).toBe(true);
+    // What the side panel kept (useSimplification).
+    await keepAnswer(cloud, site, DUTCH, 'Wat het panel maakte.');
+    hostPageCards(port, { simplify: simplify as never, createProvider: (() => ({})) as never });
+    send({ type: 'pick', text: DUTCH });
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'done', text: 'Wat het panel maakte.' } }));
+    expect(simplify).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the help on the page is off, on a site the cloud may not use, or without a site', async () => {
+    await updateSettings({ pageHelp: false });
+    expect(await keepAfterPanel(7, page, 'nl')).toBe(false);
+    await updateSettings({ pageHelp: true });
+    expect(await keepAfterPanel(7, 'https://www.ad.nl/nieuws/1', 'nl')).toBe(false);
+    expect(await keepAfterPanel(7, 'file:///C:/artikel.html', 'nl')).toBe(false);
+    expect(executeScript).not.toHaveBeenCalled();
+    expect(await tabState()).toBeUndefined();
+  });
+
+  it('gives up quietly when ReadDial may not reach the tab any more', async () => {
+    executeScript.mockRejectedValue(new Error('Cannot access contents of the page.'));
+    expect(await keepAfterPanel(7, page, 'nl')).toBe(false);
+    expect(await tabState()).toBeUndefined();
+  });
+
+  it('with the local model, starts no work the panel already did, and goes on once the reader clicks', async () => {
+    await updateSettings({ provider: 'webllm' });
+    await fakeBrowser.storage.local.set({ downloadedModels: [DEFAULT_SETTINGS.localModel] });
+    const local = readingSettings({ ...DEFAULT_SETTINGS, provider: 'webllm' }, 'nl');
+    // The panel did the first paragraphs and kept them.
+    for (const text of blocks.slice(0, AUTO_FIRST_PARAGRAPHS)) await keepAnswer(local, site, text, `Sade: ${text}`);
+    const simplify = vi.fn(async (_provider: unknown, text: string) => ({ text: `Sade: ${text}`, model: 'm', promptVersion: 'v2' }));
+    const options: HostOptions = {
+      simplify: simplify as never,
+      createLocalProvider: vi.fn(() => ({})) as never,
+      articleBlocks: async () => ({ blocks: blocks.map((text) => ({ kind: 'paragraph' as const, text })), list: false }),
+    };
+    expect(await keepAfterPanel(7, page, 'nl', options)).toBe(true);
+    expect(await tabState()).toMatchObject({ blocks, auto: 'first', language: 'nl' });
+    await settle();
+    await settle();
+    expect(simplify).not.toHaveBeenCalled();
+
+    // A click on a paragraph: the work ahead goes on after it.
+    const { port, sent, send } = fakePort(page);
+    hostPageCards(port, options);
+    send({ type: 'open', index: 1 });
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'done', text: `Sade: ${blocks[1]}` } }));
+    await vi.waitFor(() => expect(simplify).toHaveBeenCalledTimes(blocks.length - AUTO_FIRST_PARAGRAPHS));
   });
 });

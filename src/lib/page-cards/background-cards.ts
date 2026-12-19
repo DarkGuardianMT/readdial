@@ -3,7 +3,9 @@
 // side panel does otherwise, for the texts the reader clicks: it simplifies
 // them, and with the cloud model explains a word clicked in the card, under
 // the same rules (the site's cloud consent, read again right before each
-// request; the monthly budget; Forget).
+// request; the monthly budget; Forget). It also takes over when the side panel
+// closes while its help is on in a tab (keepAfterPanel, 19 Dec 2026), so the
+// paragraphs the panel simplified stay on the page a click away.
 //
 // With the cloud model only clicked texts are simplified. The local model runs
 // in a hidden page (src/lib/local/offscreen-client.ts) and costs nothing, so
@@ -25,7 +27,7 @@ import { choosePageLanguage, pickedTextLanguage } from '../extract/page-language
 import { isSimplifiable, normalizeWhitespace, type Block } from '../extract/paragraphs';
 import type { PageExtractResult } from '../extract/types';
 import { articleBlocks, createOffscreenProvider, translateText } from '../local/offscreen-client';
-import { answerKey, answersItem } from './kept-answers';
+import { MAX_ANSWERS, answerKey, answersItem, keepAnswer, rememberAnswer } from './kept-answers';
 import { analyzePhrases, type LocatedPhrase } from '../phrases/analyze';
 import { explainClicked, type ClickedOptions, type TranslateText } from '../phrases/clicked';
 import { mergePhrases, sentenceSpanAt, wordAt } from '../phrases/locate';
@@ -98,10 +100,7 @@ const tabsItem = storage.defineItem<CardsByTab>('session:pageCards', { fallback:
 /** Phrases explained in simplified texts, oldest first: [key, phrases]. */
 const phrasesItem = storage.defineItem<[string, LocatedPhrase[]][]>('session:pageCardPhrases', { fallback: [] });
 
-export { answerKey };
-
-/** How many simplified texts, and how many texts' phrases, are kept, for all tabs together. */
-export const MAX_ANSWERS = 200;
+export { MAX_ANSWERS, answerKey, rememberAnswer };
 
 // --- Pure parts, unit-tested ------------------------------------------------
 
@@ -116,13 +115,6 @@ export function siteOf(url: string | undefined): string | null {
 export function phrasesKey(settings: ReadingSettings, site: string, text: string): string {
   const run = `${settings.helpLanguage}|${settings.language}|${settings.level}|${activeModelKey(settings)}|${phrasePromptVersionFor(settings.provider)}`;
   return `${run}\n${site}\n${text}`;
-}
-
-/** Adds an answer as the newest one, keeping at most `max`. */
-export function rememberAnswer<T>(answers: [string, T][], key: string, value: T, max = MAX_ANSWERS): [string, T][] {
-  const next = answers.filter(([known]) => known !== key);
-  next.push([key, value]);
-  return next.slice(Math.max(0, next.length - max));
 }
 
 /** Only the answers from sites that are still allowed. */
@@ -275,6 +267,36 @@ export async function onTabLoaded(tabId: number, tab: Browser.tabs.Tab): Promise
   }
   // Came back by itself: the local model does the first paragraphs only, until the reader starts.
   if (state?.provider === 'webllm') await readArticle(tabId, 'first');
+}
+
+/**
+ * The side panel closed while its help was on in this tab (the page says so,
+ * see keepWithoutPanel in src/entrypoints/page-cards.ts): the small window's
+ * help takes over, so what the panel simplified (kept in storage.session)
+ * stays a click away. Only with the help on the page turned on, on a page with
+ * a site, and for the cloud on a site the reader allowed. The local model
+ * starts no new work by itself: it only marks the article (the first
+ * paragraphs, which the panel most likely did), and goes ahead of the reader
+ * once the reader clicks a paragraph. Returns whether the help is on.
+ */
+export async function keepAfterPanel(
+  tabId: number,
+  url: string,
+  language: PageLanguage | undefined,
+  options: HostOptions = {},
+): Promise<boolean> {
+  const site = siteOf(url);
+  if (!site) return false;
+  const [settings, sites] = await Promise.all([loadSettings(), loadCloudSites()]);
+  if (!settings.pageHelp) return false;
+  if (settings.provider !== 'webllm' && !sites.includes(site)) return false;
+  try {
+    await startPageCards(tabId, url, language);
+  } catch {
+    return false; // ReadDial may not reach this tab any more, or it shows another page now.
+  }
+  if (settings.provider === 'webllm') await readArticle(tabId, 'first', options);
+  return true;
 }
 
 export function onTabRemoved(tabId: number): Promise<void> {
@@ -449,9 +471,7 @@ async function answerText(
       signal,
       priority,
     });
-    await atomically('pageCardAnswers', async () =>
-      answersItem.setValue(rememberAnswer(await answersItem.getValue(), key, result.text)),
-    );
+    await keepAnswer(settings, site, text, result.text);
     return result.text;
   })();
   answering.set(key, work);
@@ -538,6 +558,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     else if (message.type === 'retry') void whileBusy(simplify(message.index));
     else if (message.type === 'word') void whileBusy(explain(message.index, message.offset));
     else if (message.type === 'reached') void whileBusy(readerReached(tabId, url, message.index, options));
+    else if (message.type === 'keep') void whileBusy(keepAfterPanel(tabId, url, message.language, options));
   });
 
   /** The last word the reader clicked: only its card is shown, an older lookup's is not. */

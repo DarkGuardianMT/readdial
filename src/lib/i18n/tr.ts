@@ -372,7 +372,7 @@ export const tr: UiText = {
       'Kelime defterin: baktığın her ifade, anlamı, cümleleri ve her cümlenin geçtiği site (haberin adresi değil). Bu bilgisayardan hiç çıkmaz. Tek kelimeyi defterde, hepsini burada silebilirsin.',
     keptModels: (_count, list) => `Yerel model: ${list}. Model bölümünden kaldırabilirsin.`,
     notSaved:
-      'Kelime defteri dışında ReadDial okuduğun sayfaları ve cevapları kaydetmez: panel kapanınca giderler. OpenRouter’a veya Google’a gönderdiklerin onların kurallarına göre saklanır.',
+      'Kelime defteri dışında ReadDial okuduğun sayfaları kaydetmez. Cevaplar Chrome kapanana kadar sadece bellekte kalır, diske yazılmaz: en çok son 200 cevap, her biri sitesiyle; böylece panel kapanınca da sayfadaki kartlar onları gösterir. Unut, o site için bulutun yaptıklarını siler. OpenRouter’a veya Google’a gönderdiklerin onların kurallarına göre saklanır.',
     deleteNotebook: 'Defteri sil',
     deleteNotebookAsk: (count) => `Defterdeki ${count} kelimenin hepsi silinsin mi? Bu geri alınamaz.`,
     deleteNotebookYes: 'Evet, sil',

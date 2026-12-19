@@ -84,7 +84,8 @@ ReadDial has no server. What it keeps stays in your browser
 | Your OpenRouter key | Kept in this browser, sent only to OpenRouter. |
 | Settings, spending, allowed sites and the language of each | This browser only. |
 | Word notebook: the phrases you looked up, their meanings and sentences, and the site of each sentence (not the article's address) | This browser only; it never leaves your computer. Delete single words in the notebook, or all of it in Settings → Privacy. |
-| The pages you read and the answers | ReadDial keeps them in memory only: until the panel closes, or for help without the panel until Chrome closes. |
+| The pages you read | In memory only: while the panel is open, or for the help on the page until Chrome closes. |
+| The answers (simplified paragraphs, explained phrases) | In memory only, until Chrome closes: at most the last 200, each with its site, so the help on the page still shows them after the panel closes. Forget removes the ones the cloud made for that site. |
 
 ReadDial reads a page when you click its toolbar button. While its panel stays
 open, it also reads the next articles you open in that tab on the same site, and

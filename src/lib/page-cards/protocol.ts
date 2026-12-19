@@ -2,6 +2,8 @@
 // page (src/entrypoints/page-cards.ts). The panel opens the connection with
 // tabs.connect, so only the one tab that was read takes part.
 
+import { isPageLanguage, type PageLanguage } from '../settings/schema';
+
 export const PAGE_CARDS_PORT = 'readdial-page-cards';
 
 // Without the side panel ("Simplify this page" in the small window), the page
@@ -64,7 +66,8 @@ export type CardContent =
   | { kind: 'not-simplified'; reason: string };
 
 export type PanelToPage =
-  | { type: 'init'; url: string; blocks: { index: number; text: string }[] }
+  /** `language`: the page's, so the cards can go on in it once the panel closes. */
+  | { type: 'init'; url: string; blocks: { index: number; text: string }[]; language?: PageLanguage }
   | { type: 'card'; index: number; label: string; content: CardContent }
   /** The index the panel gave to a text the reader picked; its card follows. */
   | { type: 'picked'; text: string; index: number }
@@ -85,7 +88,13 @@ export type PageToPanel =
    * so the local model keeps a few paragraphs ahead of the reader.
    */
   | { type: 'reached'; index: number }
-  | { type: 'closed' };
+  | { type: 'closed' }
+  /**
+   * To the background script: the side panel closed (it disconnected without
+   * turning the help off first), so the cards go on without it, as the small
+   * window's, in the page's `language` when the panel told it.
+   */
+  | { type: 'keep'; language?: PageLanguage };
 
 function hasType(value: unknown): value is { type: unknown } {
   return typeof value === 'object' && value !== null && 'type' in value;
@@ -112,6 +121,10 @@ export function isPageToPanel(value: unknown): value is PageToPanel {
     case 'stale':
     case 'closed':
       return true;
+    case 'keep': {
+      const language = (value as { language?: unknown }).language;
+      return language === undefined || isPageLanguage(language);
+    }
     default:
       return false;
   }

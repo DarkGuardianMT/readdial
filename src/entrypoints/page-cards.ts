@@ -15,7 +15,7 @@ import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 import { INTERACTIVE, pickableElement, pickedText, textElements } from '@/lib/page-cards/elements';
 import { googleTranslateTitle, googleTranslateUrl, translatesTo } from '@/lib/translate/google-link';
 import { setUiLanguage, uiText } from '@/lib/i18n';
-import { TEXT_SCALE, type Settings } from '@/lib/settings/schema';
+import { TEXT_SCALE, type PageLanguage, type Settings } from '@/lib/settings/schema';
 import { loadSettings, watchSettings } from '@/lib/settings/storage';
 import { matchBlocks } from '@/lib/page-cards/match';
 import {
@@ -65,20 +65,30 @@ export default defineUnlistedScript(() => {
   /** Working without the side panel, with the background script. */
   let background = false;
   let backgroundPort: Browser.runtime.Port | null = null;
+  /**
+   * The side panel's help is on here (its 'init' matched this page), in this
+   * language. If the panel's connection ends without an 'off' first, the panel
+   * closed: the background script then keeps the help on (see keepWithoutPanel).
+   */
+  let panelHelp: { language?: PageLanguage } | null = null;
 
   const onConnect = (incoming: Browser.runtime.Port) => {
     if (incoming.name !== PAGE_CARDS_PORT) return;
     port?.disconnect();
+    panelHelp = null;
     // The side panel takes over from the background script.
     stopBackground();
     cleanUp();
     port = incoming;
     incoming.onMessage.addListener(handle);
     incoming.onDisconnect.addListener(() => {
-      if (port === incoming) {
-        port = null;
-        cleanUp();
-      }
+      if (port !== incoming) return;
+      port = null;
+      cleanUp();
+      // A deliberate stop sends 'off' first; a closing panel cannot (its React cleanups do not run).
+      const kept = panelHelp;
+      panelHelp = null;
+      if (kept) keepWithoutPanel(kept.language);
     });
   };
   browser.runtime.onConnect.addListener(onConnect);
@@ -124,11 +134,27 @@ export default defineUnlistedScript(() => {
   }
 
   function stopBackground() {
-    if (!background) return;
-    background = false;
+    // Also the connection that asked to keep the help on (keepWithoutPanel).
     backgroundPort?.disconnect();
     backgroundPort = null;
+    if (!background) return;
+    background = false;
     cleanUp();
+  }
+
+  /**
+   * The side panel closed while its help was on: the background script turns
+   * the small window's help on in this tab, if the settings and the site's
+   * consent allow it, so the simplified paragraphs stay a click away (they
+   * were kept in storage.session). It injects this script again, which stops
+   * this instance.
+   */
+  function keepWithoutPanel(language: PageLanguage | undefined) {
+    try {
+      backgroundConnection().postMessage({ type: 'keep', ...(language ? { language } : {}) } satisfies PageToPanel);
+    } catch {
+      // The extension was reloaded or removed: nothing to keep.
+    }
   }
 
   const onCommand = (message: unknown) => {
@@ -599,6 +625,7 @@ export default defineUnlistedScript(() => {
           send({ type: 'stale' });
           return;
         }
+        panelHelp = { ...(message.language ? { language: message.language } : {}) };
         send({ type: 'ready', found: activate(message.blocks) });
         break;
       case 'picked':
@@ -618,6 +645,7 @@ export default defineUnlistedScript(() => {
           stopBackground();
           break;
         }
+        panelHelp = null;
         cleanUp();
         port?.disconnect();
         port = null;
@@ -646,6 +674,7 @@ export default defineUnlistedScript(() => {
 
   window.__readdialPageCards = {
     stop() {
+      panelHelp = null;
       stopBackground();
       cleanUp();
       port?.disconnect();
@@ -657,6 +686,7 @@ export default defineUnlistedScript(() => {
     startBackground(url) {
       if (normalizeUrl(url) !== normalizeUrl(location.href)) return false;
       // The panel's help, if any, makes way; the panel itself shows it is off.
+      panelHelp = null;
       port?.disconnect();
       port = null;
       cleanUp();

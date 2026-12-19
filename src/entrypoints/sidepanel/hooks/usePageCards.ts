@@ -148,7 +148,11 @@ export function usePageCards(
         return;
       }
       if (latest.current.article !== current) return;
-      portRef.current?.disconnect();
+      // Turned off first, so the page does not take the end of this connection for a closed panel.
+      if (portRef.current) {
+        post(portRef.current, { type: 'off' });
+        portRef.current.disconnect();
+      }
       const port = browser.tabs.connect(tabId, { name: PAGE_CARDS_PORT });
       portRef.current = port;
       lastSentRef.current = '';
@@ -214,7 +218,8 @@ export function usePageCards(
         latest.current.simplification.focus(null);
         setStatus({ kind: 'off' });
       });
-      post(port, { type: 'init', url, blocks: paragraphs });
+      // The page's language: when the panel closes, the page's cards go on without it in this language.
+      post(port, { type: 'init', url, blocks: paragraphs, language: latest.current.settings.language });
     })();
   }, [push]);
 
