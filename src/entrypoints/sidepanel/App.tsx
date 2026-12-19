@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { localEngine } from '@/lib/local/local-engine';
-import { isSetupComplete } from '@/lib/settings/schema';
+import { isSetupComplete, TEXT_SCALE } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { LevelPicker } from './components/LevelPicker';
 import { useEngineStatus } from './hooks/useLocalModel';
@@ -18,6 +18,10 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+  const scale = TEXT_SCALE[state.status === 'ready' ? state.settings.textSize : 'normal'];
+  useEffect(() => {
+    document.documentElement.style.setProperty('--text-scale', String(scale));
+  }, [scale]);
   return (
     <UiTextProvider language={language}>
       <Panel state={state} />

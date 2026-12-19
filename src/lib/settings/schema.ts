@@ -38,6 +38,13 @@ export type ProviderId = (typeof PROVIDERS)[number]['id'];
 /** Cloud model after "Connect OpenRouter" (measured 2026-12-09: faithful and cheap). */
 export const DEFAULT_CLOUD_MODEL = 'google/gemma-4-31b-it';
 
+/** How large the text being read is shown, in the panel and in the card on the page. */
+export const TEXT_SIZES = ['small', 'normal', 'large', 'larger'] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
+
+/** The factor each text size multiplies the reading text by. */
+export const TEXT_SCALE: Record<TextSize, number> = { small: 0.9, normal: 1, large: 1.15, larger: 1.3 };
+
 export const TOOLBAR_OPENS = ['window', 'panel'] as const;
 export type ToolbarOpens = (typeof TOOLBAR_OPENS)[number];
 
@@ -59,6 +66,8 @@ export interface Settings {
   localModel: LocalModelId;
   /** The cloud model, as the provider names it, for example "vendor/model-name". */
   model: string;
+  /** Size of the text being read (not of the buttons around it). */
+  textSize: TextSize;
   /** Click a paragraph on the page itself to see it simplified there. */
   pageHelp: boolean;
   /** The reader closed the first-use tip about clicking words and paragraphs; it is not shown again. */
@@ -80,6 +89,7 @@ export const DEFAULT_SETTINGS: Settings = {
   provider: 'webllm',
   localModel: LOCAL_MODELS[0].id,
   model: '',
+  textSize: 'normal',
   pageHelp: true,
   readerTipSeen: false,
   toolbarOpens: 'window',
@@ -156,6 +166,7 @@ export function withDefaults(stored: Partial<Settings> | null | undefined): Sett
     ...stored,
     // A model that a later version no longer offers.
     localModel: isLocalModelId(stored?.localModel) ? stored.localModel : DEFAULT_SETTINGS.localModel,
+    textSize: TEXT_SIZES.includes(stored?.textSize as TextSize) ? (stored?.textSize as TextSize) : DEFAULT_SETTINGS.textSize,
     toolbarOpens: TOOLBAR_OPENS.includes(stored?.toolbarOpens as ToolbarOpens)
       ? (stored?.toolbarOpens as ToolbarOpens)
       : DEFAULT_SETTINGS.toolbarOpens,

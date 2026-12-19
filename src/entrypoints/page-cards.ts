@@ -15,6 +15,7 @@ import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 import { INTERACTIVE, pickableElement, pickedText, textElements } from '@/lib/page-cards/elements';
 import { googleTranslateTitle, googleTranslateUrl } from '@/lib/translate/google-link';
 import { setUiLanguage, uiText } from '@/lib/i18n';
+import { TEXT_SCALE, type Settings } from '@/lib/settings/schema';
 import { loadSettings, watchSettings } from '@/lib/settings/storage';
 import { matchBlocks } from '@/lib/page-cards/match';
 import {
@@ -50,9 +51,16 @@ declare global {
 export default defineUnlistedScript(() => {
   // Injected again (the reader turned it off and on): start clean.
   window.__readdialPageCards?.stop();
-  // The card's own words follow the reader's "Explain words in" language.
-  void loadSettings().then((settings) => setUiLanguage(settings.helpLanguage), () => {});
-  const unwatchLanguage = watchSettings((settings) => setUiLanguage(settings.helpLanguage));
+  // The card's host is made now, so the settings below can set its text size.
+  const host = document.createElement('div');
+  host.style.cssText = 'position:absolute;top:0;left:0;z-index:2147483647;';
+  // The card speaks the reader's language and shows the text at the reader's size.
+  const followSettings = (settings: Settings) => {
+    setUiLanguage(settings.helpLanguage);
+    host.style.setProperty('--text-scale', String(TEXT_SCALE[settings.textSize]));
+  };
+  void loadSettings().then(followSettings, () => {});
+  const unwatchSettings = watchSettings(followSettings);
   let port: Browser.runtime.Port | null = null;
   /** Working without the side panel, with the background script. */
   let background = false;
@@ -184,15 +192,13 @@ export default defineUnlistedScript(() => {
 
   // --- The card ---------------------------------------------------------------
 
-  const host = document.createElement('div');
-  host.style.cssText = 'position:absolute;top:0;left:0;z-index:2147483647;';
   const shadow = host.attachShadow({ mode: 'closed' });
   shadow.innerHTML = `
     <style>
       :host { all: initial; }
       .card {
         box-sizing: border-box;
-        font: 15px/1.5 'Segoe UI Variable Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        font: calc(15px * var(--text-scale, 1))/1.5 'Segoe UI Variable Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
         color: #1b1d22;
         background: #ffffff;
         border: 1px solid #e0e2e9;
@@ -216,10 +222,10 @@ export default defineUnlistedScript(() => {
       .help p { margin: 0 0 4px; }
       .words { font-weight: 600; }
       .lemma { color: #646a79; font-weight: 400; }
-      .meaning { font-size: 15px; }
-      .explanation { font-size: 14px; }
+      .meaning { font-size: calc(15px * var(--text-scale, 1)); }
+      .explanation { font-size: calc(14px * var(--text-scale, 1)); }
       .sentence-label { margin-top: 8px; font-size: 12px; color: #646a79; }
-      .translation { font-size: 15px; padding: 6px 10px; border-radius: 8px; background: #eef0f4; }
+      .translation { font-size: calc(15px * var(--text-scale, 1)); padding: 6px 10px; border-radius: 8px; background: #eef0f4; }
       .sentence { background: rgba(91, 91, 214, 0.08); border-radius: 2px; }
       .hint { font-size: 12px; color: #646a79; margin: 6px 0 0; }
       .help .links { margin: 8px 0 0; }
@@ -608,7 +614,7 @@ export default defineUnlistedScript(() => {
       port = null;
       browser.runtime.onConnect.removeListener(onConnect);
       browser.runtime.onMessage.removeListener(onCommand);
-      unwatchLanguage();
+      unwatchSettings();
     },
     startBackground(url) {
       if (normalizeUrl(url) !== normalizeUrl(location.href)) return false;

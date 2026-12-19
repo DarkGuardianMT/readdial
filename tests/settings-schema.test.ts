@@ -83,6 +83,12 @@ describe('withDefaults', () => {
     expect(merged.helpLanguage).toBe(DEFAULT_SETTINGS.helpLanguage);
   });
 
+  it('keeps a known text size and falls back to normal for an unknown one', () => {
+    expect(withDefaults(null).textSize).toBe('normal');
+    expect(withDefaults({ textSize: 'large' }).textSize).toBe('large');
+    expect(withDefaults({ textSize: 'huge' as never }).textSize).toBe('normal');
+  });
+
   it('keeps the cloud provider of someone who already uses it', () => {
     expect(withDefaults({ provider: 'openrouter', model: 'vendor/model' }).provider).toBe('openrouter');
   });

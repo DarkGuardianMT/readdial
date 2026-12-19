@@ -7,6 +7,8 @@ import {
   hasErrors,
   validateSettings,
   DEFAULT_CLOUD_MODEL,
+  TEXT_SCALE,
+  TEXT_SIZES,
   type Limits,
   type Settings,
   type ToolbarOpens,
@@ -195,6 +197,33 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
           </select>
           <span className="hint">{t.settings.explainHint}</span>
         </label>
+
+        <div className="field" role="radiogroup" aria-labelledby={`${id}-text-size`}>
+          <span className="field-label" id={`${id}-text-size`}>
+            {t.settings.textSize}
+          </span>
+          <div className="segmented text-sizes">
+            {TEXT_SIZES.map((size) => (
+              <label key={size} className="segment" title={t.settings.textSizes[size]}>
+                <input
+                  type="radio"
+                  name="textSize"
+                  value={size}
+                  checked={draft.textSize === size}
+                  onChange={() => update({ textSize: size })}
+                />
+                {/* A letter at each size shows the choice; its name is for screen readers. */}
+                <span>
+                  <span aria-hidden="true" style={{ fontSize: `${15 * TEXT_SCALE[size]}px` }}>
+                    A
+                  </span>
+                  <span className="visually-hidden">{t.settings.textSizes[size]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <p className="hint">{t.settings.textSizeHint}</p>
+        </div>
 
         <div className="field" role="radiogroup" aria-labelledby={`${id}-toolbar`}>
           <span className="field-label" id={`${id}-toolbar`}>
