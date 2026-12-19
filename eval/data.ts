@@ -23,6 +23,7 @@ export function loadSplit(split: Split, language: EvalLanguage = 'nl'): EvalItem
   return load<EvalItem>(fileName(split, language));
 }
 
-export function loadPhraseItems(language: EvalLanguage = 'nl'): PhraseItem[] {
-  return load<PhraseItem>(fileName('phrases-dev', language));
+/** "names": sentences with names, to click (phrases-names-dev.jsonl). */
+export function loadPhraseItems(language: EvalLanguage = 'nl', set: 'phrases' | 'names' = 'phrases'): PhraseItem[] {
+  return load<PhraseItem>(fileName(set === 'names' ? 'phrases-names-dev' : 'phrases-dev', language));
 }

@@ -13,6 +13,12 @@ The phrase help set (`phrases-dev.jsonl`) quotes single sentences from the
 dev paragraphs below; each entry names its paragraph (`source_id`) and
 carries the same source and license.
 
+The names set (`phrases-names-dev.jsonl`) quotes four sentences the same way
+(n-01 to n-04). Three short sentences (n-05 to n-07) were written for
+ReadDial and are dedicated to the public domain under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The product
+names in them belong to their owners; ReadDial is not affiliated with them.
+
 ## Rijksoverheid.nl — CC0 1.0
 
 Texts from [Rijksoverheid.nl](https://www.rijksoverheid.nl/), the website of

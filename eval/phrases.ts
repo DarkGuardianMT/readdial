@@ -4,6 +4,7 @@
 //
 //   npm run eval:phrases
 //   npm run eval:phrases -- --model vendor/model-name --help-language en
+//   npm run eval:phrases -- --set names --click
 //
 // Automatic checks: did the model send a usable phrase list, and did it mark
 // every expected phrase (all pieces of a split verb)? Whether the meaning is
@@ -14,6 +15,7 @@ import { parseArgs } from 'node:util';
 
 import { formatUsd } from '../src/lib/budget/format';
 import { analyzePhrases } from '../src/lib/phrases/analyze';
+import { findParts, tokenize } from '../src/lib/phrases/locate';
 import {
   LATEST_PHRASE_PROMPT_VERSION,
   PHRASE_PROMPT_VERSIONS,
@@ -41,6 +43,9 @@ const HELP = `Usage: npm run eval:phrases -- [options]
   --level A2|B1|B2         Reader level (default: B1)
   --help-language tr|en    Language of the meanings (default: tr)
   --model <id>             OpenRouter model id (default: READDIAL_MODEL from .env)
+  --click                  "Click" the first word of each expected phrase, one request per click,
+                           as the side panel does with a cloud model
+  --set phrases|names      The sentences (default: phrases); "names" has names to click (use with --click)
   --ids a,b                Only these sentence ids
   --budget <usd>           Stop when this run has cost this much (default: 0.10)
   --dry-run                No model: answer with the expected phrases, to test the pipeline
@@ -63,6 +68,15 @@ function dryRunProvider(items: PhraseItem[]): ChatProvider {
   };
 }
 
+/** Where the first word of an expected phrase starts in the sentence. */
+function clickedOffset(text: string, parts: string[]): number {
+  const tokens = tokenize(text);
+  const words = findParts(tokens, parts)?.flat();
+  const first = words?.[0];
+  if (first === undefined) fail(`Expected parts ${JSON.stringify(parts)} are not in "${text}".`);
+  return (tokens[first] as { start: number }).start;
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
@@ -72,6 +86,8 @@ async function main(): Promise<void> {
       'help-language': { type: 'string', default: 'tr' },
       model: { type: 'string' },
       ids: { type: 'string' },
+      click: { type: 'boolean', default: false },
+      set: { type: 'string', default: 'phrases' },
       budget: { type: 'string', default: '0.10' },
       'dry-run': { type: 'boolean', default: false },
       out: { type: 'string' },
@@ -93,7 +109,10 @@ async function main(): Promise<void> {
   if (!EVAL_LANGUAGES.includes(language)) fail(`Unknown language "${values.language}". Use ${EVAL_LANGUAGES.join(' or ')}.`);
   const budget = parseBudget(values.budget);
 
-  let items = loadPhraseItems(language);
+  if (values.set !== 'phrases' && values.set !== 'names') fail(`Unknown set "${values.set}". Use phrases or names.`);
+  const set = values.set;
+  const click = values.click;
+  let items = loadPhraseItems(language, set);
   if (values.ids) {
     const wanted = new Set(values.ids.split(',').map((id) => id.trim()));
     items = items.filter((item) => wanted.has(item.id));
@@ -107,15 +126,24 @@ async function main(): Promise<void> {
   const startedAt = new Date();
   const runs: PhraseRun[] = [];
   let stopped = false;
-  for (const [index, item] of items.entries()) {
-    const label = `[${String(index + 1).padStart(2)}/${items.length}] ${item.id}`;
+  // With --click, one run per expected phrase: its first word is clicked.
+  const tasks = click
+    ? items.flatMap((item) =>
+        item.expected.map((expected, k) => ({
+          item: { ...item, id: item.expected.length > 1 ? `${item.id}.${k + 1}` : item.id, expected: [expected] },
+          focus: clickedOffset(item.text, expected.parts),
+        })),
+      )
+    : items.map((item) => ({ item, focus: undefined }));
+  for (const [index, { item, focus }] of tasks.entries()) {
+    const label = `[${String(index + 1).padStart(2)}/${tasks.length}] ${item.id}`;
     if (stopped) {
       runs.push({ item, error: 'not run (stopped earlier)', ms: 0 });
       continue;
     }
     const start = Date.now();
     const attempt = await withRetries(label, () =>
-      analyzePhrases(provider, item.text, { level, language, helpLanguage, promptVersion }),
+      analyzePhrases(provider, item.text, { level, language, helpLanguage, promptVersion, focus }),
     );
     const ms = Date.now() - start;
     if (attempt.ok) {
@@ -143,14 +171,18 @@ async function main(): Promise<void> {
     language,
     requestedModel: dryRun ? 'dry run' : model,
     providerLabel: provider.label,
+    facts: [
+      ['Sentences', set === 'names' ? 'phrases-names-dev (names)' : 'phrases-dev'],
+      ['Clicked', click ? 'the first word of each expected phrase, one request per click' : 'nothing (whole sentence)'],
+    ],
     runs,
   });
   const modelSlug = dryRun ? 'dry-run' : modelFileName(model);
   const reportPath = writeReport(
     values.out ?? defaultReportDir(),
-    `${localDate(startedAt)}-${language === 'nl' ? '' : `${language}-`}phrases-${promptVersion}-${level}-${helpLanguage}-${modelSlug}`,
+    `${localDate(startedAt)}-${language === 'nl' ? '' : `${language}-`}${set === 'names' ? 'names' : 'phrases'}${click ? '-click' : ''}-${promptVersion}-${level}-${helpLanguage}-${modelSlug}`,
     report,
-    { startedAt, language, level, helpLanguage, promptVersion, model, runs },
+    { startedAt, language, level, helpLanguage, promptVersion, model, set, click, runs },
   );
 
   const failed = runs.filter((run) => run.error).length;

@@ -11,6 +11,7 @@ paragraphs, so results can be compared.
 | --- | --- |
 | `data/dev.jsonl` | Development set. Look at these results while improving the prompt. |
 | `data/test.jsonl` | Held-out test set. **Never used while writing or tuning prompts.** Run it only to report a final result for a prompt version. Six of its eight paragraphs come from the same articles as dev paragraphs (see [SOURCES.md](data/SOURCES.md)); a new set split by article is planned. |
+| `data/phrases-names-dev.jsonl` | 7 sentences with names (people, government bodies, products), to click: a name is kept and explained, not translated. |
 | `data/en-dev.jsonl`, `data/en-test.jsonl`, `data/en-phrases-dev.jsonl` | The English set: same roles, ids `en-001…`. |
 | `data/SOURCES.md` | Where every paragraph comes from and under which license. |
 
@@ -104,6 +105,8 @@ expressions. 18 expected phrases in all.
 ```sh
 npm run eval:phrases
 npm run eval:phrases -- --model vendor/model-name --help-language en
+npm run eval:phrases -- --click                # click the first word of each expected phrase
+npm run eval:phrases -- --set names --click    # the names set
 ```
 
 The report goes to `../reports/YYYY-MM-DD-phrases-v1-B1-tr-<model>.md`. The
