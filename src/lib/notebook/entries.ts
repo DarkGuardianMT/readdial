@@ -14,9 +14,12 @@ export interface NotebookExample {
   /** The meaning and explanation the reader saw for this sentence. */
   meaning: string;
   explanation: string;
-  /** The article's title and address; no address for pasted text. */
-  title: string;
-  url: string | null;
+  /**
+   * The site it was on ("nos.nl"); null for pasted text. Not the article's
+   * title or address: the site is enough to place the sentence, and the
+   * notebook does not become a list of the pages the reader read.
+   */
+  site: string | null;
   /** When it was looked up last (ms since 1970). */
   seen: number;
 }
@@ -48,7 +51,7 @@ export interface Lookup {
   explanation: string;
   pageLanguage: PageLanguage;
   helpLanguage: HelpLanguage;
-  title: string;
+  /** The page's address; only its site is kept. Null for pasted text. */
   url: string | null;
 }
 
@@ -62,12 +65,22 @@ const CONTEXT = 160;
 const MAX_LEMMA = 80;
 const MAX_MEANING = 200;
 const MAX_EXPLANATION = 500;
-const MAX_TITLE = 200;
-const MAX_URL = 2000;
 
 function clip(text: string, max: number): string {
   const tidy = text.replace(/\s+/g, ' ').trim();
   return tidy.length <= max ? tidy : `${tidy.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** "https://www.nos.nl/artikel/1" → "nos.nl"; null for anything but a web address. */
+export function siteOf(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed.hostname.replace(/^www\./, '').toLowerCase() || null;
+  } catch {
+    return null;
+  }
 }
 
 /** The key that makes two lookups the same entry. */
@@ -121,8 +134,7 @@ export function addLookup(entries: NotebookEntry[], lookup: Lookup, now: number)
     ...example,
     meaning,
     explanation: clip(lookup.explanation, MAX_EXPLANATION),
-    title: clip(lookup.title, MAX_TITLE),
-    url: lookup.url && lookup.url.length <= MAX_URL ? lookup.url : null,
+    site: siteOf(lookup.url),
     seen: now,
   };
   const before = entries.find((entry) => entry.id === id);
@@ -132,7 +144,7 @@ export function addLookup(entries: NotebookEntry[], lookup: Lookup, now: number)
         // The same sentence again moves to the front instead of showing twice.
         examples: [
           added,
-          ...before.examples.filter((old) => old.sentence !== added.sentence || old.url !== added.url),
+          ...before.examples.filter((old) => old.sentence !== added.sentence),
         ].slice(0, MAX_EXAMPLES),
         lookups: before.lookups + 1,
         seen: now,
@@ -165,7 +177,7 @@ export function listEntries(entries: NotebookEntry[], sort: NotebookSort, search
     if (words.length === 0) return true;
     const haystack = [
       entry.lemma,
-      ...entry.examples.flatMap((example) => [example.meaning, example.sentence, example.title]),
+      ...entry.examples.flatMap((example) => [example.meaning, example.sentence, example.site ?? '']),
     ]
       .join('\n')
       .toLocaleLowerCase();

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { ankiExport, ankiFileName, siteTag } from '@/lib/notebook/anki';
+import { ankiExport, ankiFileName } from '@/lib/notebook/anki';
 import {
   addLookup,
   exampleSentence,
@@ -9,6 +9,7 @@ import {
   MAX_EXAMPLES,
   readEntries,
   removeEntry,
+  siteOf,
   type Lookup,
   type NotebookEntry,
 } from '@/lib/notebook/entries';
@@ -30,7 +31,6 @@ function lookup(extra: Partial<Lookup> = {}): Lookup {
     explanation: 'Fiyat havaya bağlı.',
     pageLanguage: 'nl',
     helpLanguage: 'tr',
-    title: 'Het weer',
     url: 'https://www.nos.nl/artikel/1',
     ...extra,
   };
@@ -64,7 +64,7 @@ describe('exampleSentence', () => {
 });
 
 describe('addLookup', () => {
-  it('makes a new entry with the sentence, page and one lookup', () => {
+  it('makes a new entry with the sentence, the site only and one lookup', () => {
     const [entry] = addLookup([], lookup(), 1000);
     expect(entry).toMatchObject({
       id: 'tr|nl|afhangen van',
@@ -76,9 +76,9 @@ describe('addLookup', () => {
     expect(entry?.examples[0]).toMatchObject({
       sentence: 'De prijs hangt af van het weer.',
       meaning: 'bağlı olmak',
-      title: 'Het weer',
-      url: 'https://www.nos.nl/artikel/1',
+      site: 'nos.nl',
     });
+    expect(JSON.stringify(entry)).not.toContain('artikel');
   });
 
   it('counts the same lemma and help language again and adds the new sentence', () => {
@@ -127,9 +127,8 @@ describe('addLookup', () => {
   });
 
   it('clips long fields and leaves out an empty meaning', () => {
-    const [entry] = addLookup([], lookup({ meaning: 'x'.repeat(500), title: 't'.repeat(500) }), 1);
+    const [entry] = addLookup([], lookup({ meaning: 'x'.repeat(500) }), 1);
     expect(entry?.examples[0]?.meaning.length).toBeLessThanOrEqual(200);
-    expect(entry?.examples[0]?.title.length).toBeLessThanOrEqual(200);
     expect(addLookup([], lookup({ meaning: '  ' }), 1)).toEqual([]);
   });
 
@@ -198,7 +197,7 @@ describe('ankiExport', () => {
     const entries = addLookup([], lookup(), 1);
     const [header1, header2, header3, header4, line, end] = ankiExport(entries).split('\n');
     expect([header1, header2, header3, header4]).toEqual([
-      '#separator:tab',
+      '#separator:Tab',
       '#html:true',
       '#guid column:1',
       '#tags column:4',
@@ -233,8 +232,9 @@ describe('ankiExport', () => {
   });
 
   it('names the site and the file', () => {
-    expect(siteTag('https://www.nos.nl/a')).toBe('nos.nl');
-    expect(siteTag('not a url')).toBeNull();
+    expect(siteOf('https://www.nos.nl/a')).toBe('nos.nl');
+    expect(siteOf('not a url')).toBeNull();
+    expect(siteOf('chrome-extension://abc/x')).toBeNull();
     expect(ankiFileName(new Date(2026, 11, 9))).toBe('readdial-notebook-2026-12-09.txt');
   });
 });

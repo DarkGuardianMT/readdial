@@ -15,6 +15,7 @@ const phraseHelp: PhraseHelp = {
   available: true,
   sentences: null,
   analyze: () => undefined,
+  opened: () => undefined,
   get: (text): PhraseState | undefined => {
     if (text !== ORIGINAL) return undefined;
     const phrase: LocatedPhrase = {
@@ -81,6 +82,36 @@ describe('a phrase card on a paragraph that is still being simplified', () => {
     await page.rerender(paragraph({ status: 'done', text: SIMPLE }));
     await click([...page.container.querySelectorAll('button')].find((b) => b.textContent === 'Show it'));
     expect(page.container.textContent).toContain(SIMPLE);
+    await page.unmount();
+  });
+});
+
+describe('the word notebook', () => {
+  it('gets a phrase when its meaning is opened, once while it stays open', async () => {
+    const opened = vi.fn();
+    const page = await render(
+      createElement(SimplifiedParagraph, {
+        original: ORIGINAL,
+        state: { status: 'working' },
+        lang: 'nl',
+        originalLang: 'nl',
+        originalShown: false,
+        helpLanguage: 'tr',
+        phraseHelp: { ...phraseHelp, opened },
+        onToggleOriginal: () => undefined,
+        onRetry: () => undefined,
+        onStartNow: () => undefined,
+      }),
+    );
+    await click(page.container.querySelector('.phrase-part'));
+    await click(page.container.querySelector('.phrase-part'));
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(opened.mock.calls[0]?.[0]).toBe(ORIGINAL);
+    expect(opened.mock.calls[0]?.[1]).toMatchObject({ lemma: 'een beslissing nemen', meaning: 'karar vermek' });
+
+    await click(page.container.querySelector('.phrase-close'));
+    await click(page.container.querySelector('.phrase-part'));
+    expect(opened).toHaveBeenCalledTimes(2);
     await page.unmount();
   });
 });

@@ -22,6 +22,8 @@ interface CardClick {
   word: string;
   /** A lookup that names this word was sent. */
   asked: boolean;
+  /** Its phrase went in the word notebook already. */
+  saved?: boolean;
 }
 
 export type PageCardsStatus =
@@ -92,6 +94,12 @@ export function usePageCards(
         now.settings.helpLanguage,
         sentence ? now.phraseHelp.sentences?.get(sentence) : undefined,
       );
+      // The card now shows the clicked phrase's meaning: once per click into the notebook.
+      const shown = content.help.active === null ? undefined : state?.phrases[content.help.active];
+      if (click && shown && !click.saved) {
+        click.saved = true;
+        now.phraseHelp.opened(content.text, shown);
+      }
     }
     const message: PanelToPage = { type: 'card', index, label: cardLabel(now.settings, now.simplification), content };
     const serialized = JSON.stringify(message);

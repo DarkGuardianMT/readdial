@@ -38,6 +38,7 @@ import { setUiLanguage, uiText } from '../i18n';
 import { promptVersionFor } from '../simplify/prompts';
 import { describeSimplifyError } from '../simplify/queue';
 import { simplifyParagraph } from '../simplify/simplify';
+import { saveLookup } from '../notebook/store';
 import { cardHelp, phraseIndexAt, type CardPhrases } from './help';
 import { pickIndex, pickRefusal } from './picks';
 import {
@@ -448,6 +449,7 @@ export interface HostOptions {
   translate?: TranslateText;
   explainLocal?: typeof explainLocalWord;
   articleBlocks?: typeof articleBlocks;
+  saveLookup?: typeof saveLookup;
 }
 
 
@@ -627,9 +629,32 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     /** The clicked sentence in the help language, once Chrome translated it (local model only). */
     let sentence: string | undefined;
     let shown: { phrases: CardPhrases; asked: boolean } | null = null;
+    /** The clicked phrase went in the word notebook already. */
+    let saved = false;
     const show = (phrases: CardPhrases, asked: boolean) => {
       shown = { phrases, asked };
       if (lastClick?.index !== click.index || lastClick.offset !== click.offset) return;
+      const help = cardHelp(
+        text,
+        phrases,
+        { offset: word.start, word: word.word, asked },
+        settings.helpLanguage,
+        sentence === undefined ? undefined : { status: 'done', text: sentence },
+      );
+      const phrase = help.active === null ? undefined : phrases.phrases[help.active];
+      if (phrase && !saved) {
+        saved = true;
+        void (options.saveLookup ?? saveLookup)({
+          text,
+          spans: phrase.spans,
+          lemma: phrase.lemma,
+          meaning: phrase.meaning,
+          explanation: phrase.explanation,
+          pageLanguage: settings.targetLanguage,
+          helpLanguage: settings.helpLanguage,
+          url: url ?? null,
+        });
+      }
       post({
         type: 'card',
         index,
@@ -638,13 +663,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
           kind: 'done',
           text,
           lang: settings.targetLanguage,
-          help: cardHelp(
-            text,
-            phrases,
-            { offset: word.start, word: word.word, asked },
-            settings.helpLanguage,
-            sentence === undefined ? undefined : { status: 'done', text: sentence },
-          ),
+          help,
         },
       });
     };

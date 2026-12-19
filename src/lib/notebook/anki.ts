@@ -28,17 +28,6 @@ function markedSentence(sentence: string, spans: { start: number; end: number }[
   return html + escapeHtml(sentence.slice(at));
 }
 
-/** "https://www.nos.nl/artikel/1" → "nos.nl"; an Anki tag has no spaces. */
-export function siteTag(url: string | null): string | null {
-  if (!url) return null;
-  try {
-    const host = new URL(url).hostname.replace(/^www\./, '').toLowerCase();
-    return host === '' ? null : host;
-  } catch {
-    return null;
-  }
-}
-
 /** A short, stable id from the entry's id, so a second import updates the card. */
 function guid(id: string): string {
   let hash = 0x811c9dc5;
@@ -57,7 +46,7 @@ function guid(id: string): string {
  * "readdial" and the site.
  */
 export function ankiExport(entries: NotebookEntry[]): string {
-  const lines = ['#separator:tab', '#html:true', '#guid column:1', '#tags column:4'];
+  const lines = ['#separator:Tab', '#html:true', '#guid column:1', '#tags column:4'];
   for (const entry of entries) {
     const example = entry.examples[0];
     if (!example) continue;
@@ -65,7 +54,8 @@ export function ankiExport(entries: NotebookEntry[]): string {
     const back = example.explanation
       ? `${escapeHtml(example.meaning)}<br><br>${escapeHtml(example.explanation)}`
       : escapeHtml(example.meaning);
-    const tags = ['readdial', siteTag(example.url)].filter(Boolean).join(' ');
+    // A host name has no spaces, so it is one Anki tag.
+    const tags = ['readdial', example.site].filter(Boolean).join(' ');
     lines.push([guid(entry.id), front, back, tags].join('\t'));
   }
   return `${lines.join('\n')}\n`;

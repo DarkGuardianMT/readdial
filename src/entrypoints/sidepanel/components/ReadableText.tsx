@@ -76,7 +76,7 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
     }
     const index = phraseIndexAt(phrases, pending.offset);
     if (index >= 0) {
-      setActive(index);
+      openPhrase(index);
       setPending(null);
     } else if (!pending.asked) {
       setPending({ ...pending, asked: true });
@@ -118,6 +118,13 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
     setCursor(next);
   }
 
+  /** Shows a phrase's meaning; one that was not open already goes in the word notebook. */
+  function openPhrase(index: number) {
+    const phrase = phrases[index];
+    if (phrase && index !== active) phraseHelp.opened(text, phrase);
+    setActive(index);
+  }
+
   /** Opens the phrase with this word, looking it up first when needed. */
   function pickWord(offset: number, wordText: string) {
     const word = { start: offset, word: wordText };
@@ -125,7 +132,7 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
     setClicked(offset);
     const index = phraseIndexAt(phrases, offset);
     if (index >= 0) {
-      setActive(index);
+      openPhrase(index);
       return;
     }
     setActive(null);
@@ -212,7 +219,7 @@ export function ReadableText({ text, lang, helpLanguage, phraseHelp, className, 
               onClick={(event) => {
                 event.stopPropagation();
                 setNotFound(null);
-                setActive(segment.phrase ?? null);
+                if (segment.phrase !== undefined) openPhrase(segment.phrase);
               }}
               onMouseEnter={() => setHovered(segment.phrase ?? null)}
               onMouseLeave={() => setHovered(null)}

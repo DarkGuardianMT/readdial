@@ -8,6 +8,7 @@ import type { ChatProvider } from '@/lib/providers/types';
 import { activeModelKey, type Settings } from '@/lib/settings/schema';
 import { describeSimplifyError } from '@/lib/simplify/queue';
 import { uiText } from '@/lib/i18n';
+import { saveLookup } from '@/lib/notebook/store';
 import { useSentenceHelp, type SentenceHelp } from './useSentenceHelp';
 
 export type PhraseState =
@@ -32,6 +33,8 @@ export interface PhraseHelp {
   analyze: (text: string, focus?: number) => void;
   /** Whole sentences in the help language, where that is used. */
   sentences: SentenceHelp | null;
+  /** The reader opened this phrase's meaning: it goes in the word notebook. */
+  opened: (text: string, phrase: LocatedPhrase) => void;
 }
 
 /**
@@ -124,9 +127,26 @@ export function usePhraseHelp(
     return () => controller.abort();
   }, [article, model, usedApiKey, available, level, helpLanguage]);
 
+  const articleRef = useRef(article);
+  articleRef.current = article;
+
   return {
     available,
     sentences,
+    opened: (text, phrase) => {
+      const current = articleRef.current;
+      void saveLookup({
+        text,
+        spans: phrase.spans,
+        lemma: phrase.lemma,
+        meaning: phrase.meaning,
+        explanation: phrase.explanation,
+        pageLanguage: targetLanguage,
+        helpLanguage,
+        // Pasted text has no page to go back to.
+        url: current?.source === 'page' ? current.url : null,
+      });
+    },
     get: (text) => cacheRef.current.get(keyFor(text)),
     analyze: (text, focus) => {
       const current = providerRef.current;

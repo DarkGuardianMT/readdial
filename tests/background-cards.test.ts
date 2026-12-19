@@ -18,6 +18,7 @@ import {
   siteOf,
   type HostOptions,
 } from '@/lib/page-cards/background-cards';
+import { loadNotebook } from '@/lib/notebook/store';
 import { PAGE_CARDS_BACKGROUND_PORT, isBackgroundCardsCommand, type PanelToPage } from '@/lib/page-cards/protocol';
 import { locatePhrases } from '@/lib/phrases/locate';
 import { allowCloudSite } from '@/lib/settings/cloud-sites';
@@ -238,6 +239,29 @@ describe('hostPageCards', () => {
       send({ type: 'pick', text: DUTCH });
       await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { help: { active: null } } }));
       expect((sent.at(-1) as { content: { help: { phrases: unknown[] } } }).content.help.phrases).toHaveLength(1);
+    });
+
+    it('puts each opened phrase in the word notebook once per click, with the site', async () => {
+      const { sent, send } = await simplified();
+      send({ type: 'word', index: 0, offset: at('fiets') });
+      await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { help: { details: { meaning: 'bisiklet' } } } }));
+      await vi.waitFor(async () => expect(await loadNotebook()).toHaveLength(1));
+      const [entry] = await loadNotebook();
+      expect(entry).toMatchObject({ lemma: 'de fiets', helpLanguage: 'tr', lookups: 1 });
+      expect(entry?.examples[0]).toMatchObject({
+        sentence: simple,
+        meaning: 'bisiklet',
+        site: 'nos.nl',
+      });
+
+      send({ type: 'word', index: 0, offset: at('fiets') + 1 });
+      await vi.waitFor(async () => expect((await loadNotebook())[0]?.lookups).toBe(2));
+
+      // A word without an explanation is not saved.
+      send({ type: 'word', index: 0, offset: at('werk') });
+      await settle();
+      await settle();
+      expect(await loadNotebook()).toHaveLength(1);
     });
 
     it('says so when the model explains another word than the one clicked', async () => {
