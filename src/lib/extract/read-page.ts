@@ -5,7 +5,7 @@
 
 import { browser } from 'wxt/browser';
 import { isListPage } from './auto-read';
-import { cleanBlocks, countParagraphs, type Block } from './paragraphs';
+import { cleanBlocks, countParagraphs, type Block, type PageBlock } from './paragraphs';
 import type { Article, PageExtractResult, ReadPageError, ReadPageResult } from './types';
 
 const RESTRICTED_PREFIXES = [
@@ -41,11 +41,24 @@ const BLOCK_SELECTOR = 'h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, dd';
 const SKIP_INSIDE = 'figure, figcaption, table, aside, nav';
 
 /**
+ * A block in an item of a list of text ("Symptoms include:" and two or more
+ * items without pictures), where short items belong to the sentence before
+ * them. Not an author box (NOS: one item with a photo) or a row of cards.
+ * GOV.UK puts a <p> inside each <li>.
+ */
+function isTextListItem(element: Element): boolean {
+  const item = element.closest('li');
+  if (!item || item.querySelector('img, picture, svg, video') !== null) return false;
+  const siblings = Array.from(item.parentElement?.children ?? []).filter((child) => child.tagName === 'LI');
+  return siblings.length >= 2;
+}
+
+/**
  * Turn Readability's HTML into blocks. DOMParser builds an inert document:
  * scripts in it never run, and it is never inserted into the side panel.
  * Only the innermost blocks are kept (a <p> inside an <li> is taken once).
  */
-export function htmlToBlocks(html: string): Block[] {
+export function htmlToBlocks(html: string): PageBlock[] {
   const doc = new DOMParser().parseFromString(html, 'text/html');
 
   // Footnote markers like "[1]" (Wikipedia) are noise for a reader.
@@ -62,6 +75,7 @@ export function htmlToBlocks(html: string): Block[] {
     .map((element) => ({
       kind: /^H[1-6]$/.test(element.tagName) ? ('heading' as const) : ('paragraph' as const),
       text: element.textContent ?? '',
+      ...(isTextListItem(element) ? { listItem: true } : {}),
     }));
 }
 

@@ -130,3 +130,33 @@ describe('removeNotForReading on news sites', () => {
     for (const gone of ['verslaggever', 'Laatste update', 'rechtse partijen', 'Haags Minuutje', 'Abonneer']) expect(text).not.toContain(gone);
   });
 });
+
+describe('removeNotForReading on English pages', () => {
+  const PARAGRAPHS = Array.from(
+    { length: 6 },
+    (_, i) => `<p>Paragraph ${i}: the council will close the road to through traffic from Monday, so there is more room for cyclists.</p>`,
+  ).join('');
+
+  it('removes captions and credits outside a figure (NPR) and bylines (BBC)', () => {
+    const doc = documentFrom(`<article>
+      <div data-testid="byline" class="Byline-styles__BylineStyled"><span>Madeline Halpert and Kayla Epstein,</span><span>In New York City court</span></div>
+      <div class="credit-caption"><div class="caption" aria-label="Image caption"><p>A plane takes off past the tower. <b class="credit" aria-label="Image credit">Anna Moneymaker/Getty Images</b></p></div></div>
+      <span class="credit" aria-label="Image credit">Anna Moneymaker/Getty Images</span>
+      ${PARAGRAPHS}
+    </article>`);
+    removeNotForReading(doc);
+    const text = doc.body.textContent ?? '';
+    for (const gone of ['Halpert', 'takes off', 'Moneymaker']) expect(text).not.toContain(gone);
+    expect(text).toContain('Paragraph 5');
+  });
+
+  it('removes lists of books at the end of Wikipedia articles', () => {
+    const doc = documentFrom(`<div class="mw-parser-output">${PARAGRAPHS}
+      <div class="refbegin"><ul><li>Prerau, David (2005). Seize the Daylight. Thunder's Mouth Press.</li></ul></div>
+      <div class="toccolours appendix"><ul><li>Gosse Blom Kleine encyclopedie van de Elfstedentocht, uitg. Eerste Friese Schaatsmuseum</li></ul></div>
+    </div>`);
+    expect(removeNotForReading(doc)).toBe(2);
+    expect(doc.body.textContent).not.toContain('Prerau');
+    expect(doc.body.textContent).not.toContain('Gosse Blom');
+  });
+});

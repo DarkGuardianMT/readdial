@@ -10,6 +10,11 @@ export interface Block {
   text: string;
 }
 
+/** A block as read from the page: list items are marked, for cleanBlocks only. */
+export interface PageBlock extends Block {
+  listItem?: boolean;
+}
+
 /**
  * Paragraphs with fewer words than this are usually captions, bylines or
  * buttons; the ones that are a sentence (see isShortSentence) are kept but
@@ -49,7 +54,7 @@ export function isSimplifiable(block: { kind: string; text: string }): boolean {
  * boilerplate.ts), and drop a heading that has no paragraph after it.
  * For pages only: pasted text keeps everything the reader chose.
  */
-export function cleanBlocks(blocks: Block[]): Block[] {
+export function cleanBlocks(blocks: PageBlock[]): Block[] {
   const seen = new Set<string>();
   const cleaned: Block[] = [];
   // Inside a list like "Kijk ook": its titles are skipped until a real paragraph comes.
@@ -68,7 +73,9 @@ export function cleanBlocks(blocks: Block[]): Block[] {
       inSiteList = false;
     }
     if (block.kind === 'paragraph' && isBoilerplate(text)) continue;
-    if (block.kind === 'paragraph' && countWords(text) < MIN_PARAGRAPH_WORDS && !isShortSentence(text)) continue;
+    // Short list items ("a dry cough", "out of work") belong to the list around them.
+    const keptShort = isShortSentence(text) || (block.listItem === true && countWords(text) >= 2);
+    if (block.kind === 'paragraph' && countWords(text) < MIN_PARAGRAPH_WORDS && !keptShort) continue;
 
     const key = `${block.kind}:${text}`;
     if (seen.has(key)) continue;

@@ -155,6 +155,33 @@ describe('English site text', () => {
   });
 });
 
+describe('English site text on real pages (2026-12-19)', () => {
+  it('finds Google source prompts, donation appeals and glued time lines', () => {
+    expect(isBoilerplate('See more DutchNews articles in your Google search results')).toBe(true);
+    expect(isBoilerplate('Add as a favourite source on Google Add DutchNews as a favourite source on Google')).toBe(true);
+    expect(
+      isBoilerplate(
+        'We could not provide the Dutch News service, and keep it free of charge, without the generous support of our readers. Your donations allow us to report on issues you tell us matter, and provide you with a summary of the most important Dutch news each day.',
+      ),
+    ).toBe(true);
+    expect(isBoilerplate('Sat 19 Dec 2026 at 6:25pmSat 19 Dec 2026 at 6:25pm')).toBe(true);
+    expect(isBoilerplate('Friday, 18 December 2026 - 09:34')).toBe(true);
+  });
+
+  it('keeps article sentences about donations and times', () => {
+    expect(isBoilerplate('The charity said donations had fallen by a third since the start of the year.')).toBe(false);
+    expect(isBoilerplate('The iPhone went on sale at 6pm.')).toBe(false);
+  });
+
+  it('starts lists at reference and link headings, as whole lines only', () => {
+    for (const line of ['Recommended Stories', 'External links', 'References', 'Zie ook', 'Externe links', 'Bronnen, noten en/of referenties', 'Literatuur']) {
+      expect(startsSiteList(line), line).toBe(true);
+    }
+    expect(startsSiteList('Zie ook de website van de gemeente.')).toBe(false);
+    expect(startsSiteList('References to the war were removed from the speech.')).toBe(false);
+  });
+});
+
 describe('no eval paragraph is taken for site text', () => {
   it('keeps every Dutch and English paragraph and phrase sentence', () => {
     for (const language of ['nl', 'en'] as const) {

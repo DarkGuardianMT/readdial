@@ -61,16 +61,20 @@ const DPG_NOT_ARTICLE = [
 /**
  * Parts of a page that are never text to read but that change what Readability
  * keeps: Wikipedia's "bewerken" links next to every heading (with them,
- * Readability drops all section headings), lists of references and footnotes,
+ * Readability drops all section headings), lists of references, footnotes and books ("refbegin", "appendix"),
  * audio and video players (their playlists read as paragraphs), the DPG
  * sections above, and boxes that sites add with scripts: "this content needs
  * cookies" placeholders, dialogs and newsletter sign-ups (RTV Utrecht) and
- * subscription offers (Piano, used by AD). Removed from the copy of the page only.
+ * subscription offers (Piano, used by AD). Also image captions and credits
+ * that are not in a <figure> (NPR) and bylines (BBC): the panel does not read
+ * captions in a <figure> either. Removed from the copy of the page only.
  */
 const NOT_FOR_READING = [
   '.mw-editsection',
   'ol.references',
   '.reflist',
+  '.refbegin',
+  '.appendix',
   '.mw-references-wrap',
   '[role="doc-endnotes"]',
   '.footnotes',
@@ -84,6 +88,10 @@ const NOT_FOR_READING = [
   '[class*="modal" i]',
   '[class*="newsletter" i]',
   '[class*="nieuwsbrief" i]',
+  '[class*="caption" i]',
+  '[aria-label="Image credit" i]',
+  '[class*="byline" i]',
+  '[data-testid="byline" i]',
   '.piano-element',
   '[data-piano-template-root]',
   '[data-user-access-category="paywall"]',

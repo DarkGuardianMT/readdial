@@ -3,8 +3,8 @@
 // after an article ("Lees ook", "Kijk ook", "Colofon"). The Dutch patterns
 // come from a test on 16 real Dutch pages (reports/2026-12-11-real-sites.md).
 // The English ones (2026-12-18) follow the date lines of common English news
-// and government sites (BBC, Guardian, GOV.UK, AP, Reuters) and are not yet
-// tested on real pages.
+// and government sites (BBC, Guardian, GOV.UK, AP, Reuters); they were tried
+// on 25 English pages on 2026-12-19 (reports/2026-12-19-ingilizce-gercek-siteler.md).
 // The patterns are per page language, but all of them apply to every page:
 // its paragraphs are cleaned before its language is known. Pure module,
 // unit-tested.
@@ -29,7 +29,12 @@ interface BoilerplatePatterns {
   duration: RegExp;
   /** Starts a list of other articles, videos or credits. */
   listStart: RegExp;
+  /** The site asking for money or attention in a longer box (up to APPEAL_WORDS). */
+  appeal?: RegExp;
 }
+
+/** Appeals are longer than calls to action, and say so plainly. */
+const APPEAL_WORDS = 80;
 
 const DUTCH_MONTH = '(?:jan|feb|mrt|maart|apr|april|mei|jun|juni|jul|juli|aug|sep|sept|okt|nov|dec)\\p{L}*\\.?';
 
@@ -63,7 +68,7 @@ const PATTERNS: Record<PageLanguage, BoilerplatePatterns> = {
     // "1 minuut en 12 seconden".
     duration: /^\d+ (?:minuut|minuten|seconde|seconden)(?: en \d+ (?:seconde|seconden))?$/i,
     listStart:
-      /^(?:lees (?:ook|meer)|kijk ook|luister ook|bekijk ook|meer (?:over dit onderwerp|nieuws|video's)|gerelateerde artikelen|geselecteerd door de redactie|colofon)\b/i,
+      /^(?:lees (?:ook|meer)|kijk ook|luister ook|bekijk ook|meer (?:over dit onderwerp|nieuws|video's)|gerelateerde artikelen|geselecteerd door de redactie|colofon)\b|^(?:zie ook|externe links?|bronnen(?:,? noten en\/of referenties)?|noten|referenties|literatuur|voetnoten)\s*:?\s*$/i,
   },
   en: {
     // "2 hours ago", "18 December 2026", "Dec 18, 2026", "18/12/2026",
@@ -74,7 +79,9 @@ const PATTERNS: Record<PageLanguage, BoilerplatePatterns> = {
         `(?<![\\p{L}\\p{N}])\\d{1,2}(?:st|nd|rd|th)? ${ENGLISH_MONTH}(?:,? \\d{4})?(?![\\p{L}\\p{N}])`,
         `(?<![\\p{L}\\p{N}])${ENGLISH_MONTH} \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?(?![\\p{L}\\p{N}])`,
         alone('\\d{1,2}[-/]\\d{1,2}[-/](?:\\d{4}|\\d{2})|\\d{4}-\\d{2}-\\d{2}'),
-        alone('\\d{1,2}(?:[:.]\\d{2})? ?(?:am|pm|a\\.m\\.|p\\.m\\.)|\\d{1,2}[:.]\\d{2}'),
+        // Sites glue a time to the next word ("6:25pmSat 19 Dec").
+        `(?<![\\p{L}\\p{N}])\\d{1,2}(?:[:.]\\d{2})? ?(?:am|pm|a\\.m\\.|p\\.m\\.)(?![\\p{Ll}\\p{N}])`,
+        alone('\\d{1,2}[:.]\\d{2}'),
         alone('(?:gmt|bst|utc|cet|cest|et|est|edt|pt|pst|pdt)(?:[+-]\\d{1,2})?'),
         alone('just now|today|yesterday'),
         alone(ENGLISH_DAY),
@@ -88,13 +95,15 @@ const PATTERNS: Record<PageLanguage, BoilerplatePatterns> = {
     ),
     metaLine: /\b\d+[- ]min(?:ute)?s? read\b|\breading time\b|^(?:published|updated|last updated|first published|posted)\b/i,
     callToAction:
-      /\b(?:sign up|subscribe) (?:to|for) (?:our|the) (?:\w+ )?newsletters?\b|\bfollow us on\b|\bdownload (?:our|the) app\b|\bcookie (?:settings|preferences)\b|\bsend us (?:a|your) (?:tip|story)\b|\bget in touch with (?:our|the) (?:newsroom|news team)\b|\b(?:log|sign) in or (?:register|create an account|sign up)\b|\bturn on (?:notifications|alerts)\b/i,
+      /\b(?:sign up|subscribe) (?:to|for) (?:our|the) (?:\w+ )?newsletters?\b|\bfollow us on\b|\bdownload (?:our|the) app\b|\bcookie (?:settings|preferences)\b|\bsend us (?:a|your) (?:tip|story)\b|\bget in touch with (?:our|the) (?:newsroom|news team)\b|\b(?:log|sign) in or (?:register|create an account|sign up)\b|\bturn on (?:notifications|alerts)\b|\bfavou?rite source on google\b|\barticles in your google search results\b|\bmake a donation\b/i,
+    // DutchNews: "We could not provide the Dutch News service … without the generous support of our readers."
+    appeal: /\byour donations? (?:allow|help|keep|make)s? us\b|\bgenerous support of our readers\b|\bsupport (?:our|independent) journalism\b/i,
     // "2 minutes 35 seconds", "1 min".
     duration: /^\d+ (?:mins?|minutes?|secs?|seconds?)(?:,? (?:and )?\d+ (?:secs?|seconds?))?$/i,
     // A whole line: "Related", "Most read", "More on this story", "Read more:".
     // "Read more about …" with a full sentence is not a list.
     listStart:
-      /^(?:read more|read next|see also|related(?: (?:articles|stories|content|topics|links|reading))?|more on this (?:story|topic)|more from [^.!?]{1,30}|you (?:may|might) also like|further reading|recommended(?: for you)?|most (?:read|popular|viewed)|top stories)\s*:?\s*$/i,
+      /^(?:read more|read next|see also|related(?: (?:articles|stories|content|topics|links|reading))?|more on this (?:story|topic)|more from [^.!?]{1,30}|you (?:may|might) also like|further reading|external links?|references|notes|bibliography|sources|recommended(?: for you| stories| reading)?|most (?:read|popular|viewed)|top stories)\s*:?\s*$/i,
   },
 };
 
@@ -105,8 +114,10 @@ const REFERENCE = /^[↑^]\s/;
 
 /** A line that only says when the article appeared or changed: nothing is left without the times and their labels. */
 function isTimeLine(text: string, patterns: BoilerplatePatterns): boolean {
-  const rest = text.replace(patterns.time, ' ');
-  return rest !== text && !/[\p{L}\p{N}]/u.test(rest.replace(patterns.timeLabel, ' '));
+  // Sites glue a repeated date to the time before it ("6:25pmSat 19 Dec 2026").
+  const spaced = text.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2');
+  const rest = spaced.replace(patterns.time, ' ');
+  return rest !== spaced && !/[\p{L}\p{N}]/u.test(rest.replace(patterns.timeLabel, ' '));
 }
 
 /** A paragraph that belongs to the page, not to the article. */
@@ -114,7 +125,8 @@ export function isBoilerplate(text: string): boolean {
   if (REFERENCE.test(text) || ALL_PATTERNS.some((patterns) => patterns.duration.test(text))) return true;
   const words = wordCount(text);
   if (words <= 12 && ALL_PATTERNS.some((patterns) => isTimeLine(text, patterns) || patterns.metaLine.test(text))) return true;
-  return words <= 40 && ALL_PATTERNS.some((patterns) => patterns.callToAction.test(text));
+  if (words <= 40 && ALL_PATTERNS.some((patterns) => patterns.callToAction.test(text))) return true;
+  return words <= APPEAL_WORDS && ALL_PATTERNS.some((patterns) => patterns.appeal?.test(text) === true);
 }
 
 export function startsSiteList(text: string): boolean {

@@ -83,3 +83,18 @@ describe('countParagraphs', () => {
     expect(countParagraphs([h('Kop'), p('Een alinea met tekst erin.'), p('Nog een alinea hier.')])).toBe(2);
   });
 });
+
+describe('short list items', () => {
+  const li = (text: string) => ({ kind: 'paragraph' as const, text, listItem: true });
+  const ARTICLE_TEXT = 'Flu symptoms come on very quickly and can include the following things, says the health service.';
+
+  it('keeps short list items of two words or more, but not other short lines', () => {
+    const blocks = cleanBlocks([p(ARTICLE_TEXT), li('a sudden high temperature'), li('a dry cough'), li('a headache'), li('Twitter'), p('Grace Eliza Goodwin')]);
+    expect(blocks).toEqual([p(ARTICLE_TEXT), p('a sudden high temperature'), p('a dry cough'), p('a headache')]);
+  });
+
+  it('still skips the items of a list of other articles', () => {
+    const blocks = cleanBlocks([p(ARTICLE_TEXT), h('Zie ook'), li('Eerste Friese Schaatsmuseum'), li('Elfstedentocht (roeien)')]);
+    expect(blocks).toEqual([p(ARTICLE_TEXT)]);
+  });
+});
