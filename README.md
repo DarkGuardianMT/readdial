@@ -10,13 +10,15 @@ By default it runs on a model inside your browser, so simplifying and explaining
 send your text nowhere. You can also use a cloud model through your own
 OpenRouter account.
 
-> **Status:** early. Dutch only, with help in Turkish or English. Not in the
-> Chrome Web Store yet: you build it and load it yourself.
+> **Status:** early. Reads Dutch and English, with help in Turkish or English.
+> Not in the Chrome Web Store yet: you build it and load it yourself.
 
 ## What it does
 
 - **Reads the page you are on** in the side panel, without menus or ads. You
-  can also paste text.
+  can also paste text. Pick the languages you read in Settings (Dutch,
+  English or both); each page is simplified in its own language, which the
+  panel shows at the top, and each language has its own level.
 - **Simplifies it** to A2, B1 or B2, paragraph by paragraph. You read the
   original at once; each paragraph is replaced when its simplified version is
   ready, starting with the ones on screen. An **Original** button under each
@@ -29,7 +31,8 @@ OpenRouter account.
   the local model works through the article and stays loaded for 10 minutes.
   Opening the side panel later takes over what was already simplified.
 - **Explains phrases.** Click a word to see what the phrase means in that
-  sentence. With a local model, Chrome also translates the whole sentence.
+  sentence. With a local model, Chrome also translates the whole sentence. On
+  an English page with help in English, it explains in plain English instead.
 - **Keeps a word notebook.** Every phrase you look up lands in the panel's
   notebook (the book icon) with its meaning and sentence. Search it, sort it by
   most looked up, and export it to Anki.
@@ -79,7 +82,7 @@ ReadDial has no server. What it keeps stays in your browser
 | Page text, cloud model | To OpenRouter and the model's provider, only for sites you allowed. |
 | A paragraph or sentence you open in Google Translate | To Google, only when you click that link. It is part of the address, so it can stay in your browser history. |
 | Your OpenRouter key | Kept in this browser, sent only to OpenRouter. |
-| Settings, spending, allowed sites | This browser only. |
+| Settings, spending, allowed sites and the language of each | This browser only. |
 | Word notebook: the phrases you looked up, their meanings and sentences, and the site of each sentence (not the article's address) | This browser only; it never leaves your computer. Delete single words in the notebook, or all of it in Settings → Privacy. |
 | The pages you read and the answers | ReadDial keeps them in memory only: until the panel closes, or for help without the panel until Chrome closes. |
 
@@ -141,7 +144,9 @@ The evaluation scripts and how to run them are described in
 
 ## Known limits
 
-- Dutch only to read; help in Turkish or English.
+- Reads Dutch and English; help in Turkish or English. English was measured
+  less than Dutch, and English help on English pages not at all
+  ([docs/evaluation.md](docs/evaluation.md)).
 - Local models sometimes change the meaning. Check the original when it matters:
   most wrong numbers are caught and such an answer is not shown, but a changed negation or
   condition is not noticed.
