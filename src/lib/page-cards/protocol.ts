@@ -80,6 +80,11 @@ export type PageToPanel =
   | { type: 'retry'; index: number }
   /** The reader clicked the word that starts at `offset` in the card's text. */
   | { type: 'word'; index: number; offset: number }
+  /**
+   * The furthest of the article's paragraphs that was on screen on the page,
+   * so the local model keeps a few paragraphs ahead of the reader.
+   */
+  | { type: 'reached'; index: number }
   | { type: 'closed' };
 
 function hasType(value: unknown): value is { type: unknown } {
@@ -93,6 +98,7 @@ export function isPageToPanel(value: unknown): value is PageToPanel {
       return typeof (value as { found?: unknown }).found === 'number';
     case 'open':
     case 'retry':
+    case 'reached':
       return Number.isInteger((value as { index?: unknown }).index);
     case 'pick': {
       const text = (value as { text?: unknown }).text;

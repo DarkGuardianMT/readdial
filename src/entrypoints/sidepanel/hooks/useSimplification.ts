@@ -9,7 +9,9 @@ import type { ChatProvider } from '@/lib/providers/types';
 import { activeModelKey, type ReadingSettings } from '@/lib/settings/schema';
 import { promptVersionFor } from '@/lib/simplify/prompts';
 import {
+  LOCAL_AHEAD_PARAGRAPHS,
   SIMPLIFY_CONCURRENCY,
+  paragraphLimit,
   readingOrder,
   simplifiableIndices,
   startSimplifyQueue,
@@ -33,6 +35,11 @@ export interface Simplification {
   retryFailed: () => void;
   /** Tells which paragraphs are on screen: those are simplified next. */
   prioritize: (indices: number[]) => void;
+  /**
+   * The reader got to this block (scrolled to it on the page, or asked for
+   * it): the local model works a few paragraphs ahead of it.
+   */
+  reach: (index: number) => void;
   /** The index of a text the reader picked on the page. Only `focus` has it simplified. */
   pick: (text: string) => number;
   /** For a picked text: why it is not simplified, or null. Undefined for the article's own blocks. */
@@ -67,8 +74,13 @@ export function useSimplification(
   const paused = article !== null && pausedFor === article;
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
-  // The paragraphs on screen, so a new queue (another level) starts there too.
-  const onScreenRef = useRef<{ article: Article | null; indices: number[] }>({ article: null, indices: [] });
+  // The paragraphs on screen, so a new queue (another level) starts there too,
+  // and the furthest one the reader reached, for the local model's work ahead.
+  const onScreenRef = useRef<{ article: Article | null; indices: number[]; reached: number }>({
+    article: null,
+    indices: [],
+    reached: -1,
+  });
   const focusRef = useRef<{ article: Article | null; index: number | null }>({ article: null, index: null });
   const cacheRef = useRef(new WeakMap<Article, Map<string, States>>());
   // Texts picked on the page, per article; their indices follow the article's blocks.
@@ -112,10 +124,14 @@ export function useSimplification(
   const providerRef = useRef(provider);
   providerRef.current = provider;
 
+  // Texts picked on the page have their own limit, with both models.
   const maxParagraphs = settings.limits.maxParagraphsPerPage;
+  // The cloud does the first paragraphs of a page; the local model all of them, a few ahead of the reader.
+  const pageLimit = paragraphLimit(settings.provider, settings.limits);
+  const ahead = settings.provider === 'webllm' ? LOCAL_AHEAD_PARAGRAPHS : undefined;
   const indices = useMemo(
-    () => (article ? simplifiableIndices(article.blocks, maxParagraphs) : []),
-    [article, maxParagraphs],
+    () => (article ? simplifiableIndices(article.blocks, pageLimit) : []),
+    [article, pageLimit],
   );
   const { level, language, readingLanguages } = settings;
   const promptVersion = promptVersionFor(settings.provider);
@@ -139,6 +155,14 @@ export function useSimplification(
     const before = index - article.blocks.length;
     const text = picksOf(article)[before];
     return text === undefined ? undefined : pickRefusal(text, before, { readingLanguages, maxPerPage: maxParagraphs, anyLanguage });
+  };
+  /** The reader got to the article's block at `index` (not a picked text, whose index comes after the blocks). */
+  const reach = (index: number) => {
+    if (!article || index < 0 || index >= article.blocks.length) return;
+    const now = onScreenRef.current.article === article ? onScreenRef.current : { article, indices: [], reached: -1 };
+    if (index <= now.reached) return;
+    onScreenRef.current = { ...now, reached: index };
+    queueRef.current?.reach(index);
   };
   /** Simplifies a picked text, unless that was done, is on its way, failed (Retry) or is not allowed. */
   const simplifyPick = (index: number) => {
@@ -182,6 +206,8 @@ export function useSimplification(
       ),
       concurrency,
       paused: pausedRef.current,
+      ahead,
+      reached: onScreenRef.current.article === article ? onScreenRef.current.reached : -1,
       // No streaming: the original stays readable until the whole simplified
       // paragraph replaces it, so the text does not change while it is read.
       run: async (text, signal, _onText, priority) => {
@@ -209,7 +235,7 @@ export function useSimplification(
     // Another level or model while a picked text's card is open: that one again, the other picks when opened.
     if (focusRef.current.article === article && focusRef.current.index !== null) simplifyPick(focusRef.current.index);
     return () => queue.cancel();
-  }, [article, runKey, runApiKey, indices, level, language, concurrency, promptVersion, site]);
+  }, [article, runKey, runApiKey, indices, level, language, concurrency, promptVersion, site, ahead]);
 
   return {
     states,
@@ -219,20 +245,27 @@ export function useSimplification(
     retry: (index) => queueRef.current?.retry(index),
     retryFailed: () => queueRef.current?.retryFailed(),
     prioritize: (onScreen) => {
-      onScreenRef.current = { article, indices: onScreen };
+      const before = onScreenRef.current.article === article ? onScreenRef.current.reached : -1;
+      onScreenRef.current = { article, indices: onScreen, reached: Math.max(before, ...onScreen) };
       queueRef.current?.prioritize(onScreen);
       const focused = focusRef.current;
       if (focused.article === article && focused.index !== null) queueRef.current?.moveToFront(focused.index);
     },
+    reach,
     focus: (index) => {
       focusRef.current = { article, index };
       if (index === null) return;
       if (refusalOf(index) === undefined) queueRef.current?.startNow(index);
       else simplifyPick(index);
+      // A paragraph the reader opens on the page was reached: the work goes on after it.
+      reach(index);
     },
     pick: (text) => (article ? pickIndex(article.blocks, indices, picksOf(article), text) : -1),
     pickRefusal: refusalOf,
-    startNow: (index) => queueRef.current?.startNow(index),
+    startNow: (index) => {
+      queueRef.current?.startNow(index);
+      reach(index);
+    },
     paused,
     pause: () => {
       setPausedFor(article);

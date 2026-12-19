@@ -587,7 +587,8 @@ function ArticleView({
             </button>
           </div>
         )}
-        {provider && paragraphs > limit && (
+        {/* The local model has no such limit: it follows the reader. */}
+        {provider?.sendsTextOffDevice && paragraphs > limit && (
           <p className="hint">{t.article.longPage(limit)}</p>
         )}
         {article.tables !== undefined && article.tables > 0 && (

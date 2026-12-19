@@ -11,6 +11,36 @@ import { uiText } from '../i18n';
 /** Two requests at a time: fast enough, and gentle on rate limits. */
 export const SIMPLIFY_CONCURRENCY = 2;
 
+/**
+ * With the local model there is no fixed limit per page: it works this many
+ * paragraphs ahead of the furthest paragraph the reader reached, so scrolling
+ * on goes on and stopping stops it (the reader's choice, 19 Dec 2026). The
+ * cloud keeps its limit (maxParagraphsPerPage), because each paragraph costs.
+ */
+export const LOCAL_AHEAD_PARAGRAPHS = 10;
+
+/** How many of a page's paragraphs may be simplified at most: no limit with the local model. */
+export function paragraphLimit(provider: string, limits: { maxParagraphsPerPage: number }): number {
+  return provider === 'webllm' ? Infinity : limits.maxParagraphsPerPage;
+}
+
+/**
+ * Whether the paragraph at `index` is close enough to the reader to be
+ * simplified ahead: within `ahead` paragraphs (of `indices`, the ones to
+ * simplify) after the furthest one the reader reached. `reached` is a block
+ * index, -1 before the reader saw any.
+ */
+export function withinReach(index: number, indices: readonly number[], reached: number, ahead: number): boolean {
+  let seen = 0;
+  let rank = -1;
+  for (const other of indices) {
+    if (other <= reached) seen++;
+    if (other < index) rank++;
+  }
+  // rank: how many come before it, so the first paragraph has rank 0.
+  return rank + 1 < seen + ahead;
+}
+
 export type ParagraphState =
   | { status: 'waiting' }
   /** text: what the model has written so far, if it streams. */
@@ -93,6 +123,14 @@ export interface SimplifyQueueOptions {
   describeError?: (error: unknown) => QueueError | null;
   /** Start paused (see SimplifyQueue.pause). */
   paused?: boolean;
+  /**
+   * Work only this many paragraphs ahead of the furthest one the reader
+   * reached (see reach and withinReach); what the reader asks for always
+   * runs. Missing: no such limit.
+   */
+  ahead?: number;
+  /** The furthest block the reader reached already, for `ahead`. */
+  reached?: number;
 }
 
 export interface SimplifyQueue {
@@ -108,6 +146,11 @@ export interface SimplifyQueue {
   prioritize(indices: readonly number[]): void;
   /** Simplifies this paragraph next, if it is still waiting. */
   moveToFront(index: number): void;
+  /**
+   * The reader reached the block at `index` (it was on screen): with
+   * `ahead`, the paragraphs up to that many after it may start.
+   */
+  reach(index: number): void;
   /**
    * The reader asked for this paragraph: if it is still waiting, it starts at
    * once, as a "user" request. One such request may run beyond the usual
@@ -150,6 +193,12 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
   let started = 0;
   let paused = options.paused ?? false;
   let running = 0;
+  /** The article's paragraphs in page order, for `ahead`. */
+  const listed = [...options.indices].sort((a, b) => a - b);
+  let reached = options.reached ?? -1;
+  /** Whether a paragraph not asked for may start by itself now. */
+  const mayStart = (index: number) =>
+    !paused && (options.ahead === undefined || withinReach(index, listed, reached, options.ahead));
 
   const report = (index: number, state: ParagraphState) => {
     if (!controller.signal.aborted) options.onChange(index, state);
@@ -174,14 +223,14 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
   const limitFor = (index: number) => (asked.has(index) ? concurrency + 1 : concurrency);
 
   function pump() {
-    while (
-      !controller.signal.aborted &&
-      pending.length > 0 &&
-      // While paused, only what the reader asked for (always at the front).
-      (!paused || asked.has(pending[0] as number)) &&
-      running < limitFor(pending[0] as number)
-    ) {
-      const index = pending.shift() as number;
+    while (!controller.signal.aborted) {
+      // What the reader asked for is at the front and always may start. Others
+      // not while paused, nor too far ahead of the reader: those wait, in order.
+      const at = pending.findIndex((index) => asked.has(index) || mayStart(index));
+      if (at < 0) return;
+      const index = pending[at] as number;
+      if (running >= limitFor(index)) return;
+      pending.splice(at, 1);
       requeued.delete(index);
       start(index, asked.delete(index) ? 'user' : 'background');
     }
@@ -246,6 +295,12 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
       });
   }
 
+  function reach(index: number) {
+    if (controller.signal.aborted || index <= reached) return;
+    reached = index;
+    pump();
+  }
+
   for (const index of options.indices) enqueue(index);
   pump();
 
@@ -253,8 +308,8 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
     retry(index) {
       if (controller.signal.aborted || !failed.has(index)) return;
       enqueue(index);
-      // The reader asked for it: while paused it runs anyway.
-      if (paused) askFor(index);
+      // The reader asked for it: while paused, or far ahead, it runs anyway.
+      if (!mayStart(index)) askFor(index);
       else pump();
     },
     retryFailed() {
@@ -266,7 +321,10 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
       const first = pending.filter((index) => asked.has(index));
       const rest = pending.filter((index) => !asked.has(index));
       pending.splice(0, pending.length, ...first, ...readingOrder(rest, indices));
+      // What is on screen was reached.
+      if (indices.length > 0) reach(Math.max(...indices));
     },
+    reach,
     moveToFront(index) {
       // Behind the paragraphs the reader asked for, which go first.
       const position = pending.indexOf(index);

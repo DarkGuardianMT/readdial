@@ -192,6 +192,10 @@ export function usePageCards(
           case 'retry':
             now.retry(message.index);
             break;
+          case 'reached':
+            // The reader scrolls on the page, not in the panel: the local model follows there too.
+            now.reach(message.index);
+            break;
           case 'word':
             onWord(message.index, message.offset);
             break;

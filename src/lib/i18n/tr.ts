@@ -314,7 +314,7 @@ export const tr: UiText = {
     maxCharsHint:
       'Daha uzun bir paragraf sadeleşmez ve açıklanmaz, yani hiç gönderilmez. Sadece paragraf sayılır, onunla giden talimatlar sayılmaz.',
     maxParagraphs: 'Sayfa başına en çok paragraf',
-    maxParagraphsHint: 'Çok uzun sayfalarda sadece ilk paragraflar sadeleşir.',
+    maxParagraphsHint: 'Bulut modelde çok uzun sayfalarda sadece ilk paragraflar sadeleşir. Yerel model sen okudukça devam eder.',
     spent: 'Bu ay harcanan (tahmin)',
     spentAmount: (spent, budget, requests) => `$${spent} / $${budget} · ${requests} istek`,
     meter: 'Aylık bütçenin harcanan kısmı',

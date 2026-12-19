@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BudgetError } from '@/lib/budget/guard';
 import { ProviderError } from '@/lib/providers/types';
 import {
+  LOCAL_AHEAD_PARAGRAPHS,
   describeSimplifyError,
+  paragraphLimit,
+  withinReach,
   readingOrder,
   simplifiableIndices,
   startSimplifyQueue,
@@ -375,5 +378,98 @@ describe('pause and resume', () => {
     queue.retry(2);
     await flush();
     expect(calls.at(-1)).toMatchObject({ text: 'Twee.', priority: 'user' });
+  });
+});
+
+describe('working ahead of the reader (local model)', () => {
+  const many = Array.from({ length: 40 }, (_, n) => `Alinea ${n}.`);
+  const all = many.map((_, n) => n);
+
+  /** Answers every request at once, and remembers which ran. */
+  function instantRun() {
+    const ran: number[] = [];
+    const run = async (text: string) => {
+      ran.push(Number(text.replace(/\D/g, '')));
+      return text;
+    };
+    return { run, ran };
+  }
+
+  it('counts paragraphs, not blocks, from the furthest one reached', () => {
+    // Headings at 0 and 3 are not on the list.
+    const indices = [1, 2, 4, 5, 6, 7];
+    expect(withinReach(4, indices, -1, 3)).toBe(true); // third paragraph
+    expect(withinReach(5, indices, -1, 3)).toBe(false);
+    // Reached the heading at 3: paragraphs 1 and 2 were seen, so three more after them.
+    expect(withinReach(6, indices, 3, 3)).toBe(true);
+    expect(withinReach(7, indices, 3, 3)).toBe(false);
+  });
+
+  it('stops LOCAL_AHEAD_PARAGRAPHS ahead, and goes on as the reader scrolls', async () => {
+    const { run, ran } = instantRun();
+    const { states, onChange } = recorder();
+    const queue = startSimplifyQueue({ texts: many, indices: all, run, onChange, concurrency: 1, ahead: LOCAL_AHEAD_PARAGRAPHS });
+    await vi.waitFor(() => expect(ran).toHaveLength(LOCAL_AHEAD_PARAGRAPHS));
+    await flush();
+    expect(ran).toEqual(all.slice(0, LOCAL_AHEAD_PARAGRAPHS));
+    expect(states.get(LOCAL_AHEAD_PARAGRAPHS)).toEqual({ status: 'waiting' });
+
+    // The reader has paragraphs 3 to 6 on screen: ten more after 6.
+    queue.prioritize([3, 4, 5, 6]);
+    await vi.waitFor(() => expect(ran).toHaveLength(7 + LOCAL_AHEAD_PARAGRAPHS));
+    await flush();
+    expect(ran.at(-1)).toBe(6 + LOCAL_AHEAD_PARAGRAPHS);
+
+    // Scrolling back up changes nothing: the furthest point stays.
+    queue.prioritize([0, 1]);
+    await flush();
+    expect(ran).toHaveLength(7 + LOCAL_AHEAD_PARAGRAPHS);
+  });
+
+  it('simplifies a paragraph far ahead at once when the reader asks for it', async () => {
+    const { run, ran } = instantRun();
+    const { states, onChange } = recorder();
+    const queue = startSimplifyQueue({ texts: many, indices: all, run, onChange, concurrency: 1, ahead: 2 });
+    await vi.waitFor(() => expect(ran).toEqual([0, 1]));
+    queue.startNow(30);
+    await vi.waitFor(() => expect(states.get(30)).toEqual({ status: 'done', text: 'Alinea 30.' }));
+    await flush();
+    // Only that one: the rest still waits for the reader.
+    expect(ran).toEqual([0, 1, 30]);
+  });
+
+  it('starts where the reader already was, for example after another level', async () => {
+    const { run, ran } = instantRun();
+    const { onChange } = recorder();
+    startSimplifyQueue({ texts: many, indices: all, run, onChange, concurrency: 1, ahead: 2, reached: 20 });
+    await vi.waitFor(() => expect(ran).toHaveLength(23));
+    await flush();
+    expect(ran).toHaveLength(23);
+  });
+
+  it('keeps the cloud limit: without `ahead` everything on the list is done', async () => {
+    const { run, ran } = instantRun();
+    const { onChange } = recorder();
+    startSimplifyQueue({ texts: many, indices: all.slice(0, 15), run, onChange });
+    await vi.waitFor(() => expect(ran).toHaveLength(15));
+  });
+
+  it('takes no page limit for the local model', () => {
+    const limits = { maxParagraphsPerPage: 4 };
+    expect(paragraphLimit('webllm', limits)).toBe(Infinity);
+    expect(paragraphLimit('openrouter', limits)).toBe(4);
+  });
+
+  it('waits ahead of the reader while paused, and goes on after resume', async () => {
+    const { run, ran } = instantRun();
+    const { onChange } = recorder();
+    const queue = startSimplifyQueue({ texts: many, indices: all, run, onChange, concurrency: 1, ahead: 2, paused: true });
+    queue.prioritize([10]);
+    await flush();
+    expect(ran).toEqual([]);
+    queue.resume();
+    await vi.waitFor(() => expect(ran).toHaveLength(13));
+    // On screen first, then below it, then above.
+    expect(ran.slice(0, 3)).toEqual([10, 11, 12]);
   });
 });

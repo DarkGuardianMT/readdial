@@ -8,10 +8,12 @@
 // With the cloud model only clicked texts are simplified. The local model runs
 // in a hidden page (src/lib/local/offscreen-client.ts) and costs nothing, so
 // it also works through the article ahead of the reader, one paragraph at a
-// time: "Simplify this page" starts the whole article; the next article of the
-// same site, where the help comes back by itself, gets its first
-// AUTO_FIRST_PARAGRAPHS, and the rest once the reader clicks a paragraph
-// there (the reader's choice, 18 Dec 2026). A clicked paragraph goes first.
+// time: "Simplify this page" starts the article, and the work stays
+// LOCAL_AHEAD_PARAGRAPHS ahead of the furthest paragraph the page says the
+// reader reached (19 Dec 2026); the next article of the same site, where the
+// help comes back by itself, gets its first AUTO_FIRST_PARAGRAPHS, and the
+// rest the same way once the reader clicks a paragraph there (the reader's
+// choice, 18 Dec 2026). A clicked paragraph goes first.
 //
 // Which tabs have it on, the answers and the explained phrases, are kept in storage.session: in
 // memory, never written to disk, gone when Chrome closes. The background
@@ -44,7 +46,7 @@ import { loadApiKey, loadLocalModels, loadSettings, watchApiKey, watchSettings }
 import type { ChatPriority, ChatProvider } from '../providers/types';
 import { setUiLanguage, uiText } from '../i18n';
 import { promptVersionFor } from '../simplify/prompts';
-import { describeSimplifyError } from '../simplify/queue';
+import { LOCAL_AHEAD_PARAGRAPHS, describeSimplifyError } from '../simplify/queue';
 import { simplifyParagraph } from '../simplify/simplify';
 import { saveLookup } from '../notebook/store';
 import { cardHelp, phraseIndexAt, type CardPhrases } from './help';
@@ -72,8 +74,13 @@ export interface TabCards {
   picks: string[];
   /** The model it was turned on with: another one turns it off. Missing: the cloud (before 18 Dec 2026). */
   provider?: ProviderId;
-  /** How far the local model works ahead: the whole article, or only its first paragraphs until the reader clicks one. */
+  /**
+   * How far the local model works ahead: a few paragraphs ahead of the reader
+   * (LOCAL_AHEAD_PARAGRAPHS), or only the first paragraphs until the reader clicks one.
+   */
   auto?: 'all' | 'first';
+  /** The furthest of `blocks` the reader had on screen; missing: none yet. */
+  reached?: number;
   /**
    * The page's language, when known: told by the small window, or found when
    * the local model read the article. Missing: the reader's first language.
@@ -129,18 +136,22 @@ export function textAt(state: TabCards, index: number): string | undefined {
   return index < blocks.length ? blocks[index] : state.picks[index - blocks.length];
 }
 
-/** The article's paragraphs to simplify ahead: none on a list page or in a language the reader does not read. */
+/**
+ * The article's paragraphs to simplify ahead: none on a list page or in a
+ * language the reader does not read. All of them: the local model has no
+ * limit per page, it follows the reader (see nextAhead).
+ */
 export function aheadParagraphs(
   blocks: Block[],
   list: boolean,
-  settings: Pick<Settings, 'readingLanguages' | 'limits'>,
+  settings: Pick<Settings, 'readingLanguages'>,
   /** The page's own language label. */
   label = '',
 ): string[] {
   if (list) return [];
   const texts = blocks.filter(isSimplifiable).map((block) => block.text);
   if (texts.length === 0 || choosePageLanguage(texts.join(' '), label, settings.readingLanguages).other) return [];
-  return texts.slice(0, settings.limits.maxParagraphsPerPage);
+  return texts;
 }
 
 /**
@@ -165,7 +176,10 @@ export function nextAhead(
 ): number {
   const blocks = state.blocks ?? [];
   if (!state.auto) return -1;
-  const limit = state.auto === 'all' ? blocks.length : Math.min(AUTO_FIRST_PARAGRAPHS, blocks.length);
+  const limit = Math.min(
+    blocks.length,
+    state.auto === 'all' ? (state.reached ?? -1) + 1 + LOCAL_AHEAD_PARAGRAPHS : AUTO_FIRST_PARAGRAPHS,
+  );
   for (let index = 0; index < limit; index++) {
     if (!failed.has(index) && !done(blocks[index] as string)) return index;
   }
@@ -356,6 +370,18 @@ async function readerStarted(tabId: number, options: HostOptions): Promise<void>
   if (changed) void whileBusy(runAhead(tabId, options));
 }
 
+/** The reader scrolled to the article's paragraph at `index`: the local model goes on up to a few paragraphs after it. */
+async function readerReached(tabId: number, url: string, index: number, options: HostOptions): Promise<void> {
+  const goOn = await atomically('pageCards', async () => {
+    const tabs = await tabsItem.getValue();
+    const state = tabs[tabId];
+    if (!state || siteOf(url) !== state.site || index <= (state.reached ?? -1)) return false;
+    await tabsItem.setValue({ ...tabs, [tabId]: { ...state, reached: index } });
+    return state.auto === 'all';
+  });
+  if (goOn) void whileBusy(runAhead(tabId, options));
+}
+
 /** Simplifies the article's paragraphs ahead, one at a time, as a "background" request. */
 async function runAhead(tabId: number, options: HostOptions): Promise<void> {
   if (ahead.has(tabId)) return; // Already working: it reads the tab's state again before each paragraph.
@@ -511,6 +537,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     else if (message.type === 'open') void whileBusy(open(message.index));
     else if (message.type === 'retry') void whileBusy(simplify(message.index));
     else if (message.type === 'word') void whileBusy(explain(message.index, message.offset));
+    else if (message.type === 'reached') void whileBusy(readerReached(tabId, url, message.index, options));
   });
 
   /** The last word the reader clicked: only its card is shown, an older lookup's is not. */
@@ -556,7 +583,8 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
 
   /** A click on one of the article's paragraphs that the local model works through. */
   async function open(index: number): Promise<void> {
-    void readerStarted(tabId as number, options);
+    // The reader got there: the work ahead goes on after it, also without scrolling.
+    void readerStarted(tabId as number, options).then(() => readerReached(tabId as number, url as string, index, options));
     await simplify(index);
   }
 

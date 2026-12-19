@@ -1,4 +1,5 @@
 import { LOCAL_PROMPT_VERSION } from '@/lib/simplify/prompts';
+import { LOCAL_AHEAD_PARAGRAPHS } from '@/lib/simplify/queue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { Browser } from 'wxt/browser';
@@ -327,20 +328,18 @@ describe('hostPageCards', () => {
 describe('the local model ahead of the reader', () => {
   const paragraph = (n: number) =>
     `De gemeente wil dat meer mensen met de fiets naar het werk gaan, en dat is stap ${n} van het plan voor de stad.`;
-  const limits = { ...DEFAULT_SETTINGS.limits, maxParagraphsPerPage: 4 };
-
-  it('takes the article paragraphs worth simplifying, up to the page limit', () => {
+  it('takes all the article paragraphs worth simplifying: the local model has no page limit', () => {
     const blocks = [
       { kind: 'heading' as const, text: 'Meer fietsen' },
       ...[1, 2, 3, 4, 5].map((n) => ({ kind: 'paragraph' as const, text: paragraph(n) })),
       { kind: 'paragraph' as const, text: 'Kort.' },
     ];
-    expect(aheadParagraphs(blocks, false, { readingLanguages: ['nl'], limits })).toEqual([1, 2, 3, 4].map(paragraph));
-    expect(aheadParagraphs(blocks, true, { readingLanguages: ['nl'], limits })).toEqual([]);
+    expect(aheadParagraphs(blocks, false, { readingLanguages: ['nl'] })).toEqual([1, 2, 3, 4, 5].map(paragraph));
+    expect(aheadParagraphs(blocks, true, { readingLanguages: ['nl'] })).toEqual([]);
     const english = [{ kind: 'paragraph' as const, text: 'The council wants more people to cycle to work, because it is good for their health and for the environment.' }];
-    expect(aheadParagraphs(english, false, { readingLanguages: ['nl'], limits })).toEqual([]);
+    expect(aheadParagraphs(english, false, { readingLanguages: ['nl'] })).toEqual([]);
     // A reader of English gets the English article ahead.
-    expect(aheadParagraphs(english, false, { readingLanguages: ['nl', 'en'], limits })).toEqual([english[0]!.text]);
+    expect(aheadParagraphs(english, false, { readingLanguages: ['nl', 'en'] })).toEqual([english[0]!.text]);
   });
 
   it('numbers picked texts after the article paragraphs', () => {
@@ -362,6 +361,72 @@ describe('the local model ahead of the reader', () => {
     expect(nextAhead({ ...first, auto: 'all' }, (text) => done.has(text), new Set())).toBe(3);
     expect(nextAhead({ ...first, auto: 'all' }, (text) => done.has(text), new Set([3]))).toBe(4);
     expect(nextAhead({ ...first, auto: undefined }, () => false, new Set())).toBe(-1);
+  });
+
+  it('works only a few paragraphs ahead of the furthest one the reader reached', () => {
+    const blocks = Array.from({ length: 30 }, (_, n) => `p${n}`);
+    const state = { url: 'u', site: 's', picks: [], blocks, auto: 'all' as const };
+    const doneUpTo = (last: number) => (text: string) => Number(text.slice(1)) <= last;
+    // Before the reader saw anything: the first LOCAL_AHEAD_PARAGRAPHS.
+    expect(nextAhead(state, doneUpTo(LOCAL_AHEAD_PARAGRAPHS - 2), new Set())).toBe(LOCAL_AHEAD_PARAGRAPHS - 1);
+    expect(nextAhead(state, doneUpTo(LOCAL_AHEAD_PARAGRAPHS - 1), new Set())).toBe(-1);
+    // The reader reached paragraph 5: up to 5 + LOCAL_AHEAD_PARAGRAPHS.
+    expect(nextAhead({ ...state, reached: 5 }, doneUpTo(5 + LOCAL_AHEAD_PARAGRAPHS - 1), new Set())).toBe(5 + LOCAL_AHEAD_PARAGRAPHS);
+    expect(nextAhead({ ...state, reached: 5 }, doneUpTo(5 + LOCAL_AHEAD_PARAGRAPHS), new Set())).toBe(-1);
+    // Never past the end of the article.
+    expect(nextAhead({ ...state, reached: 28 }, doneUpTo(29), new Set())).toBe(-1);
+  });
+
+  it('goes on when the reader scrolls further down the page, and not before', async () => {
+    fakeBrowser.reset();
+    const page = 'https://www.ad.nl/nieuws/1';
+    await updateSettings({ provider: 'webllm' });
+    const blocks = Array.from({ length: 20 }, (_, n) => `${DUTCH} (${n})`);
+    await fakeBrowser.storage.session.set({
+      pageCards: { 7: { url: page, site: 'https://www.ad.nl', picks: [], blocks, provider: 'webllm', auto: 'all' } },
+    });
+    const simplified: string[] = [];
+    const simplify = vi.fn(async (_provider: unknown, text: string) => {
+      simplified.push(text);
+      return { text: `Sade: ${text}`, model: 'm', promptVersion: 'v2' };
+    });
+    const options = { simplify: simplify as never, createLocalProvider: vi.fn(() => ({})) as never };
+    const { port, send } = fakePort(page);
+    hostPageCards(port, options);
+    // The page tells what is on screen once it is marked; the reader has not scrolled yet.
+    send({ type: 'reached', index: 1 });
+    await vi.waitFor(() => expect(simplified).toHaveLength(2 + LOCAL_AHEAD_PARAGRAPHS));
+    await settle();
+    await settle();
+    expect(simplified).toEqual(blocks.slice(0, 2 + LOCAL_AHEAD_PARAGRAPHS));
+    // An older position changes nothing; a further one goes on to the end.
+    send({ type: 'reached', index: 0 });
+    send({ type: 'reached', index: 15 });
+    await vi.waitFor(() => expect(simplified).toHaveLength(20));
+    const { pageCards } = await fakeBrowser.storage.session.get('pageCards');
+    expect((pageCards as Record<number, { reached?: number }>)[7]?.reached).toBe(15);
+    expect((simplify.mock.calls[0] as unknown[])[2]).toMatchObject({ priority: 'background' });
+  });
+
+  it('goes on after a paragraph the reader clicked on the page, also without scrolling', async () => {
+    fakeBrowser.reset();
+    const page = 'https://www.ad.nl/nieuws/1';
+    await updateSettings({ provider: 'webllm' });
+    const blocks = Array.from({ length: 30 }, (_, n) => `${DUTCH} (${n})`);
+    await fakeBrowser.storage.session.set({
+      pageCards: { 7: { url: page, site: 'https://www.ad.nl', picks: [], blocks, provider: 'webllm', auto: 'all' } },
+    });
+    const simplified: string[] = [];
+    const simplify = vi.fn(async (_provider: unknown, text: string) => {
+      simplified.push(text);
+      return { text: `Sade: ${text}`, model: 'm', promptVersion: 'v2' };
+    });
+    const { port, send } = fakePort(page);
+    hostPageCards(port, { simplify: simplify as never, createLocalProvider: vi.fn(() => ({})) as never });
+    send({ type: 'open', index: 12 });
+    await vi.waitFor(() => expect(simplified).toHaveLength(13 + LOCAL_AHEAD_PARAGRAPHS));
+    // Up to LOCAL_AHEAD_PARAGRAPHS after the clicked one, each once.
+    expect([...simplified].sort()).toEqual(blocks.slice(0, 13 + LOCAL_AHEAD_PARAGRAPHS).sort());
   });
 
   it('keeps what the local model simplified when the cloud consent of a site is forgotten', async () => {

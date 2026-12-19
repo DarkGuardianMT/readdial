@@ -89,7 +89,8 @@ export default defineUnlistedScript(() => {
       return;
     }
     // The background script keeps no open card: it only answers texts to simplify and words to explain.
-    if (message.type !== 'pick' && message.type !== 'open' && message.type !== 'retry' && message.type !== 'word') return;
+    const answered = ['pick', 'open', 'retry', 'word', 'reached'];
+    if (!answered.includes(message.type)) return;
     try {
       backgroundConnection().postMessage(message);
     } catch {
@@ -159,10 +160,47 @@ export default defineUnlistedScript(() => {
       marked.push(element);
     });
     document.head.append(style);
+    watchReach();
     return marked.length;
   }
 
+  /**
+   * Tells the side panel, or without it the background script, the furthest
+   * marked paragraph the reader scrolled to on the page, so the local model
+   * works a few paragraphs ahead of it and stops when the reader stops.
+   */
+  let reachObserver: IntersectionObserver | null = null;
+
+  function watchReach() {
+    reachObserver?.disconnect();
+    if (typeof IntersectionObserver === 'undefined') return;
+    let furthest = -1;
+    let told = -1;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const index = Number(entry.target.getAttribute(MARK));
+          if (entry.isIntersecting && Number.isInteger(index)) furthest = Math.max(furthest, index);
+        }
+        // Once scrolling stops: a fast scroll sends one message, not many.
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (reachObserver !== observer || furthest <= told) return;
+          told = furthest;
+          send({ type: 'reached', index: furthest });
+        }, 300);
+      },
+      // Half a screen below counts too, as in the side panel.
+      { rootMargin: '0px 0px 50% 0px' },
+    );
+    reachObserver = observer;
+    for (const element of marked) observer.observe(element);
+  }
+
   function unmark() {
+    reachObserver?.disconnect();
+    reachObserver = null;
     for (const element of marked) {
       element.removeAttribute(MARK);
       element.removeAttribute(OPEN);

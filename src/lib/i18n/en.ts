@@ -310,7 +310,7 @@ export const en = {
     maxCharsHint:
       'A longer paragraph is not simplified or explained, so it is never sent. Only the paragraph counts, not the instructions sent with it.',
     maxParagraphs: 'Max paragraphs per page',
-    maxParagraphsHint: 'Only the first paragraphs of very long pages are simplified.',
+    maxParagraphsHint: 'With a cloud model, only the first paragraphs of very long pages are simplified. The local model goes on as you read.',
     spent: 'Spent this month (estimate)',
     spentAmount: (spent: string, budget: string, requests: number) =>
       `$${spent} of $${budget} · ${plural(requests, 'request', 'requests')}`,
