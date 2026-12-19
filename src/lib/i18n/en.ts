@@ -9,6 +9,7 @@ export const en = {
   app: {
     views: 'Views',
     reader: 'Reader',
+    notebook: 'Notebook',
     settings: 'Settings',
     loading: 'Loading…',
     level: 'Reading level',
@@ -359,9 +360,16 @@ export const en = {
     keptSettings: 'Your settings and this month’s spending counter.',
     keptKey: 'Your OpenRouter key. It is sent only to OpenRouter and never synced to your Google account.',
     keptSites: 'The sites you allowed, listed below.',
+    keptNotebook:
+      'Your word notebook: every phrase you looked up, with its meaning, its sentences and the site each one was on (not the article’s address). It never leaves this computer. Delete one word in the notebook, or all of it here.',
     keptModels: (count: number, list: string) => `Local model${count === 1 ? '' : 's'}: ${list}. Remove them under Model.`,
     notSaved:
-      'ReadDial does not save the pages you read or the answers: they are gone when the panel closes. What you sent to OpenRouter or Google is kept by their own rules.',
+      'Apart from the word notebook, ReadDial does not save the pages you read or the answers: they are gone when the panel closes. What you sent to OpenRouter or Google is kept by their own rules.',
+    deleteNotebook: 'Delete notebook',
+    deleteNotebookAsk: (count: number) => `Delete all ${plural(count, 'word', 'words')} in the notebook? This cannot be undone.`,
+    deleteNotebookYes: 'Yes, delete',
+    cancel: 'Cancel',
+    notebookEmpty: 'The notebook is empty.',
     cloudSites: 'Sites allowed to send text to the cloud',
     none: 'None yet.',
     forget: 'Forget',
@@ -370,6 +378,26 @@ export const en = {
     readSitesNone:
       'None. ReadDial reads a page when you click its toolbar button, and the next ones you open in that tab on the same site while the panel is open.',
     remove: 'Remove',
+  },
+
+  notebook: {
+    empty:
+      'Words you look up land here by themselves. Click a word in an article: once its meaning shows, ReadDial keeps the phrase, its meaning and its sentence in this notebook, on this computer only.',
+    count: (count: number) => plural(count, 'word', 'words'),
+    search: 'Search the notebook',
+    searchPlaceholder: 'Search words, meanings, sentences',
+    sort: 'Order',
+    newest: 'Newest',
+    most: 'Most looked up',
+    noMatch: (search: string) => `No word matches “${search}”.`,
+    lookups: (count: number) => (count === 1 ? 'looked up once' : `looked up ${count} times`),
+    pasted: 'Pasted text',
+    remove: 'Delete',
+    removeLabel: (lemma: string) => `Delete “${lemma}” from the notebook`,
+    exportAnki: 'Export to Anki',
+    exportHint:
+      'Downloads a text file for Anki (File → Import). Front: the phrase and its sentence. Back: the meaning. Importing a newer file again updates the cards.',
+    kept: 'Kept on this computer only, with the site of each sentence but not the article’s address. Settings → Privacy deletes the whole notebook.',
   },
 
   errors: {

@@ -5,8 +5,9 @@ import { updateSettings } from '@/lib/settings/storage';
 import { LevelPicker } from './components/LevelPicker';
 import { useEngineStatus } from './hooks/useLocalModel';
 import { useSettings, type SettingsState } from './hooks/useSettings';
-import { nextTab, TABS, type Tab } from './tabs';
+import { BackIcon, NotebookIcon, SettingsIcon } from './icons';
 import { UiTextProvider, useUiText } from './ui-text';
+import { NotebookView } from './views/NotebookView';
 import { ReaderView } from './views/ReaderView';
 import { SettingsView } from './views/SettingsView';
 
@@ -29,8 +30,16 @@ export function App() {
   );
 }
 
+/** What the panel shows: the article, or one of the two views behind the icons on the right. */
+type View = 'reader' | 'notebook' | 'settings';
+
+const VIEWS = [
+  { id: 'notebook', Icon: NotebookIcon },
+  { id: 'settings', Icon: SettingsIcon },
+] as const;
+
 function Panel({ state }: { state: SettingsState }) {
-  const [tab, setTab] = useState<Tab>('reader');
+  const [view, setView] = useState<View>('reader');
   const t = useUiText();
   const engineKind = useEngineStatus().kind;
   const provider = state.status === 'ready' ? state.settings.provider : null;
@@ -45,38 +54,34 @@ function Panel({ state }: { state: SettingsState }) {
     <div className="app">
       <header className="app-header">
         {/* No title: Chrome shows the extension's name above the panel already. */}
-        {/* One Tab stop for the tab list; the arrow keys, Home and End move between the tabs. */}
-        <nav
-          className="tabs"
-          role="tablist"
-          aria-label={t.app.views}
-          onKeyDown={(event) => {
-            const next = nextTab(tab, event.key);
-            if (!next) return;
-            event.preventDefault();
-            setTab(next);
-            document.getElementById(`tab-${next}`)?.focus();
-          }}
-        >
-          {TABS.map((id) => (
+        {/* Reading: the level on the left. Elsewhere the level does nothing, so the way back is there instead. */}
+        {view !== 'reader' ? (
+          <button type="button" className="back-button" onClick={() => setView('reader')}>
+            <BackIcon />
+            {t.app.reader}
+          </button>
+        ) : state.status === 'ready' ? (
+          <LevelPicker level={state.settings.level} onChange={(level) => void updateSettings({ level })} />
+        ) : (
+          <span />
+        )}
+        <nav className="header-tools" aria-label={t.app.views}>
+          {VIEWS.map(({ id, Icon }) => (
             <button
               key={id}
               type="button"
-              role="tab"
-              id={`tab-${id}`}
-              aria-selected={tab === id}
+              className="icon-button"
+              aria-pressed={view === id}
               aria-controls={`panel-${id}`}
-              tabIndex={tab === id ? 0 : -1}
-              className="tab"
-              onClick={() => setTab(id)}
+              aria-label={t.app[id]}
+              title={t.app[id]}
+              // A second click goes back to reading.
+              onClick={() => setView(view === id ? 'reader' : id)}
             >
-              {t.app[id]}
+              <Icon />
             </button>
           ))}
         </nav>
-        {state.status === 'ready' && (
-          <LevelPicker level={state.settings.level} onChange={(level) => void updateSettings({ level })} />
-        )}
       </header>
 
       {state.status === 'loading' ? (
@@ -89,25 +94,29 @@ function Panel({ state }: { state: SettingsState }) {
         <>
           <main
             id="panel-reader"
-            role="tabpanel"
-            aria-labelledby="tab-reader"
             className="app-main"
-            hidden={tab !== 'reader'}
+            hidden={view !== 'reader'}
           >
             <ReaderView
               settings={state.settings}
               apiKey={state.apiKey}
               localModels={state.localModels}
               setupComplete={isSetupComplete(state.settings, state.apiKey, state.localModels)}
-              onOpenSettings={() => setTab('settings')}
+              onOpenSettings={() => setView('settings')}
             />
           </main>
           <main
-            id="panel-settings"
-            role="tabpanel"
-            aria-labelledby="tab-settings"
+            id="panel-notebook"
             className="app-main"
-            hidden={tab !== 'settings'}
+            hidden={view !== 'notebook'}
+          >
+            {/* Mounted only while shown: nothing to keep, and no storage watch in the background. */}
+            {view === 'notebook' && <NotebookView />}
+          </main>
+          <main
+            id="panel-settings"
+            className="app-main"
+            hidden={view !== 'settings'}
           >
             <SettingsView settings={state.settings} apiKey={state.apiKey} localModels={state.localModels} />
           </main>

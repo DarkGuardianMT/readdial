@@ -4,7 +4,9 @@ import { LOCAL_MODELS, formatGigabytes, type LocalModelId } from '@/lib/local/mo
 import { cloudSiteLabel, forgetCloudSite } from '@/lib/settings/cloud-sites';
 import type { Settings } from '@/lib/settings/schema';
 import { chromeTranslatorApi } from '@/lib/translate/chrome-translator';
+import { clearNotebook } from '@/lib/notebook/store';
 import { useCloudSites } from '../hooks/useCloudSites';
+import { useNotebook } from '../hooks/useNotebook';
 import { useUiText } from '../ui-text';
 
 interface PrivacySectionProps {
@@ -48,6 +50,7 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
           <li>{t.privacy.keptSettings}</li>
           {hasKey && <li>{t.privacy.keptKey}</li>}
           <li>{t.privacy.keptSites}</li>
+          <li>{t.privacy.keptNotebook}</li>
           {models.length > 0 && (
             <li>
               {t.privacy.keptModels(
@@ -59,6 +62,8 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
         </ul>
         <p className="hint">{t.privacy.notSaved}</p>
       </div>
+
+      <DeleteNotebook />
 
       <SiteList
         title={t.privacy.cloudSites}
@@ -76,6 +81,53 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
         removeLabel={t.privacy.remove}
       />
     </fieldset>
+  );
+}
+
+/** "Delete notebook", asked once more before everything goes. */
+function DeleteNotebook() {
+  const t = useUiText();
+  const entries = useNotebook();
+  const [asking, setAsking] = useState(false);
+  const count = entries?.length ?? 0;
+  if (entries !== null && count === 0) {
+    return (
+      <div className="field">
+        <span className="field-label">{t.app.notebook}</span>
+        <p className="hint">{t.privacy.notebookEmpty}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="field">
+      <span className="field-label">{t.app.notebook}</span>
+      {asking ? (
+        <>
+          <p className="hint">{t.privacy.deleteNotebookAsk(count)}</p>
+          <div className="notice-actions">
+            <button
+              type="button"
+              className="button danger"
+              onClick={() => {
+                setAsking(false);
+                void clearNotebook();
+              }}
+            >
+              {t.privacy.deleteNotebookYes}
+            </button>
+            <button type="button" className="button secondary" onClick={() => setAsking(false)}>
+              {t.privacy.cancel}
+            </button>
+          </div>
+        </>
+      ) : (
+        <div>
+          <button type="button" className="button secondary" disabled={entries === null} onClick={() => setAsking(true)}>
+            {t.privacy.deleteNotebook}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

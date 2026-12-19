@@ -14,6 +14,7 @@ export const tr: UiText = {
   app: {
     views: 'Görünümler',
     reader: 'Okuma',
+    notebook: 'Defter',
     settings: 'Ayarlar',
     loading: 'Yükleniyor…',
     level: 'Okuma seviyesi',
@@ -362,9 +363,16 @@ export const tr: UiText = {
     keptSettings: 'Ayarların ve bu ayın harcama sayacı.',
     keptKey: 'OpenRouter anahtarın. Sadece OpenRouter’a gönderilir ve Google hesabına asla eşitlenmez.',
     keptSites: 'İzin verdiğin siteler (aşağıda).',
+    keptNotebook:
+      'Kelime defterin: baktığın her ifade, anlamı, cümleleri ve her cümlenin geçtiği site (haberin adresi değil). Bu bilgisayardan hiç çıkmaz. Tek kelimeyi defterde, hepsini burada silebilirsin.',
     keptModels: (_count, list) => `Yerel model: ${list}. Model bölümünden kaldırabilirsin.`,
     notSaved:
-      'ReadDial okuduğun sayfaları ve cevapları kaydetmez: panel kapanınca giderler. OpenRouter’a veya Google’a gönderdiklerin onların kurallarına göre saklanır.',
+      'Kelime defteri dışında ReadDial okuduğun sayfaları ve cevapları kaydetmez: panel kapanınca giderler. OpenRouter’a veya Google’a gönderdiklerin onların kurallarına göre saklanır.',
+    deleteNotebook: 'Defteri sil',
+    deleteNotebookAsk: (count) => `Defterdeki ${count} kelimenin hepsi silinsin mi? Bu geri alınamaz.`,
+    deleteNotebookYes: 'Evet, sil',
+    cancel: 'Vazgeç',
+    notebookEmpty: 'Defter boş.',
     cloudSites: 'Metni buluta göndermesine izin verilen siteler',
     none: 'Henüz yok.',
     forget: 'Unut',
@@ -373,6 +381,26 @@ export const tr: UiText = {
     readSitesNone:
       'Yok. ReadDial bir sayfayı araç çubuğu düğmesine bastığında okur; panel açıkken aynı sekmede aynı sitede açtığın sonraki sayfaları da.',
     remove: 'Kaldır',
+  },
+
+  notebook: {
+    empty:
+      'Baktığın kelimeler buraya kendiliğinden gelir. Bir haberde kelimeye tıkla: anlamı görününce ReadDial ifadeyi, anlamını ve cümlesini bu deftere, sadece bu bilgisayarda saklar.',
+    count: (count) => `${count} kelime`,
+    search: 'Defterde ara',
+    searchPlaceholder: 'Kelime, anlam, cümle ara',
+    sort: 'Sıra',
+    newest: 'En yeni',
+    most: 'En çok bakılan',
+    noMatch: (search) => `“${search}” ile eşleşen kelime yok.`,
+    lookups: (count) => (count === 1 ? 'bir kez bakıldı' : `${count} kez bakıldı`),
+    pasted: 'Yapıştırılan metin',
+    remove: 'Sil',
+    removeLabel: (lemma) => `“${lemma}” kelimesini defterden sil`,
+    exportAnki: 'Anki’ye aktar',
+    exportHint:
+      'Anki için bir metin dosyası indirir (Dosya → İçe Aktar). Ön yüz: ifade ve cümlesi. Arka yüz: anlamı. Daha yeni bir dosyayı yeniden içe aktarmak kartları günceller.',
+    kept: 'Sadece bu bilgisayarda saklanır; cümlenin geçtiği site kalır, haberin adresi kalmaz. Ayarlar → Gizlilik bütün defteri siler.',
   },
 
   errors: {

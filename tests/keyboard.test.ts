@@ -1,17 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextTab } from '@/entrypoints/sidepanel/tabs';
 import { segmentText, stepWord, wordAt } from '@/lib/phrases/locate';
-
-describe('nextTab', () => {
-  it('moves with the arrow keys, wraps around, and jumps with Home and End', () => {
-    expect(nextTab('reader', 'ArrowRight')).toBe('settings');
-    expect(nextTab('settings', 'ArrowRight')).toBe('reader');
-    expect(nextTab('reader', 'ArrowLeft')).toBe('settings');
-    expect(nextTab('settings', 'Home')).toBe('reader');
-    expect(nextTab('reader', 'End')).toBe('settings');
-    expect(nextTab('reader', 'a')).toBeNull();
-  });
-});
 
 describe('stepWord', () => {
   const text = 'Verder hangt de korting af.';

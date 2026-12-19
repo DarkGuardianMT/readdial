@@ -65,36 +65,60 @@ body {
   z-index: 2;
 }
 
-/* The tabs and the level: pills that slide in a groove */
-.tabs {
+/* Right of the header: the notebook and the settings, as icons. */
+.header-tools {
   display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--track);
+  gap: 4px;
 }
 
-.tab {
-  padding: 3px 12px;
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: none;
   color: var(--muted);
-  font: inherit;
-  font-size: 14px;
   cursor: pointer;
 }
 
-.tab[aria-selected='true'] {
-  background: var(--chip-on);
-  box-shadow: var(--shadow);
+.icon-button:hover {
+  background: var(--track);
   color: var(--fg);
-  font-weight: 600;
 }
 
-.tab:focus-visible {
+.icon-button[aria-pressed='true'] {
+  background: var(--chip-on);
+  box-shadow: var(--shadow);
+  color: var(--accent);
+}
+
+/* In the notebook and the settings: the way back to the article, where the level is while reading. */
+.back-button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px 4px 6px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.back-button:hover {
+  background: var(--track);
+}
+
+.icon-button:focus-visible,
+.back-button:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline-offset: 1px;
 }
 
 .app-main {
@@ -1051,4 +1075,145 @@ a {
 
 .phrase-card-actions {
   margin-top: 8px;
+}
+
+/* Word notebook */
+
+.notebook-empty {
+  margin: 0;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--muted);
+}
+
+.notebook-tools {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.notebook-tools input,
+.notebook-tools select {
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+}
+
+.notebook-tools input {
+  flex: 1;
+  min-width: 0;
+}
+
+.notebook-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.notebook-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.notebook-entry + .notebook-entry {
+  border-top: 1px solid var(--border);
+}
+
+.notebook-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 0;
+}
+
+.notebook-head {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 9px 0 9px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notebook-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+.notebook-lemma {
+  font-weight: 600;
+  font-size: calc(15px * var(--text-scale, 1));
+}
+
+.notebook-meaning {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: calc(14px * var(--text-scale, 1));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notebook-head[aria-expanded='true'] .notebook-meaning {
+  white-space: normal;
+}
+
+.notebook-count {
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--track);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.notebook-details {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 14px 12px;
+}
+
+.notebook-example p {
+  margin: 0 0 4px;
+}
+
+.notebook-example-meaning {
+  font-size: calc(14px * var(--text-scale, 1));
+}
+
+.notebook-mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: inherit;
+}
+
+.notebook-source a {
+  color: var(--accent);
+}
+
+.notebook-note {
+  margin-bottom: 6px;
+}
+
+.button.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-accent);
 }

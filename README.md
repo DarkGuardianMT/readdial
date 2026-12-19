@@ -30,6 +30,9 @@ OpenRouter account.
   Opening the side panel later takes over what was already simplified.
 - **Explains phrases.** Click a word to see what the phrase means in that
   sentence. With a local model, Chrome also translates the whole sentence.
+- **Keeps a word notebook.** Every phrase you look up lands in the panel's
+  notebook (the book icon) with its meaning and sentence. Search it, sort it by
+  most looked up, and export it to Anki.
 - **Runs locally or in the cloud.** The local model is free and private but
   makes more mistakes. A cloud model is better and costs about $0.0001 per
   paragraph on your own OpenRouter account.
@@ -77,6 +80,7 @@ ReadDial has no server. What it keeps stays in your browser
 | A paragraph or sentence you open in Google Translate | To Google, only when you click that link. It is part of the address, so it can stay in your browser history. |
 | Your OpenRouter key | Kept in this browser, sent only to OpenRouter. |
 | Settings, spending, allowed sites | This browser only. |
+| Word notebook: the phrases you looked up, their meanings and sentences, and the site of each sentence (not the article's address) | This browser only; it never leaves your computer. Delete single words in the notebook, or all of it in Settings → Privacy. |
 | The pages you read and the answers | ReadDial keeps them in memory only: until the panel closes, or for help without the panel until Chrome closes. |
 
 ReadDial reads a page when you click its toolbar button. While its panel stays
