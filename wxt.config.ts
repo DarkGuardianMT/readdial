@@ -1,11 +1,16 @@
 import { defineConfig } from 'wxt';
 
+import { addLicense } from './scripts/license-asset';
+
 const ICONS = { 16: 'icon/16.png', 32: 'icon/32.png', 48: 'icon/48.png', 128: 'icon/128.png' };
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-react'],
+  hooks: {
+    'build:publicAssets': (_wxt, files) => addLicense(files),
+  },
   // Turn off auto-imports so every file shows where its helpers come from.
   // The same modules are also imported by plain Node scripts (eval/), which
   // have no auto-imports.
@@ -13,6 +18,10 @@ export default defineConfig({
   manifest: {
     name: 'ReadDial',
     description: 'Read the web at your level.',
+    // Chrome's built-in Translator, used next to the local model, came in
+    // Chrome 138 (README: Install). The store offers ReadDial only to that
+    // version or newer.
+    minimum_chrome_version: '138',
     // storage: settings and the API key, kept in chrome.storage.local.
     // activeTab + scripting: read the current page only after the user clicks
     // the toolbar button; no permanent access to any website.

@@ -13,6 +13,7 @@
     "dev": "wxt",
     "build": "wxt build",
     "zip": "wxt zip",
+    "release": "node --import tsx scripts/release.ts",
     "compile": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

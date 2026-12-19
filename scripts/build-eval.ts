@@ -10,13 +10,16 @@ import { resolve } from 'node:path';
 import { build } from 'wxt';
 
 import { CANDIDATE_MODELS } from '../src/lib/local/models';
+import { addLicense } from './license-asset';
 
 await build({
   hooks: {
     'entrypoints:found': (_wxt, entrypoints) => {
       entrypoints.push({ name: 'eval', inputPath: resolve('eval/page/index.html'), type: 'unlisted-page' });
     },
+    // Replaces the hook in wxt.config.ts, so it adds the license itself.
     'build:publicAssets': (_wxt, files) => {
+      addLicense(files);
       for (const { lib } of CANDIDATE_MODELS) {
         files.push({ absoluteSrc: resolve('eval/model-libs', lib.file), relativeDest: `model-libs/${lib.file}` });
       }
