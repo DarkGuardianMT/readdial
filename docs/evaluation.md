@@ -64,7 +64,11 @@ prompt v3 keeps a name as written, adds a few words on what it is ("Belastingdie
 Gemma 4 31B explained 3 with v2 and 7 with v3, all 7 correct. On the 15 phrase
 sentences, with and without a click, v3 still found all 18 expected phrases and
 listed no extra names; the meanings differed only by wording. One run each.
-Local models keep v2: v3 was not measured with them.
+Local models keep v2: v3 was not measured with them. On the English phrase sentences v3
+found the same phrases as v2 without a click (14 of 18) and one fewer with a
+click (16 against 17): "in which case", clicked on "in", which appears three
+times in that sentence. Asked four times each, v2 found it 3 times and v3 once;
+that may be noise or a small cost of the new rule.
 
 **Tried and left out:** Mistral Small 3.2 and Gemini 3.1 Flash Lite (cloud,
 meaning errors); Qwen3 4B (local, simplified little and changed digits);
