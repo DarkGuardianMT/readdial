@@ -61,7 +61,7 @@ export interface PhraseResult {
   model: string;
   promptVersion: PhrasePromptVersion;
   usage?: Usage;
-  /** Model requests: 2 when a separable verb was checked. */
+  /** Model requests: one more when a separable verb was checked, or when the list missed the clicked word. */
   requests: number;
   /**
    * The model left out a particle it was told about, and a second request
@@ -146,9 +146,7 @@ export function parsePhraseAnswer(raw: string): Phrase[] {
   const phrases: Phrase[] = [];
   for (const entry of list) {
     if (!isRecord(entry)) continue;
-    const parts = Array.isArray(entry.parts)
-      ? entry.parts.filter((part): part is string => typeof part === 'string' && part.trim() !== '').map((part) => part.trim())
-      : [];
+    const parts = readParts(entry.parts);
     const { lemma, meaning, explanation } = entry;
     if (parts.length === 0 || typeof meaning !== 'string' || meaning.trim() === '') continue;
     // A meaning is a few words and an explanation one sentence: far longer is not phrase help.
@@ -161,6 +159,12 @@ export function parsePhraseAnswer(raw: string): Phrase[] {
     });
   }
   return phrases;
+}
+
+/** The words of a phrase. Models sometimes write one string instead of a list: "erger" for ["erger"]. */
+function readParts(value: unknown): string[] {
+  const list: unknown[] = typeof value === 'string' ? value.split(/\.{3}|…/) : Array.isArray(value) ? value : [];
+  return list.filter((part): part is string => typeof part === 'string' && part.trim() !== '').map((part) => part.trim());
 }
 
 export async function analyzePhrases(
@@ -200,7 +204,40 @@ export async function analyzePhrases(
     usage: result.usage,
     requests: 1,
   };
-  return clicked ? checkSplitVerb(provider, text, options, answer, already) : answer;
+  return clicked ? checkSplitVerb(provider, text, options, answer, already) : askForClicked(provider, text, options, answer, already);
+}
+
+/**
+ * The list for the whole paragraph can miss the very word the reader clicked,
+ * although the prompt asks for it. One short request about that word alone
+ * then follows. When it fails, the rest of the list is still shown.
+ */
+async function askForClicked(
+  provider: ChatProvider,
+  text: string,
+  options: PhraseOptions,
+  answer: PhraseResult,
+  already: LocatedPhrase[],
+): Promise<PhraseResult> {
+  const { focus } = options;
+  if (focus === undefined || !wordAt(text, focus)) return answer;
+  const known = [...already, ...answer.phrases];
+  const clicked = tokenize(text).findIndex((token) => focus >= token.start && focus < token.end);
+  if (known.some((phrase) => phrase.tokens.includes(clicked))) return answer;
+  try {
+    const more = await analyzePhrases(provider, text, { ...options, scope: 'clicked' }, known);
+    return {
+      ...answer,
+      phrases: [...answer.phrases, ...more.phrases],
+      dropped: answer.dropped + more.dropped,
+      usage: addUsage(answer.usage, more.usage),
+      requests: answer.requests + more.requests,
+      ...(more.splitVerb && { splitVerb: more.splitVerb }),
+    };
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    return answer;
+  }
 }
 
 /**

@@ -134,6 +134,13 @@ describe('parsePhraseAnswer', () => {
     expect(parsePhraseAnswer(raw)).toEqual([{ parts: ['y'], lemma: 'y', meaning: 'b', explanation: '' }]);
   });
 
+  it('reads words that are not in a list', () => {
+    const answer = (parts: string) => parsePhraseAnswer(JSON.stringify({ phrases: [{ parts, lemma: 'x', meaning: 'y' }] }))[0]?.parts;
+    expect(answer('erger maken')).toEqual(['erger maken']);
+    expect(answer('hangt ... af')).toEqual(['hangt', 'af']);
+    expect(answer(' ')).toBeUndefined();
+  });
+
   it('accepts an empty list', () => {
     expect(parsePhraseAnswer('{"phrases":[]}')).toEqual([]);
   });
@@ -238,6 +245,51 @@ describe('analyzePhrases', () => {
     // Without a clicked word there is nothing to ask about: the whole paragraph is looked up.
     const whole = buildPhraseMessages(text, { ...opts, scope: 'clicked' });
     expect(whole[0]?.content).toContain('At most 12 phrases');
+  });
+
+  describe('when the list misses the clicked word', () => {
+    const list = '{"phrases":[{"parts":["korting"],"meaning":"indirim"}]}';
+    const usage = { inputTokens: 10, outputTokens: 5, costUsd: 0.001 };
+    /** Gives these answers in turn; an error is thrown. */
+    const inTurn = (...answers: (string | Error)[]) => {
+      const asked: string[] = [];
+      const provider: ChatProvider = {
+        ...fake(''),
+        async chat(messages) {
+          const answer = answers[asked.length];
+          asked.push(messages[0]?.content ?? '');
+          if (answer === undefined || answer instanceof Error) throw answer ?? new Error('Asked too often');
+          return { text: answer, model: 'fake/model', finishReason: 'stop', usage };
+        },
+      };
+      return { provider, asked };
+    };
+    const clicked = { ...opts, focus: text.indexOf('inkomen') };
+
+    it('asks once more, about that word alone', async () => {
+      const { provider, asked } = inTurn(list, '{"phrases":[{"parts":["inkomen"],"meaning":"gelir"}]}');
+      const result = await analyzePhrases(provider, text, clicked);
+      expect(result.phrases.map((p) => p.meaning)).toEqual(['indirim', 'gelir']);
+      expect(result.requests).toBe(2);
+      expect(result.usage).toEqual({ inputTokens: 20, outputTokens: 10, costUsd: 0.002 });
+      expect(asked[1]).toContain('Exactly one phrase');
+    });
+
+    it('does not ask again when the word is there, or was before', async () => {
+      const there = inTurn('{"phrases":[{"parts":["inkomen"],"meaning":"gelir"}]}');
+      const first = await analyzePhrases(there.provider, text, clicked);
+      expect(there.asked).toHaveLength(1);
+      const before = inTurn(list);
+      await analyzePhrases(before.provider, text, clicked, first.phrases);
+      expect(before.asked).toHaveLength(1);
+    });
+
+    it('keeps the list when the second request fails, unless the reader cancelled', async () => {
+      const failed = await analyzePhrases(inTurn(list, new Error('down')).provider, text, clicked);
+      expect(failed.phrases.map((p) => p.meaning)).toEqual(['indirim']);
+      const signal = AbortSignal.abort();
+      await expect(analyzePhrases(inTurn(list, new Error('stopped')).provider, text, { ...clicked, signal })).rejects.toThrow('stopped');
+    });
   });
 
   it('rejects a cut-off answer', async () => {
