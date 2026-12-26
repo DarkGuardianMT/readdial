@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Article } from '@/lib/extract/types';
 import { keepAnswer, keptAnswer } from '@/lib/page-cards/kept-answers';
 import { pickIndex, pickRefusal } from '@/lib/page-cards/picks';
 import { NOTHING_SENT, type SentText } from '@/lib/providers/counting-provider';
+import { panelInFront } from '@/lib/panel-tab';
 import { createGuardedProvider } from '@/lib/providers/guarded-provider';
 import { cloudSource } from '@/lib/settings/cloud-sites';
 import type { ChatProvider } from '@/lib/providers/types';
@@ -74,8 +75,13 @@ export function useSimplification(
   // Paused for this article only; a new queue for it (another level) starts paused too.
   const [pausedFor, setPausedFor] = useState<Article | null>(null);
   const paused = article !== null && pausedFor === article;
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
+  // In a tab the reader left, the local model does nothing ahead: the graphics
+  // card is for the tab in front, which may have a panel of its own. What the
+  // reader asked for is still finished. It goes on when the reader is back.
+  const inFront = useSyncExternalStore(panelInFront.subscribe, panelInFront.get);
+  const held = paused || (!inFront && settings.provider === 'webllm');
+  const pausedRef = useRef(held);
+  pausedRef.current = held;
   // The paragraphs on screen, so a new queue (another level) starts there too,
   // and the furthest one the reader reached, for the local model's work ahead.
   const onScreenRef = useRef<{ article: Article | null; indices: number[]; reached: number }>({
@@ -243,6 +249,11 @@ export function useSimplification(
     if (focusRef.current.article === article && focusRef.current.index !== null) simplifyPick(focusRef.current.index);
     return () => queue.cancel();
   }, [article, runKey, runApiKey, indices, level, language, concurrency, promptVersion, site, ahead]);
+
+  useEffect(() => {
+    if (held) queueRef.current?.pause();
+    else queueRef.current?.resume();
+  }, [held]);
 
   return {
     states,

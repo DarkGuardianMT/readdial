@@ -1,7 +1,7 @@
 // The hidden page's side of the local model (see offscreen-protocol.ts). It
 // keeps the one engine every part of ReadDial uses: the small window's
 // background script and all side panels. The model stays loaded while a side
-// panel is open, and otherwise until it was unused for LOCAL_IDLE_MS, so the
+// panel is in front, and otherwise until it was unused for LOCAL_IDLE_MS, so the
 // graphics memory is not held while nobody reads.
 
 import { browser } from 'wxt/browser';
@@ -18,6 +18,7 @@ import {
   LOCAL_IDLE_MS,
   MODEL_STATUS_CHANNEL,
   OFFSCREEN_IDLE,
+  PANEL_FRONT_LOCK_PREFIX,
   PANEL_LOCK_PREFIX,
   isOffscreenRequest,
   toSharedStatus,
@@ -30,8 +31,8 @@ export type ModelHostEngine = Pick<LocalEngine, 'getStatus' | 'subscribe' | 'pre
 
 export interface ModelHostOptions {
   engine: ModelHostEngine;
-  /** Whether a side panel is open now: then the model stays loaded. */
-  panelOpen: () => Promise<boolean>;
+  /** Whether a side panel is in front now: then the model stays loaded. */
+  panelInFront: () => Promise<boolean>;
   /** Settles once the side panel with this id is closed. */
   whenPanelGone: (owner: string) => Promise<void>;
   /** Tells everyone listening what the model does now. */
@@ -70,8 +71,8 @@ export class ModelHost {
   private async checkIdle(): Promise<void> {
     const kind = this.options.engine.getStatus().kind;
     const working = this.requests.size > 0 || kind === 'downloading' || kind === 'loading' || kind === 'preparing';
-    // An open side panel keeps the model, as when it had its own (the reader is reading there).
-    if (working || (await this.options.panelOpen().catch(() => false))) {
+    // A side panel in front keeps the model: the reader is reading there.
+    if (working || (await this.options.panelInFront().catch(() => false))) {
       this.useNow();
       return;
     }
@@ -168,9 +169,9 @@ export function hostOffscreen(): void {
   const locks = navigator.locks;
   const host = new ModelHost({
     engine,
-    panelOpen: async () => {
+    panelInFront: async () => {
       const { held = [] } = await locks.query();
-      return held.some((lock) => lock.name?.startsWith(PANEL_LOCK_PREFIX));
+      return held.some((lock) => lock.name?.startsWith(PANEL_FRONT_LOCK_PREFIX));
     },
     // Granted only once the panel let go of it, that is, when it was closed.
     whenPanelGone: (owner) => locks.request(`${PANEL_LOCK_PREFIX}${owner}`, () => undefined).then(() => undefined),

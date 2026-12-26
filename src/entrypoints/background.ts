@@ -13,6 +13,7 @@ import {
 import { closeOffscreen, ensureOffscreen, warmLocalModel } from '@/lib/local/offscreen-client';
 import { OFFSCREEN_IDLE, OFFSCREEN_OPEN, PANEL_USES_MODEL } from '@/lib/local/offscreen-protocol';
 import { LOCAL_READ, LOCAL_WARM, isLocalReadMessage } from '@/lib/page-cards/protocol';
+import { onlyTabPanels, openTabPanel } from '@/lib/panel-tab';
 import { watchCloudSites } from '@/lib/settings/cloud-sites';
 import { pruneSiteLanguages } from '@/lib/settings/site-languages';
 import { isSetupComplete, toolbarOpensWindow } from '@/lib/settings/schema';
@@ -51,6 +52,9 @@ export default defineBackground(() => {
     .setPanelBehavior({ openPanelOnActionClick: false })
     .catch((error: unknown) => console.error('Could not set side panel behavior', error));
 
+  // Each tab has its own panel (src/lib/panel-tab.ts).
+  onlyTabPanels().catch((error: unknown) => console.error('Could not turn off the window-wide side panel', error));
+
   // A new install opens the welcome tab once (src/entrypoints/welcome): Chrome
   // opens the side panel only after a click, and the toolbar button may be
   // hidden behind the puzzle piece until it is pinned. Updates open nothing.
@@ -69,18 +73,15 @@ export default defineBackground(() => {
 
   // Only when the toolbar button has no small window.
   browser.action.onClicked.addListener((tab) => {
+    if (tab.id === undefined) return;
     // Must run straight away, while Chrome still counts it as the user's click.
-    browser.sidePanel
-      .open({ windowId: tab.windowId })
-      .catch((error: unknown) => console.error('Could not open the side panel', error));
+    openTabPanel(tab.id).catch((error: unknown) => console.error('Could not open the side panel', error));
 
     // If the panel is already open, tell it that this tab can be read now.
-    if (tab.id !== undefined) {
-      const message: ActionClickedMessage = { type: ACTION_CLICKED, tabId: tab.id };
-      browser.runtime.sendMessage(message).catch(() => {
-        // No panel listening yet: it was just opened and reads the tab itself.
-      });
-    }
+    const message: ActionClickedMessage = { type: ACTION_CLICKED, tabId: tab.id };
+    browser.runtime.sendMessage(message).catch(() => {
+      // No panel listening yet: it was just opened and reads the tab itself.
+    });
   });
 
   // Help on the page without the side panel (src/lib/page-cards/background-cards.ts).
@@ -116,7 +117,7 @@ export default defineBackground(() => {
       // The panel's paragraphs go first: the small window's work ahead stops (a click on the page still works).
       stopWorkingAhead();
     } else if (type === OFFSCREEN_IDLE) {
-      // Unused for 10 minutes with no side panel open.
+      // Unused for 10 minutes with no side panel in front.
       stopWorkingAhead();
       void closeOffscreen();
     } else if (isLocalReadMessage(message)) {

@@ -52,7 +52,7 @@ function hiddenPage(options: Partial<ModelHostOptions> = {}) {
   const onUnloaded = vi.fn();
   const host = new ModelHost({
     engine,
-    panelOpen: async () => panels.size > 0,
+    panelInFront: async () => panels.size > 0,
     whenPanelGone: (owner) => new Promise<void>((resolve) => gone.set(owner, resolve)),
     broadcast: (status) => {
       told.push(status);

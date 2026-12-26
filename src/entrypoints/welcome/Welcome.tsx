@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
+import { openTabPanel } from '@/lib/panel-tab';
 import { useSettings } from '../sidepanel/hooks/useSettings';
 import { useTheme } from '../sidepanel/hooks/useTheme';
 import { UiTextProvider, useUiText } from '../sidepanel/ui-text';
@@ -26,25 +27,25 @@ export function Welcome() {
 
 function WelcomePage() {
   const t = useUiText();
-  // Known before the click: sidePanel.open must run straight from it.
-  const [windowId, setWindowId] = useState<number | null>(null);
+  // Known before the click: the panel must open straight from it.
+  const [tabId, setTabId] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     document.title = t.welcome.title;
   }, [t]);
   useEffect(() => {
-    browser.windows.getCurrent().then(
-      (window) => setWindowId(window.id ?? null),
-      () => setWindowId(null),
+    browser.tabs.getCurrent().then(
+      (tab) => setTabId(tab?.id ?? null),
+      () => setTabId(null),
     );
   }, []);
 
   function openPanel() {
-    if (windowId === null) {
+    if (tabId === null) {
       setFailed(true);
       return;
     }
-    browser.sidePanel.open({ windowId }).catch(() => setFailed(true));
+    openTabPanel(tabId).catch(() => setFailed(true));
   }
 
   return (

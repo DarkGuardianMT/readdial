@@ -5,8 +5,9 @@ import type { GuessedLanguage } from '@/lib/extract/language';
 import { choosePageLanguage } from '@/lib/extract/page-language';
 import { isActionClickedMessage } from '@/lib/extract/messages';
 import { countParagraphs, splitPastedText } from '@/lib/extract/paragraphs';
-import { readActivePage } from '@/lib/extract/read-page';
+import { findTab, readPage } from '@/lib/extract/read-page';
 import { hasSiteAccess, removeSiteAccess, requestSiteAccess, siteMatchPattern } from '@/lib/extract/site-access';
+import { panelInFront, panelTabId } from '@/lib/panel-tab';
 import type { LocalModelId } from '@/lib/local/models';
 import type { Article, ReadPageError } from '@/lib/extract/types';
 import {
@@ -184,15 +185,12 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   const latest = useRef({ state, article, restartCards });
   latest.current = { state, article, restartCards };
   useEffect(() => {
-    const activeTab = async () => (await browser.tabs.query({ active: true, currentWindow: true }))[0];
-
     void handleReadPage('opened');
 
     const onMessage = (message: unknown) => {
       if (!isActionClickedMessage(message)) return;
-      // The message reaches the panels of all windows; only the one showing
-      // the clicked tab reads it.
-      void activeTab().then((tab) => {
+      // The message reaches the panels of all tabs; only the clicked tab's reads it.
+      void findTab(panelTabId).then((tab) => {
         const now = latest.current;
         if (tab?.id !== message.tabId || now.state.status === 'reading') return;
         // This page is shown already: a new read would only simplify it all again.
@@ -202,6 +200,22 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       });
     };
 
+    /** A page loaded while the reader was in another tab: looked at when they are back. */
+    let missed = false;
+    const checkPage = (tabId: number | undefined) =>
+      void findTab(panelTabId).then((tab) => {
+        const now = latest.current;
+        if (!tab || (tabId !== undefined && tab.id !== tabId) || now.state.status === 'reading') return;
+        if (!tab.active) {
+          missed = true;
+          return;
+        }
+        missed = false;
+        const next = afterLoad(now.article, tab);
+        if (next === 'read') void handleReadPage('moved');
+        else if (next === 'restart-cards') now.restartCards();
+      });
+
     const timers = new Map<number, ReturnType<typeof setTimeout>>();
     const onUpdated = (tabId: number, change: { status?: string }) => {
       if (change.status !== 'complete') return;
@@ -209,20 +223,18 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       // Some sites change the address first and the text a moment later.
       const timer = setTimeout(() => {
         timers.delete(tabId);
-        void activeTab().then((tab) => {
-          const now = latest.current;
-          if (!tab || tab.id !== tabId || now.state.status === 'reading') return;
-          const next = afterLoad(now.article, tab);
-          if (next === 'read') void handleReadPage('moved');
-          else if (next === 'restart-cards') now.restartCards();
-        });
+        checkPage(tabId);
       }, AFTER_LOAD_MS);
       timers.set(tabId, timer);
     };
 
     browser.runtime.onMessage.addListener(onMessage);
     browser.tabs.onUpdated.addListener(onUpdated);
+    const unwatch = panelInFront.subscribe(() => {
+      if (missed && panelInFront.get()) checkPage(undefined);
+    });
     return () => {
+      unwatch();
       for (const timer of timers.values()) clearTimeout(timer);
       browser.runtime.onMessage.removeListener(onMessage);
       browser.tabs.onUpdated.removeListener(onUpdated);
@@ -247,7 +259,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
     const before = latest.current.state;
     if (why !== 'moved') setState({ status: 'reading' });
     try {
-      const result = await readActivePage();
+      const result = await readPage(panelTabId);
       if (request !== latestRef.current) return;
       if (result.ok && (!result.list || why === 'asked')) {
         setState({ status: 'ready', article: rememberArticle(recentRef.current, result.article) });

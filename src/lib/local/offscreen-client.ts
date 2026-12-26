@@ -1,6 +1,6 @@
 // The background script's side of the hidden page that runs the local model
 // (see offscreen-protocol.ts). The page is opened when it is first needed and
-// closed once its model was unused for LOCAL_IDLE_MS with no side panel open.
+// closed once its model was unused for LOCAL_IDLE_MS with no side panel in front.
 
 import { browser } from 'wxt/browser';
 import type { Block } from '../extract/paragraphs';

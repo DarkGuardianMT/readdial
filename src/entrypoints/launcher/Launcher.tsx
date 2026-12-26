@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { browser, type Browser } from 'wxt/browser';
 import { formatUsd } from '@/lib/budget/format';
+import { ACTION_CLICKED, type ActionClickedMessage } from '@/lib/extract/messages';
 import { choosePageLanguage } from '@/lib/extract/page-language';
 import { isRestrictedUrl } from '@/lib/extract/read-page';
 import type { EngineStatus } from '@/lib/local/engine';
@@ -9,6 +10,7 @@ import { watchedModel } from '@/lib/local/panel-model';
 import { describeProviderError } from '@/lib/providers/errors';
 import { pageCardsOn, siteOf, startPageCards, stopPageCards } from '@/lib/page-cards/background-cards';
 import { LOCAL_READ, LOCAL_WARM, type LocalReadMessage } from '@/lib/page-cards/protocol';
+import { openTabPanel } from '@/lib/panel-tab';
 import { allowCloudSite, cloudSiteLabel } from '@/lib/settings/cloud-sites';
 import { LEVELS, type PageLanguage, type Settings } from '@/lib/settings/schema';
 import { rememberSiteLanguage, siteLanguage } from '@/lib/settings/site-languages';
@@ -73,10 +75,13 @@ function LauncherBody({ settings }: { settings: Settings }) {
 
   /** Must run straight from the click: Chrome opens the side panel only then. */
   function openPanel() {
-    if (tab?.windowId === undefined) return;
-    const opening = browser.sidePanel.open({ windowId: tab.windowId });
+    if (tabId === undefined) return;
+    const opening = openTabPanel(tabId);
+    // A panel that is open already may show the page before this one: it can read this one now.
+    const message: ActionClickedMessage = { type: ACTION_CLICKED, tabId };
+    void browser.runtime.sendMessage(message).catch(() => {});
     // The panel shows its own help on the page.
-    const stopping = on && tabId !== undefined ? stopPageCards(tabId) : Promise.resolve();
+    const stopping = on ? stopPageCards(tabId) : Promise.resolve();
     void Promise.allSettled([opening, stopping]).then(() => window.close());
   }
 

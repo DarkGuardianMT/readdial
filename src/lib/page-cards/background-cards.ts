@@ -33,6 +33,7 @@ import { explainClicked, type ClickedOptions, type TranslateText } from '../phra
 import { mergePhrases, sentenceSpanAt, wordAt } from '../phrases/locate';
 import { phrasePromptVersionFor } from '../phrases/prompts';
 import { createGuardedProvider } from '../providers/guarded-provider';
+import { tabPanelOpen } from '../panel-tab';
 import { atomically } from '../settings/atomic';
 import { cloudSource, loadCloudSites } from '../settings/cloud-sites';
 import {
@@ -240,21 +241,16 @@ export async function stopPageCardsWhere(which: (state: TabCards) => boolean): P
   );
 }
 
-async function sidePanelOpen(windowId: number): Promise<boolean> {
-  const contexts = await browser.runtime.getContexts({ contextTypes: ['SIDE_PANEL'], windowIds: [windowId] });
-  return contexts.length > 0;
-}
-
 /**
  * A tab finished loading a page. With the help on, it comes back on the next
- * page of the same site; on another site, or with the side panel open in that
- * window (the panel then shows its own help), it goes off.
+ * page of the same site; on another site, or with a side panel open in that
+ * tab (the panel then shows its own help), it goes off.
  */
 export async function onTabLoaded(tabId: number, tab: Browser.tabs.Tab): Promise<void> {
   const state = (await tabsItem.getValue())[tabId];
   const next = afterNavigation(state, tab.url);
   if (next === 'nothing') return;
-  if (next === 'stop' || !tab.url || (await sidePanelOpen(tab.windowId))) {
+  if (next === 'stop' || !tab.url || (await tabPanelOpen(tabId))) {
     await changeTabs(({ [tabId]: _removed, ...others }) => others);
     return;
   }

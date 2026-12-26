@@ -25,7 +25,7 @@ export const OFFSCREEN_OPEN = 'readdial/offscreen-open';
  */
 export const PANEL_USES_MODEL = 'readdial/panel-uses-model';
 
-/** How long the model stays loaded after it was last used, with no side panel open (the reader's choice, 18 Dec 2026). */
+/** How long the model stays loaded after it was last used, with no side panel in front (the reader's choice, 18 Dec 2026). */
 export const LOCAL_IDLE_MS = 10 * 60_000;
 
 /** The hidden page tells everyone listening what its model is doing (BroadcastChannel). */
@@ -33,10 +33,16 @@ export const MODEL_STATUS_CHANNEL = 'readdial-local-model-status';
 
 /**
  * Each open side panel holds a Web Lock with this prefix and its own id. The
- * hidden page keeps the model loaded while one is held, and stops a panel's
- * requests once its lock is free (the panel was closed).
+ * hidden page stops a panel's requests once its lock is free (the panel was closed).
  */
 export const PANEL_LOCK_PREFIX = 'readdial-panel:';
+
+/**
+ * A side panel also holds this one while its tab is in front. The hidden page
+ * keeps the model loaded while one is held. A panel in a tab the reader left
+ * does not count: a forgotten tab must not fill the graphics card for hours.
+ */
+export const PANEL_FRONT_LOCK_PREFIX = 'readdial-panel-front:';
 
 export interface OffscreenChatOptions {
   maxTokens?: number;

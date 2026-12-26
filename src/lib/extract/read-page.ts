@@ -1,9 +1,9 @@
-// Reads the article from the active tab by injecting extract-article.js.
+// Reads the article from a tab by injecting extract-article.js.
 // Access comes from the activeTab permission: Chrome grants it for a tab when
 // the user clicks the ReadDial toolbar button, so ReadDial never needs
 // permanent access to all websites.
 
-import { browser } from 'wxt/browser';
+import { browser, type Browser } from 'wxt/browser';
 import { isListPage } from './auto-read';
 import { cleanBlocks, countParagraphs, type Block, type PageBlock } from './paragraphs';
 import type { Article, PageExtractResult, ReadPageError, ReadPageResult } from './types';
@@ -92,9 +92,16 @@ export function countTables(html: string): number {
   ).length;
 }
 
-export async function readActivePage(): Promise<ReadPageResult> {
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id === undefined) return { ok: false, error: 'failed', detail: 'No active tab.' };
+/** The tab with this id, or without one the tab in front in this window. */
+export async function findTab(tabId: number | undefined): Promise<Browser.tabs.Tab | undefined> {
+  if (tabId !== undefined) return browser.tabs.get(tabId).catch(() => undefined);
+  return (await browser.tabs.query({ active: true, currentWindow: true }))[0];
+}
+
+/** Reads the page in the panel's own tab (see findTab). */
+export async function readPage(tabId?: number): Promise<ReadPageResult> {
+  const tab = await findTab(tabId);
+  if (tab?.id === undefined) return { ok: false, error: 'failed', detail: 'No tab.' };
 
   // tab.url is only visible when we have access to the tab (activeTab).
   if (tab.url && isRestrictedUrl(tab.url)) return { ok: false, error: 'restricted' };

@@ -54,11 +54,11 @@ describe('countTables', () => {
   });
 });
 
-describe('readActivePage', () => {
+describe('readPage', () => {
   it('takes the address from the page that was read, not from the tab', async () => {
     const { fakeBrowser } = await import('wxt/testing/fake-browser');
     const { vi } = await import('vitest');
-    const { readActivePage } = await import('@/lib/extract/read-page');
+    const { readPage } = await import('@/lib/extract/read-page');
     // Tests run without a DOM: a stand-in parser that finds one paragraph.
     const paragraph = {
       tagName: 'P',
@@ -90,7 +90,7 @@ describe('readActivePage', () => {
         },
       ]),
     };
-    const result = await readActivePage();
+    const result = await readPage();
     expect(result.ok && result.article.url).toBe('https://www.bbc.com/news/1');
     vi.unstubAllGlobals();
   });
@@ -98,14 +98,14 @@ describe('readActivePage', () => {
   it('gives the page without text when no article was found, so text can be picked on it', async () => {
     const { fakeBrowser } = await import('wxt/testing/fake-browser');
     const { vi } = await import('vitest');
-    const { readActivePage } = await import('@/lib/extract/read-page');
+    const { readPage } = await import('@/lib/extract/read-page');
     vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([{ id: 7, url: 'https://a.nl/x', title: 'A' }] as never);
     (fakeBrowser as unknown as { scripting: unknown }).scripting = {
       executeScript: vi.fn(async () => [
         { result: { ok: false, reason: 'no-article', title: 'A', lang: 'nl', url: 'https://a.nl/x' } },
       ]),
     };
-    expect(await readActivePage()).toMatchObject({
+    expect(await readPage()).toMatchObject({
       ok: false,
       error: 'no-article',
       page: { source: 'page', url: 'https://a.nl/x', tabId: 7, blocks: [] },

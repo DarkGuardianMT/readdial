@@ -5,6 +5,7 @@
 // imports this module too, through the providers, and must not hold a panel's lock.
 
 import { browser } from 'wxt/browser';
+import { panelInFront } from '../panel-tab';
 import { markLocalModel } from '../settings/storage';
 import { removeModelFiles } from './model-files';
 import type { LocalModelId } from './models';
@@ -12,6 +13,7 @@ import {
   MODEL_STATUS_CHANNEL,
   OFFSCREEN_OPEN,
   OFFSCREEN_TARGET,
+  PANEL_FRONT_LOCK_PREFIX,
   PANEL_LOCK_PREFIX,
   PANEL_USES_MODEL,
   type OffscreenAnswer,
@@ -41,6 +43,22 @@ function listenToStatus(onStatus: (status: SharedStatus) => void): void {
   });
 }
 
+/** Holds this panel's second lock while its tab is in front (see PANEL_FRONT_LOCK_PREFIX). */
+function holdFrontLock(locks: LockManager, id: string): void {
+  let release: (() => void) | null = null;
+  const update = () => {
+    if (panelInFront.get() && !release) {
+      const left = new Promise<void>((resolve) => (release = resolve));
+      void locks.request(`${PANEL_FRONT_LOCK_PREFIX}${id}`, () => left);
+    } else if (!panelInFront.get()) {
+      release?.();
+      release = null;
+    }
+  };
+  panelInFront.subscribe(update);
+  update();
+}
+
 let owner: Promise<string> | null = null;
 
 /** This panel's lock, held until it closes (see PANEL_LOCK_PREFIX). */
@@ -52,6 +70,7 @@ function holdPanelLock(): Promise<string> {
       resolve(id);
       return;
     }
+    holdFrontLock(locks, id);
     void locks.request(`${PANEL_LOCK_PREFIX}${id}`, () => {
       resolve(id);
       return new Promise<void>(() => {}); // Never let go: Chrome frees it when the panel closes.
