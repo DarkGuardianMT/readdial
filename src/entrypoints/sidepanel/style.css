@@ -405,6 +405,12 @@ select:focus-visible {
   margin-bottom: 0;
 }
 
+/* The tab went to another page. With a size of its own: Chrome shrinks the text of extension pages to 75%. */
+.other-page p:first-child {
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+
 a {
   color: var(--accent);
 }

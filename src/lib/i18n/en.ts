@@ -24,12 +24,19 @@ export const en = {
     readAgain: 'Read the page again',
     pasteText: 'Paste text',
     reading: 'Reading…',
-    idle: 'Open an article, then click the ReadDial button in the toolbar. Its main text appears here, without menus or ads.',
+    /** How to let ReadDial read the page; used inside the texts below. */
+    pressButton: 'click the ReadDial button in the toolbar',
+    pressButtonAndPanel: 'click the ReadDial button in the toolbar, then “Open side panel”',
+    idle: (press: string) =>
+      `Open an article. When it has loaded, ${press}. Its main text appears here, without menus or ads.`,
+    otherPage: 'Another page opened in this tab. The article below is from ',
+    otherPageEnd: '.',
+    otherPageHow: (press: string) => `To read the new page, ${press}.`,
     list: 'This looks like a list of articles. Open one of them in this tab and ReadDial reads it by itself. To read the list, click “Read this page”.',
     errorRestricted:
       'Chrome does not let extensions read this page (browser pages, the Web Store and similar). Open an article on a normal website, or paste the text.',
-    errorNoAccess:
-      'ReadDial may only read a page right after you click its button in the toolbar. Click the ReadDial button now and the page is read at once. Or paste the text.',
+    errorNoAccess: (press: string) =>
+      `ReadDial may only read a page right after you click its button in the toolbar. To read this page, ${press}. Or paste the text.`,
     errorNoArticle: 'No article text was found on this page. You can paste the text instead.',
     errorFailed: 'Something went wrong while reading this page. You can paste the text instead.',
     details: (detail: string) => `Details: ${detail}`,

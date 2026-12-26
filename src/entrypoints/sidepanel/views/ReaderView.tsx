@@ -15,6 +15,7 @@ import {
   type HelpLanguage,
   type PageLanguage,
   type ReadingSettings,
+  toolbarOpensWindow,
   type Settings,
 } from '@/lib/settings/schema';
 import { listOf, type UiText } from '@/lib/i18n';
@@ -55,7 +56,8 @@ export interface PageLanguageControl {
 }
 
 type ReaderState =
-  | { status: 'idle' }
+  /** `noAccess`: Chrome does not let ReadDial read the page in the tab, so only the toolbar button helps. */
+  | { status: 'idle'; noAccess?: boolean }
   | { status: 'reading' }
   /** A home or section page, found while reading by itself: nothing is simplified. */
   | { status: 'list' }
@@ -65,12 +67,18 @@ type ReaderState =
 /** Wait after a page loaded, before it is read by itself. */
 const AFTER_LOAD_MS = 700;
 
-function errorMessage(t: UiText, error: ReadPageError): string {
+/** Chrome refuses to let ReadDial read this page: trying again from the panel cannot work. */
+function isRefused(error: ReadPageError): boolean {
+  return error === 'no-access' || error === 'restricted';
+}
+
+/** `press`: what the reader clicks to let ReadDial read the page. */
+function errorMessage(t: UiText, error: ReadPageError, press: string): string {
   switch (error) {
     case 'restricted':
       return t.reader.errorRestricted;
     case 'no-access':
-      return t.reader.errorNoAccess;
+      return t.reader.errorNoAccess(press);
     case 'no-article':
       return t.reader.errorNoArticle;
     case 'failed':
@@ -161,6 +169,9 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
     if (pageHelp) startPageCards();
     else stopPageCards(); // also when it was turned off in another window
   }, [pageHelp, article, startPageCards, stopPageCards]);
+  // The tab went to a page that ReadDial may not read yet: its article stays, and says so.
+  const [leftPage, setLeftPage] = useState<Article | null>(null);
+  const press = toolbarOpensWindow(settings, setupComplete) ? t.reader.pressButtonAndPanel : t.reader.pressButton;
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const pasteId = useId();
@@ -195,6 +206,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         if (tab?.id !== message.tabId || now.state.status === 'reading') return;
         // This page is shown already: a new read would only simplify it all again.
         if (now.article && afterLoad(now.article, tab) === 'restart-cards') {
+          setLeftPage(null);
           now.restartCards();
         } else void handleReadPage('clicked');
       });
@@ -213,7 +225,14 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         missed = false;
         const next = afterLoad(now.article, tab);
         if (next === 'read') void handleReadPage('moved');
-        else if (next === 'restart-cards') now.restartCards();
+        else if (next === 'restart-cards') {
+          setLeftPage(null);
+          now.restartCards();
+        } else if (next === 'no-access') {
+          if (now.article) setLeftPage(now.article);
+          // Whatever was said about the page before no longer holds.
+          else setState({ status: 'idle', noAccess: true });
+        }
       });
 
     const timers = new Map<number, ReturnType<typeof setTimeout>>();
@@ -263,13 +282,14 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       if (request !== latestRef.current) return;
       if (result.ok && (!result.list || why === 'asked')) {
         setState({ status: 'ready', article: rememberArticle(recentRef.current, result.article) });
+        setLeftPage(null);
         setPasteOpen(false);
       } else if (result.ok) {
         if (why !== 'moved' || before.status !== 'ready') setState({ status: 'list' });
       } else if (why === 'moved') {
         return;
       } else if (why === 'opened' && result.error !== 'no-article') {
-        setState({ status: 'idle' });
+        setState({ status: 'idle', noAccess: isRefused(result.error) });
       } else {
         setState({ status: 'error', error: result.error, detail: result.detail, page: result.page });
         setPasteOpen(false);
@@ -369,7 +389,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
 
       {showReader && !pasteOpen && state.status === 'error' && (
         <div className="notice error-notice" role="alert">
-          <p>{errorMessage(t, state.error)}</p>
+          <p>{errorMessage(t, state.error, press)}</p>
           {state.detail && <p className="hint">{t.reader.details(state.detail)}</p>}
           {state.page?.url && (
             <button type="button" className="button secondary" onClick={() => handlePickOnPage(state.page as Article)}>
@@ -382,7 +402,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       {showReader && !pasteOpen && state.status === 'reading' && <p className="placeholder">{t.reader.reading}</p>}
 
       {showReader && !pasteOpen && state.status === 'idle' && (
-        <p className="placeholder">{t.reader.idle}</p>
+        <p className="placeholder">{t.reader.idle(press)}</p>
       )}
 
       {showReader && !pasteOpen && state.status === 'list' && (
@@ -394,9 +414,11 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
       {/* With an article shown, these two are in its "More" menu. */}
       {showReader && !pasteOpen && (state.status === 'idle' || state.status === 'list' || state.status === 'error') && (
         <div className="reader-actions">
-          <button type="button" className="button" onClick={() => void handleReadPage('asked')}>
-            {t.reader.readPage}
-          </button>
+          {!(state.status === 'idle' && state.noAccess) && !(state.status === 'error' && isRefused(state.error)) && (
+            <button type="button" className="button" onClick={() => void handleReadPage('asked')}>
+              {t.reader.readPage}
+            </button>
+          )}
           <button type="button" className="button secondary" onClick={() => setPasteOpen(true)}>
             {t.reader.pasteText}
           </button>
@@ -416,6 +438,8 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           cloudBlocked={cloudBlocked}
           textLanguage={textLanguage}
           wrongLanguage={wrongLanguage}
+          leftPage={leftPage === state.article}
+          press={press}
           onSimplifyAnyway={() => setAnyway(state.article)}
           onAllowPaste={() => setPasteAllowed(state.article)}
           onReadPage={() => void handleReadPage('asked')}
@@ -456,6 +480,8 @@ function ArticleView({
   cloudBlocked,
   textLanguage,
   wrongLanguage,
+  leftPage,
+  press,
   onSimplifyAnyway,
   onAllowPaste,
   onReadPage,
@@ -477,6 +503,10 @@ function ArticleView({
   textLanguage: GuessedLanguage | null;
   /** The same, while simplifying is held back for it. */
   wrongLanguage: GuessedLanguage | null;
+  /** The tab shows another page now, which ReadDial may not read yet. */
+  leftPage: boolean;
+  /** What the reader clicks to have that page read. */
+  press: string;
   onSimplifyAnyway: () => void;
   onAllowPaste: () => void;
   onReadPage: () => void;
@@ -518,10 +548,11 @@ function ArticleView({
     : t.article.details;
 
   const menuItems: MenuItem[] = [
-    { label: article.source === 'page' ? t.reader.readAgain : t.reader.readPage, onSelect: onReadPage },
+    // Nothing for the page itself when the tab went to one ReadDial may not read: reading it would only lose this article.
+    ...(leftPage ? [] : [{ label: article.source === 'page' ? t.reader.readAgain : t.reader.readPage, onSelect: onReadPage }]),
     { label: t.reader.pasteText, onSelect: onPaste },
   ];
-  if (pageHelpShown) {
+  if (pageHelpShown && !leftPage) {
     const on = pageCards.status.kind === 'on';
     menuItems.push({
       label: on ? t.article.pageHelpOff : t.article.pageHelpOn,
@@ -538,6 +569,16 @@ function ArticleView({
 
   return (
     <article className="article">
+      {leftPage && host && (
+        <div className="notice other-page" role="status">
+          <p>
+            {t.reader.otherPage}
+            <strong>{host}</strong>
+            {t.reader.otherPageEnd}
+          </p>
+          <p className="hint">{t.reader.otherPageHow(press)}</p>
+        </div>
+      )}
       <header className="article-header">
         <h2 className="article-title">{article.title}</h2>
         <div className="status-row">

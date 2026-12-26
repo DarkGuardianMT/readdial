@@ -29,12 +29,17 @@ export const tr: UiText = {
     readAgain: 'Sayfayı yeniden oku',
     pasteText: 'Metin yapıştır',
     reading: 'Okunuyor…',
-    idle: 'Bir haber aç ve araç çubuğundaki ReadDial düğmesine bas. Haberin metni burada, menü ve reklam olmadan görünür.',
+    pressButton: 'araç çubuğundaki ReadDial düğmesine bas',
+    pressButtonAndPanel: 'araç çubuğundaki ReadDial düğmesine, sonra “Yan paneli aç”a bas',
+    idle: (press) => `Bir haber aç. Sayfa yüklenince ${press}. Haberin metni burada, menü ve reklam olmadan görünür.`,
+    otherPage: 'Bu sekmede başka bir sayfa açıldı. Aşağıdaki haber ',
+    otherPageEnd: ' sitesinden.',
+    otherPageHow: (press) => `Yeni sayfayı okumak için ${press}.`,
     list: 'Bu bir haber listesine benziyor. Haberlerden birini bu sekmede aç, ReadDial onu kendiliğinden okur. Listeyi okumak için “Bu sayfayı oku”ya bas.',
     errorRestricted:
       'Chrome, eklentilerin bu sayfayı okumasına izin vermiyor (tarayıcı sayfaları, Web Mağazası ve benzerleri). Normal bir sitede bir haber aç ya da metni yapıştır.',
-    errorNoAccess:
-      'ReadDial bir sayfayı ancak araç çubuğundaki düğmesine bastıktan hemen sonra okuyabilir. Şimdi ReadDial düğmesine bas, sayfa hemen okunur. Ya da metni yapıştır.',
+    errorNoAccess: (press) =>
+      `ReadDial bir sayfayı ancak araç çubuğundaki düğmesine bastıktan hemen sonra okuyabilir. Bu sayfayı okumak için ${press}. Ya da metni yapıştır.`,
     errorNoArticle: 'Bu sayfada haber metni bulunamadı. Metni yapıştırabilirsin.',
     errorFailed: 'Bu sayfa okunurken bir sorun çıktı. Metni yapıştırabilirsin.',
     details: (detail) => `Ayrıntı: ${detail}`,

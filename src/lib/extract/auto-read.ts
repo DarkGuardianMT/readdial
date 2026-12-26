@@ -32,6 +32,8 @@ export type AfterLoad =
   | 'read'
   /** The article itself was reloaded: only the help on the page has to come back. */
   | 'restart-cards'
+  /** Another page, which Chrome does not let ReadDial read before the reader clicks the toolbar button. */
+  | 'no-access'
   | 'nothing';
 
 export function afterLoad(
@@ -39,10 +41,11 @@ export function afterLoad(
   /** `url` is only known when Chrome lets ReadDial read this tab. */
   tab: { id?: number; url?: string },
 ): AfterLoad {
-  if (tab.id === undefined || !tab.url) return 'nothing';
-  if (!shown) return 'read';
+  if (tab.id === undefined) return 'nothing';
+  if (!shown) return tab.url ? 'read' : 'no-access';
   // Pasted text, or an article from another tab: the reader is still busy with that.
   if (shown.source !== 'page' || shown.tabId !== tab.id) return 'nothing';
+  if (!tab.url) return 'no-access';
   return shown.url && samePage(shown.url, tab.url) ? 'restart-cards' : 'read';
 }
 

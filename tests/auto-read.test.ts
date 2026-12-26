@@ -27,9 +27,14 @@ describe('afterLoad', () => {
     expect(afterLoad(article, { id: 7, url: 'https://www.nu.nl/a/1.html#reacties' })).toBe('restart-cards');
   });
 
-  it('leaves pages alone that Chrome gives no access to, other tabs and pasted text', () => {
-    expect(afterLoad(article, { id: 7 })).toBe('nothing');
-    expect(afterLoad(null, { id: 7 })).toBe('nothing');
+  it('says so when Chrome gives no access to the new page', () => {
+    expect(afterLoad(article, { id: 7 })).toBe('no-access');
+    expect(afterLoad(null, { id: 7 })).toBe('no-access');
+  });
+
+  it('leaves other tabs and pasted text alone', () => {
+    expect(afterLoad(article, { id: 8 })).toBe('nothing');
+    expect(afterLoad({ source: 'paste', url: null }, { id: 7 })).toBe('nothing');
     expect(afterLoad(article, { id: 8, url: 'https://www.nu.nl/a/2.html' })).toBe('nothing');
     expect(afterLoad({ source: 'paste', url: null }, { id: 7, url: 'https://www.nu.nl/a/2.html' })).toBe('nothing');
   });
