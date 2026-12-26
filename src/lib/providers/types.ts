@@ -90,7 +90,10 @@ export type ProviderErrorKind =
   | 'device' // this computer cannot run the local model, or ran out of graphics memory
   | 'elsewhere' // the local model runs in another ReadDial window (one at a time)
   | 'storage' // no disk space for the local model
-  | 'model-missing'; // the local model has not been downloaded
+  | 'model-missing' // the local model has not been downloaded
+  | 'plan-limit' // the ChatGPT plan's usage limit is reached
+  | 'plan-refused' // OpenAI does not let this ChatGPT account be used here; signing in again does not help
+  | 'sign-in'; // the ChatGPT connection ended: the reader has to sign in again
 
 export class ProviderError extends Error {
   readonly kind: ProviderErrorKind;

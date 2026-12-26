@@ -9,6 +9,7 @@ import { HELP_LANGUAGES, LEVELS } from '@/lib/settings/schema';
 import { PROMPT_VERSIONS, SIMPLIFY_PROMPTS } from '@/lib/simplify/prompts';
 import {
   CLICKED_PHRASE_PROMPT_V1,
+  CLICKED_PHRASE_PROMPT_V2,
   PHRASE_PROMPT_VERSIONS,
   PHRASE_PROMPTS,
   phrasePromptVersionFor,
@@ -28,7 +29,7 @@ describe('Dutch prompts', () => {
   });
 
   it('version 5 changes only A2, and is unchanged', async () => {
-    expect(PROMPT_VERSIONS).toEqual(['v1', 'v2', 'v3', 'v4', 'v5', 'v6']);
+    expect(PROMPT_VERSIONS).toEqual(['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7']);
     for (const level of ['B1', 'B2'] as const) expect(SIMPLIFY_PROMPTS.v5(level, 'nl')).toBe(SIMPLIFY_PROMPTS.v4(level, 'nl'));
     await expect(section('simplify v5 A2', SIMPLIFY_PROMPTS.v5('A2', 'nl'))).toMatchFileSnapshot('./__snapshots__/dutch-simplify-prompt-v5.txt');
   });
@@ -38,6 +39,19 @@ describe('Dutch prompts', () => {
     const v6 = SIMPLIFY_PROMPTS.v6('A2', 'nl');
     expect(v6).toContain('Simplifying is not shortening');
     expect(v6).toContain('4. Keep every negation');
+  });
+
+  it('version 7, for ChatGPT, is version 5 with rules after it, and is unchanged', async () => {
+    for (const level of LEVELS) expect(SIMPLIFY_PROMPTS.v7(level, 'nl').startsWith(SIMPLIFY_PROMPTS.v5(level, 'nl'))).toBe(true);
+    const all = LEVELS.map((level) => section(`simplify v7 ${level}`, SIMPLIFY_PROMPTS.v7(level, 'nl')));
+    await expect(all.join('\n')).toMatchFileSnapshot('./__snapshots__/dutch-simplify-prompts-v7.txt');
+  });
+
+  it('the clicked-word prompt for ChatGPT is unchanged', async () => {
+    const all = HELP_LANGUAGES.map(({ code: helpLanguage }) =>
+      section(`clicked v2 B1 ${helpLanguage}`, CLICKED_PHRASE_PROMPT_V2({ level: 'B1', language: 'nl', helpLanguage })),
+    );
+    await expect(all.join('\n')).toMatchFileSnapshot('./__snapshots__/dutch-clicked-prompt-v2.txt');
   });
 
   it('phrase prompt v3 is v2 with the rule on names, for the cloud only', () => {

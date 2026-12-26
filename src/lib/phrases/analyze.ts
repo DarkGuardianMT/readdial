@@ -2,20 +2,23 @@
 // may not know, checks the JSON it sends back and finds the phrases in the text.
 // Pure module: the side panel and the eval script call the same function.
 
-import { ProviderError, type ChatMessage, type ChatPriority, type ChatProvider, type Usage } from '../providers/types';
+import { ProviderError, type ChatMessage, type ChatOptions, type ChatPriority, type ChatProvider, type ChatResult, type Usage } from '../providers/types';
 import type { HelpLanguage, Level, PageLanguage } from '../settings/schema';
-import { locatePhrases, sentenceAt, tokenize, wordAt, type Located } from './locate';
+import { findParts, locatePhrases, sentenceAt, tokenize, wordAt, type Located } from './locate';
+import { inOtherLanguage } from './help-language';
 import { completePhrase, findSplitParticle, splitVerbParticle, withTokens } from './split-verbs';
 import { asPageText, stripPageTextMarkers } from '../untrusted';
 import {
-  CLICKED_PHRASE_PROMPT_V1,
+  CLICKED_PHRASE_PROMPTS,
   CLICKED_WORD_MARKER,
   SENTENCE_TRANSLATION_MARKER,
   SPLIT_PARTICLE_MARKER,
   SPLIT_VERB_CHECK_PROMPT_V1,
   LATEST_PHRASE_PROMPT_VERSION,
   PHRASE_PROMPTS,
+  helpLanguageLine,
   withSameLanguageRule,
+  type ClickedPromptVersion,
   type PhrasePromptVersion,
 } from './prompts';
 import { uiText } from '../i18n';
@@ -48,6 +51,8 @@ export interface PhraseOptions {
   /** With scope "clicked": a machine translation of the clicked sentence, as a hint. */
   sentenceTranslation?: string;
   promptVersion?: PhrasePromptVersion;
+  /** The prompt of scope "clicked"; v2 is for GPT models. Default: v1. */
+  clickedVersion?: ClickedPromptVersion;
   signal?: AbortSignal;
   /** See ChatOptions: "background" for a lookup the reader did not ask for. */
   priority?: ChatPriority;
@@ -100,11 +105,11 @@ const PHRASE_SCHEMA = {
 
 export function buildPhraseMessages(
   text: string,
-  options: Pick<PhraseOptions, 'level' | 'language' | 'helpLanguage' | 'focus' | 'scope' | 'sentenceTranslation' | 'promptVersion'>,
+  options: Pick<PhraseOptions, 'level' | 'language' | 'helpLanguage' | 'focus' | 'scope' | 'sentenceTranslation' | 'promptVersion' | 'clickedVersion'>,
 ): ChatMessage[] {
   const clicked = options.scope === 'clicked' && options.focus !== undefined;
   const version = options.promptVersion ?? LATEST_PHRASE_PROMPT_VERSION;
-  const prompt = clicked ? CLICKED_PHRASE_PROMPT_V1 : PHRASE_PROMPTS[version];
+  const prompt = clicked ? CLICKED_PHRASE_PROMPTS[options.clickedVersion ?? 'v1'] : PHRASE_PROMPTS[version];
   // The page text goes between markers (v1 of the paragraph prompt predates them).
   const user = clicked || version !== 'v1' ? asPageText(text) : text;
   // The lines after the text quote words from the page too. They must not hold
@@ -118,6 +123,7 @@ export function buildPhraseMessages(
   if (withTranslation) after += `\n${SENTENCE_TRANSLATION_MARKER} "${options.sentenceTranslation}"`;
   const particle = clicked && word !== undefined && options.focus !== undefined ? splitVerbParticle(text, options.focus, options.language) : null;
   if (particle) after += `\n${SPLIT_PARTICLE_MARKER} "${particle}"`;
+  if (clicked && options.clickedVersion === 'v2') after += `\n\n${helpLanguageLine(options.helpLanguage)}`;
   return [
     { role: 'system', content: withSameLanguageRule(prompt({ ...options, withTranslation, withParticle: particle !== null }), options) },
     { role: 'user', content: user + stripPageTextMarkers(after) },
@@ -176,19 +182,30 @@ export async function analyzePhrases(
 ): Promise<PhraseResult> {
   const promptVersion = options.promptVersion ?? LATEST_PHRASE_PROMPT_VERSION;
   const clicked = options.scope === 'clicked' && options.focus !== undefined;
-  const result = await provider.chat(buildPhraseMessages(text, { ...options, promptVersion }), {
+  const forGpt = clicked && options.clickedVersion === 'v2';
+  const messages = buildPhraseMessages(text, { ...options, promptVersion });
+  const chatOptions: ChatOptions = {
     maxTokens: clicked ? MAX_CLICKED_OUTPUT_TOKENS : MAX_OUTPUT_TOKENS,
     temperature: TEMPERATURE,
     responseFormat: 'json',
     jsonSchema: PHRASE_SCHEMA,
     signal: options.signal,
     priority: options.priority,
-  });
-  if (result.finishReason === 'length') {
-    throw new ProviderError('bad-response', uiText().details.cutOff);
+  };
+  let { result, parsed } = await askForPhrases(provider, messages, chatOptions);
+  let requests = 1;
+  let usage = result.usage;
+  if (forGpt && parsed[0] && inOtherLanguage(parsed[0].explanation, options.helpLanguage)) {
+    // Rare, so worth one more try; wrong again, and the reader gets an error and Retry, not a text in a foreign language.
+    ({ result, parsed } = await askForPhrases(provider, messages, chatOptions));
+    requests = 2;
+    usage = addUsage(usage, result.usage);
+    if (parsed[0] && inOtherLanguage(parsed[0].explanation, options.helpLanguage)) {
+      throw new ProviderError('bad-response', uiText().details.helpLanguage);
+    }
   }
-  const parsed = parsePhraseAnswer(result.text);
-  const phrases = clicked ? parsed.slice(0, 1) : parsed;
+  const one = clicked ? parsed.slice(0, 1) : parsed;
+  const phrases = forGpt ? one.map((phrase) => onClickedWord(text, phrase, options.focus)) : one;
   // Words the dictionary form shows the model forgot to mark (a split verb's particle) are added.
   const placed = locatePhrases(text, phrases, already, options.focus);
   const located: LocatedPhrase[] = [];
@@ -201,10 +218,32 @@ export async function analyzePhrases(
     dropped: phrases.length - located.length,
     model: result.model,
     promptVersion,
-    usage: result.usage,
-    requests: 1,
+    usage,
+    requests,
   };
   return clicked ? checkSplitVerb(provider, text, options, answer, already) : askForClicked(provider, text, options, answer, already);
+}
+
+/** One request and its phrase list. */
+async function askForPhrases(
+  provider: ChatProvider,
+  messages: ChatMessage[],
+  options: ChatOptions,
+): Promise<{ result: ChatResult; parsed: Phrase[] }> {
+  const result = await provider.chat(messages, options);
+  if (result.finishReason === 'length') {
+    throw new ProviderError('bad-response', uiText().details.cutOff);
+  }
+  return { result, parsed: parsePhraseAnswer(result.text) };
+}
+
+/**
+ * GPT-6 Luna sometimes misspells the word it was asked about ("wording" for
+ * "ingeleverd") while its meaning is right: the clicked word is marked then.
+ */
+function onClickedWord(text: string, phrase: Phrase, focus: number | undefined): Phrase {
+  const word = focus === undefined ? undefined : wordAt(text, focus)?.word;
+  return !word || findParts(tokenize(text), phrase.parts) ? phrase : { ...phrase, parts: [word] };
 }
 
 /**
@@ -267,6 +306,7 @@ async function checkSplitVerb(
   const whole = wholeVerb(particle.word, phrase.lemma, options.language);
   if (whole) lines.push(`Whole verb: "${whole}"`);
   // Page words without page-text markers, like the lines after the text (see buildPhraseMessages).
+  if (options.clickedVersion === 'v2') lines.push('', helpLanguageLine(options.helpLanguage));
   const user = stripPageTextMarkers(lines.join('\n'));
   const result = await provider.chat(
     [
@@ -282,7 +322,7 @@ async function checkSplitVerb(
     },
   );
   const usage = addUsage(answer.usage, result.usage);
-  const checked = { ...answer, usage, requests: 2 };
+  const checked = { ...answer, usage, requests: answer.requests + 1 };
   const verdict = parseSplitVerbAnswer(result.text);
   if (verdict === null) return { ...checked, splitVerb: 'unusable' };
   if (!verdict.separable) return { ...checked, splitVerb: 'apart' };

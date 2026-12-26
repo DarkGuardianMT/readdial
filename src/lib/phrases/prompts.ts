@@ -161,6 +161,34 @@ export function CLICKED_PHRASE_PROMPT_V1({ level, language, helpLanguage, withTr
 }
 
 /**
+ * Version 2 of the clicked-word prompt, for GPT models (2026-12-26,
+ * reports/2026-12-26-chatgpt-plani-olcumu.md): version 1 with rules for names,
+ * for the form and language of the meaning, and for phrases of a verb and a
+ * noun. With it GPT-6 Luna explained 18 of 18 expected Dutch phrases; the answer is
+ * short, so the meaning is there in about two seconds.
+ */
+export function CLICKED_PHRASE_PROMPT_V2(input: PhrasePromptInput): string {
+  const help = HELP_LANGUAGES.find((lang) => lang.code === input.helpLanguage)?.label ?? input.helpLanguage;
+  // With help in the page's own language the rule against that language would contradict itself.
+  const only = (input.language as string) === input.helpLanguage ? '' : ', never in the language of the text; only "parts" and "lemma" are in the language of the text';
+  const rules = [
+    `11. If the clicked word belongs to the name of a person, organisation, company, product or place, the phrase is the whole name and it is not translated: "lemma" is the name as written, "meaning" is the name as written followed by a few ${help} words in brackets saying what it is, and "explanation" says in one short ${help} sentence what it is or does.`,
+    `12. Write "meaning" and "explanation" in ${help} only${only}. "meaning" is what a dictionary would give for the "lemma" in this sense: the basic form (for a verb the infinitive), natural ${help}, no more than two alternatives. "explanation" has at most 15 words.`,
+    '13. A verb and a noun that make one meaning together are one phrase, also when other words stand between them ("een rol spelen", "een besluit nemen"; "make a decision"). A set phrase of small words is one phrase too ("in dat geval", "op den duur"; "in that case"). Only when the clicked word is in none of these, the phrase is the word alone.',
+  ];
+  return CLICKED_PHRASE_PROMPT_V1(input).replace('\n\nAnswer with JSON only', () => `\n${rules.join('\n')}\n\nAnswer with JSON only`);
+}
+
+/** Said again as the last line of the message: GPT-6 Luna sometimes answered in another language without it. */
+export function helpLanguageLine(helpLanguage: HelpLanguage): string {
+  const help = HELP_LANGUAGES.find((lang) => lang.code === helpLanguage)?.label ?? helpLanguage;
+  return `The reader reads ${help}. Write "meaning" and "explanation" in ${help}.`;
+}
+
+export const CLICKED_PHRASE_PROMPTS = { v1: CLICKED_PHRASE_PROMPT_V1, v2: CLICKED_PHRASE_PROMPT_V2 } as const;
+export type ClickedPromptVersion = keyof typeof CLICKED_PHRASE_PROMPTS;
+
+/**
  * Second step of the combined way: the model chooses a meaning from the
  * candidates instead of writing one, which a small model does more reliably.
  */
@@ -248,6 +276,21 @@ export const LOCAL_PHRASE_PROMPT_VERSION: PhrasePromptVersion = 'v2';
 /** The paragraph prompt for a provider (the clicked-word prompt of a local model has no versions yet). */
 export function phrasePromptVersionFor(providerId: string): PhrasePromptVersion {
   return isCloud(providerId) ? LATEST_PHRASE_PROMPT_VERSION : LOCAL_PHRASE_PROMPT_VERSION;
+}
+
+/**
+ * How a provider is asked about a clicked word. ChatGPT: only about that word,
+ * with the prompt measured for it, which is quicker and uses less of the
+ * reader's plan. Other clouds: the whole paragraph, so every phrase in it then
+ * opens at once. (A local model has its own ways, see usePhraseHelp.)
+ */
+export function clickedRequestFor(providerId: string): {
+  promptVersion: PhrasePromptVersion;
+  scope?: 'clicked';
+  clickedVersion?: ClickedPromptVersion;
+} {
+  const promptVersion = phrasePromptVersionFor(providerId);
+  return providerId === 'chatgpt' ? { promptVersion, scope: 'clicked', clickedVersion: 'v2' } : { promptVersion };
 }
 
 export function isPhrasePromptVersion(value: string): value is PhrasePromptVersion {

@@ -481,6 +481,10 @@ export const en = {
       'The local model is running in another ReadDial window. Two copies do not fit in graphics memory, so only one window can use it at a time.',
     'model-missing':
       'The local model is not complete on this device. Download it again; parts that are still here are kept.',
+    'plan-limit': 'You reached your ChatGPT usage limit.',
+    'plan-refused':
+      'OpenAI does not allow this with your ChatGPT account. Your plan, region or workspace settings may not include it. Choose another way in Settings.',
+    'sign-in': 'The connection with ChatGPT ended. Sign in again to go on.',
     tooLong: (message: string) => `${message} Raise “Max characters per request” in Settings to simplify it.`,
     somethingWrong: (detail: string) => `Something went wrong: ${detail}`,
   },
@@ -496,6 +500,7 @@ export const en = {
     cancelled: 'The request was cancelled.',
     couldNotReach: (label: string) => `Could not reach ${label}. Check your internet connection.`,
     answerLanguage: 'The model answered in another language than the paragraph, so its answer is not shown.',
+    helpLanguage: 'The model explained the word in another language, so its answer is not shown.',
     answerLonger: 'The answer was much longer than the paragraph, so it is not shown.',
     answerShort: 'The answer left out most of the paragraph, so it is not shown.',
     answerNumber: (number: string) => `The model got a number wrong (${number}), so its answer is not shown.`,

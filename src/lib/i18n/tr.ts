@@ -478,6 +478,10 @@ export const tr: UiText = {
       'Yerel model başka bir ReadDial penceresinde çalışıyor. İki kopya ekran kartı belleğine sığmıyor, bu yüzden aynı anda sadece bir pencere kullanabilir.',
     'model-missing':
       'Yerel model bu cihazda eksik. Yeniden indir; burada kalan parçalar saklanır.',
+    'plan-limit': 'ChatGPT kullanım sınırına ulaştın.',
+    'plan-refused':
+      'OpenAI bu ChatGPT hesabıyla kullanıma izin vermiyor. Planın, bölgen ya da iş hesabının ayarı buna kapalı olabilir. Ayarlar’da başka bir yol seç.',
+    'sign-in': 'ChatGPT bağlantısı kesildi. Devam etmek için yeniden giriş yap.',
     tooLong: (message) => `${message} Sadeleşmesi için Ayarlar’da “İstek başına en çok karakter” sınırını yükselt.`,
     somethingWrong: (detail) => `Bir sorun çıktı: ${detail}`,
   },
@@ -492,6 +496,7 @@ export const tr: UiText = {
     cancelled: 'İstek iptal edildi.',
     couldNotReach: (label) => `${label} sunucusuna ulaşılamadı. İnternet bağlantını kontrol et.`,
     answerLanguage: 'Model paragraftan farklı bir dilde cevap verdi, bu yüzden cevabı gösterilmiyor.',
+    helpLanguage: 'Model kelimeyi başka bir dilde açıkladı, bu yüzden cevabı gösterilmiyor.',
     answerLonger: 'Cevap paragraftan çok daha uzundu, bu yüzden gösterilmiyor.',
     answerShort: 'Cevap paragrafın çoğunu atlamıştı, bu yüzden gösterilmiyor.',
     answerNumber: (number) => `Model bir sayıyı yanlış yazdı (${number}), bu yüzden cevabı gösterilmiyor.`,

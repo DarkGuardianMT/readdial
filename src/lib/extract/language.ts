@@ -9,7 +9,7 @@ export type GuessedLanguage = 'nl' | 'en' | 'de' | 'fr';
 
 // The most frequent words of each language. Words two languages share ("de",
 // "in", "die", "is") count for both; the many that are unique decide.
-const FUNCTION_WORDS: Record<GuessedLanguage, ReadonlySet<string>> = {
+export const FUNCTION_WORDS: Record<GuessedLanguage, ReadonlySet<string>> = {
   nl: new Set(
     'de het een en van in is dat op te niet voor met zijn er die ook als aan bij maar om dan nog wordt worden naar uit over door ze hij we je u kan heeft hebben zal deze dit wat geen meer werd'.split(' '),
   ),

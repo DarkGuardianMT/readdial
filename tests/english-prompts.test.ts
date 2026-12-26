@@ -16,7 +16,8 @@ const DUTCH_WORDS = /\b(niet|geen|tenzij|als|Dan|hangt|afhangen|vermoedelijk)\b/
 
 describe('English simplification prompts', () => {
   it('use English words and examples, with no Dutch left', () => {
-    for (const version of PROMPT_VERSIONS) {
+    // Version 7 keeps its Dutch examples on purpose: it was measured with them (see GPT_RULES).
+    for (const version of PROMPT_VERSIONS.filter((name) => name !== 'v7')) {
       for (const level of LEVELS) {
         const prompt = SIMPLIFY_PROMPTS[version](level, 'en');
         expect(prompt).toContain('people who are learning English');

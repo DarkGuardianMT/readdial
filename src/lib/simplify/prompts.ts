@@ -251,6 +251,29 @@ export function SIMPLIFY_PROMPT_V6(level: Level, language: PageLanguage): string
   return v2.replace(LEVEL_DESCRIPTORS_V1[level], () => LEVEL_DESCRIPTORS_V5[level]);
 }
 
+/**
+ * Added by version 7 for GPT models. The examples are made up, not from the
+ * eval set, and stay Dutch for English pages too: that is what was measured.
+ */
+const GPT_RULES = [
+  '9. When something needs two or more conditions at the same time ("en"), keep them together in one sentence, so that nobody thinks one of them is enough. For example: "Je mag mee als je een kaartje hebt en ouder bent dan 6 jaar." → "Heb je een kaartje en ben je ouder dan 6 jaar? Dan mag je mee."',
+  '10. If the paragraph does not say who does, gets or pays something, do not fill in who it is. Leave it open, as the paragraph does. For example: "De winkel kan dubbele kosten voorkomen." → "De winkel kan zorgen dat kosten niet twee keer worden betaald." It does not say who pays.',
+  '11. Do not change what a word says about cause and time: a direct cause ("directe aanleiding") is not the same as "right away" ("meteen").',
+  '12. Write one running paragraph without line breaks.',
+].join('\n');
+const GPT_HARD_WORDS_A2 =
+  '13. Look again at every word of more than about ten letters and every word from law, government, technology or business. If a learner at level A2 would have to look it up, use common words instead, also when the word is in the original. Names stay.';
+
+/**
+ * Version 7, for GPT models (the reader's ChatGPT plan): version 5 with rules
+ * against the errors GPT-6 Luna made with it. With them it made no heavy
+ * meaning error in 23 Dutch paragraphs, at A2 and at B1 (2026-12-26,
+ * reports/2026-12-26-chatgpt-plani-olcumu.md).
+ */
+export function SIMPLIFY_PROMPT_V7(level: Level, language: PageLanguage): string {
+  return `${SIMPLIFY_PROMPT_V5(level, language)}\n${GPT_RULES}${level === 'A2' ? `\n${GPT_HARD_WORDS_A2}` : ''}`;
+}
+
 /** Version 2 with its rule 4 replaced by another one. */
 function withRule4(v2: string, language: PageLanguage, rule: string): string {
   const ruleV1 = keepRuleV1(language);
@@ -265,6 +288,7 @@ export const SIMPLIFY_PROMPTS = {
   v4: SIMPLIFY_PROMPT_V4,
   v5: SIMPLIFY_PROMPT_V5,
   v6: SIMPLIFY_PROMPT_V6,
+  v7: SIMPLIFY_PROMPT_V7,
 } as const;
 
 /** Versions whose paragraph goes between page-text markers. */
@@ -274,7 +298,7 @@ export function marksPageText(version: PromptVersion): boolean {
 
 export type PromptVersion = keyof typeof SIMPLIFY_PROMPTS;
 export const PROMPT_VERSIONS = Object.keys(SIMPLIFY_PROMPTS) as PromptVersion[];
-/** The newest version: used with cloud models. */
+/** The newest version for cloud models of any maker (OpenRouter). */
 export const LATEST_PROMPT_VERSION: PromptVersion = 'v5';
 
 /**
@@ -288,8 +312,12 @@ export const LATEST_PROMPT_VERSION: PromptVersion = 'v5';
  */
 export const LOCAL_PROMPT_VERSION: PromptVersion = 'v6';
 
-/** The prompt version for a provider: local models have their own. */
+/** For the reader's ChatGPT plan, whose model is always the same one. */
+export const CHATGPT_PROMPT_VERSION: PromptVersion = 'v7';
+
+/** The prompt version for a provider: local models and GPT have their own. */
 export function promptVersionFor(providerId: string): PromptVersion {
+  if (providerId === 'chatgpt') return CHATGPT_PROMPT_VERSION;
   return isCloud(providerId) ? LATEST_PROMPT_VERSION : LOCAL_PROMPT_VERSION;
 }
 

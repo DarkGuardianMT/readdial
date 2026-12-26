@@ -79,7 +79,10 @@ export function describeSimplifyError(error: unknown): QueueError | null {
       error.kind === 'bad-request' ||
       error.kind === 'device' ||
       error.kind === 'elsewhere' ||
-      error.kind === 'model-missing';
+      error.kind === 'model-missing' ||
+      error.kind === 'plan-limit' ||
+      error.kind === 'plan-refused' ||
+      error.kind === 'sign-in';
     return { message: describeProviderError(error), stopAll, ...(error.kind === 'credits' && { credits: true }) };
   }
   if (error instanceof DOMException && error.name === 'AbortError') return null;

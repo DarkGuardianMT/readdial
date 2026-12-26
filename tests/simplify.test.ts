@@ -93,6 +93,7 @@ describe('promptVersionFor', () => {
     expect(promptVersionFor('webllm')).toBe(LOCAL_PROMPT_VERSION);
     expect(promptVersionFor('openrouter')).toBe(LATEST_PROMPT_VERSION);
     expect(LOCAL_PROMPT_VERSION).toBe('v6');
+    expect(promptVersionFor('chatgpt')).toBe('v7');
   });
 });
 

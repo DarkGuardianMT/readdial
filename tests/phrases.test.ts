@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { analyzePhrases, buildPhraseMessages, parsePhraseAnswer, type Phrase } from '@/lib/phrases/analyze';
 import { findParts, locatePhrases, mergePhrases, phraseAt, phraseLabel, segmentText, sentenceAt, sentenceSpanAt, tokenize, wordAt } from '@/lib/phrases/locate';
-import { PHRASE_PROMPT_V1, isPhrasePromptVersion } from '@/lib/phrases/prompts';
+import { PHRASE_PROMPT_V1, clickedRequestFor, isPhrasePromptVersion } from '@/lib/phrases/prompts';
 import { ProviderError, type ChatProvider } from '@/lib/providers/types';
 
 const phrase = (parts: string[], lemma = parts.join(' ')): Phrase => ({ parts, lemma, meaning: 'm', explanation: 'e' });
@@ -245,6 +245,48 @@ describe('analyzePhrases', () => {
     // Without a clicked word there is nothing to ask about: the whole paragraph is looked up.
     const whole = buildPhraseMessages(text, { ...opts, scope: 'clicked' });
     expect(whole[0]?.content).toContain('At most 12 phrases');
+  });
+
+  describe('asked the way ChatGPT is', () => {
+    const lookup = { ...opts, helpLanguage: 'tr' as const, focus: text.indexOf('inkomen'), ...clickedRequestFor('chatgpt') };
+    const answers = (...phrases: Phrase[]): ChatProvider & { chat: ReturnType<typeof vi.fn> } => ({
+      id: 'chatgpt',
+      label: 'OpenAI',
+      sendsTextOffDevice: true,
+      chat: vi.fn(async () => ({ text: JSON.stringify({ phrases: [phrases.shift()] }), model: 'm' })),
+    });
+    const right: Phrase = { parts: ['inkomen'], lemma: 'inkomen', meaning: 'gelir', explanation: 'Kazandığın paranın toplamını anlatıyor.' };
+    const dutch: Phrase = { ...right, explanation: 'De korting is afhankelijk van uw inkomen.' };
+
+    it('asks about the clicked word only and says the language last; other clouds get the whole paragraph', async () => {
+      const provider = answers(right);
+      await analyzePhrases(provider, text, lookup);
+      const [system, user] = provider.chat.mock.calls[0]?.[0] as { content: string }[];
+      expect(system?.content).toContain('7. Exactly one phrase.');
+      expect(system?.content).toContain('13. A verb and a noun');
+      expect(user?.content.endsWith('\n\nThe reader reads Turkish. Write "meaning" and "explanation" in Turkish.')).toBe(true);
+      expect(clickedRequestFor('openrouter')).toEqual({ promptVersion: 'v3' });
+      expect(clickedRequestFor('webllm')).toEqual({ promptVersion: 'v2' });
+    });
+
+    it('marks the clicked word when the model misspells it', async () => {
+      const result = await analyzePhrases(answers({ ...right, parts: ['inkoming'] }), text, lookup);
+      expect(result.phrases[0]?.parts).toEqual(['inkomen']);
+      expect(result.dropped).toBe(0);
+    });
+
+    it('asks once more when the explanation is in another language, and then gives up', async () => {
+      const second = answers(dutch, right);
+      expect(await analyzePhrases(second, text, lookup)).toMatchObject({ requests: 2, phrases: [{ meaning: 'gelir' }] });
+      const never = answers(dutch, dutch);
+      await expect(analyzePhrases(never, text, lookup)).rejects.toMatchObject({ kind: 'bad-response' });
+      expect(never.chat).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not forbid the page language when the reader wants help in it', () => {
+      const english = buildPhraseMessages('They gave up.', { ...lookup, language: 'en', helpLanguage: 'en', focus: 5 });
+      expect(english[0]?.content).toContain('12. Write "meaning" and "explanation" in English only. ');
+    });
   });
 
   describe('when the list misses the clicked word', () => {
