@@ -173,6 +173,7 @@ export const tr: UiText = {
     textLabel: 'Sade metin. Ok tuşlarıyla bir kelime seç, açıklaması için Enter’a bas.',
     tipWords: 'Bir kelimeye tıkla (burada ya da yukarıdaki asıl metinde), o cümlede ne demek olduğunu gör.',
     inOriginal: 'Asıl metinde',
+    updated: 'ReadDial güncellendi. Burada devam etmek için araç çubuğundaki ReadDial düğmesine yeniden bas.',
     stopped: 'ReadDial cevap gelmeden durdu.',
     stoppedWord: 'ReadDial cevap gelmeden durdu. Kelimeye yeniden tıkla.',
     nothingSimplified: 'Şu an hiçbir şey sadeleşmiyor.',

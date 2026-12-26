@@ -42,6 +42,34 @@ const PICK = 'data-readdial-pick';
 const SENTENCE_SHADE = 'readdial-sentence';
 const PHRASE_SHADE = 'readdial-phrase';
 
+/**
+ * Tells a script left over from before an update of ReadDial that a new one is
+ * here. An event on the page: the two do not share a `window` they can both use.
+ */
+const REPLACED = 'readdial-cards-replaced';
+
+/**
+ * Whether this script can still reach ReadDial. After an update (or a reload,
+ * or removing ReadDial) scripts on open pages go on without it: every call to
+ * the extension fails, for good.
+ */
+function reachesReadDial(): boolean {
+  try {
+    return browser.runtime?.id !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** For cleaning up: a call to the extension that may fail once it was updated. */
+function quietly(call: () => void): void {
+  try {
+    call();
+  } catch {
+    // Nothing to clean up there any more.
+  }
+}
+
 interface Instance {
   stop(): void;
   /** Turns the help on without the side panel, if this is still the page at `url`. */
@@ -57,8 +85,9 @@ declare global {
 }
 
 export default defineUnlistedScript(() => {
-  // Injected again (the reader turned it off and on): start clean.
-  window.__readdialPageCards?.stop();
+  // Injected again (the reader turned it off and on, or ReadDial was updated): start clean.
+  quietly(() => window.__readdialPageCards?.stop());
+  document.dispatchEvent(new Event(REPLACED));
   // The card's host is made now, so the settings below can set its text size.
   const host = document.createElement('div');
   host.style.cssText = 'position:absolute;top:0;left:0;z-index:2147483647;';
@@ -106,7 +135,27 @@ export default defineUnlistedScript(() => {
   };
   browser.runtime.onConnect.addListener(onConnect);
 
+  /** ReadDial was updated and this script cannot reach it any more: said once, then the page is left alone. */
+  let retired = false;
+
+  function retire() {
+    retired = true;
+    const updated = uiText().card.updated;
+    // The simplified text stays readable; the word clicked in it gets the message.
+    if (shown?.kind === 'done' && shown.help) {
+      const { helpLanguage, phrases } = shown.help;
+      render({ ...shown, help: { helpLanguage, phrases, active: null, looking: false, message: updated } });
+    } else render({ kind: 'not-simplified', reason: updated });
+    unmark();
+  }
+
   const send = (message: PageToPanel) => {
+    if (retired) return;
+    if (!reachesReadDial()) {
+      // Only an answer to a click: scrolling or closing a card says nothing.
+      if (openElement && ['pick', 'open', 'retry', 'word'].includes(message.type)) retire();
+      return;
+    }
     if (!background) {
       port?.postMessage(message);
       return;
@@ -148,7 +197,7 @@ export default defineUnlistedScript(() => {
 
   function stopBackground() {
     // Also the connection that asked to keep the help on (keepWithoutPanel).
-    backgroundPort?.disconnect();
+    quietly(() => backgroundPort?.disconnect());
     backgroundPort = null;
     if (!background) return;
     background = false;
@@ -716,6 +765,10 @@ export default defineUnlistedScript(() => {
     // Only the reader's own clicks: a page must not be able to make ReadDial send requests.
     if (!event.isTrusted) return;
     if (event.button !== 0 || event.composedPath().includes(host)) return;
+    if (retired) {
+      closeCard();
+      return;
+    }
     const target = event.target instanceof Element ? event.target : null;
     // A click on a link or a button inside the paragraph does what the page wants.
     if (target?.closest(INTERACTIVE)) return;
@@ -742,6 +795,7 @@ export default defineUnlistedScript(() => {
   };
   /** Shows which other text can be clicked, only for the text under the mouse. */
   const onOver = (event: MouseEvent) => {
+    if (retired) return;
     const target = event.target instanceof Element ? event.target : null;
     if (!target || event.composedPath().includes(host) || target.closest(`[${MARK}]`)) hover(null);
     else hover(pickAt(target));
@@ -809,16 +863,23 @@ export default defineUnlistedScript(() => {
     window.removeEventListener('resize', onResize);
   }
 
-  window.__readdialPageCards = {
+  /** Another one of these scripts started: when this one was cut off by an update, it makes way. */
+  const onReplaced = () => {
+    if (!reachesReadDial()) instance.stop();
+  };
+  document.addEventListener(REPLACED, onReplaced);
+
+  const instance: Instance = {
     stop() {
       panelHelp = null;
+      document.removeEventListener(REPLACED, onReplaced);
       stopBackground();
       cleanUp();
-      port?.disconnect();
+      quietly(() => port?.disconnect());
       port = null;
-      browser.runtime.onConnect.removeListener(onConnect);
-      browser.runtime.onMessage.removeListener(onCommand);
-      unwatchSettings();
+      quietly(() => browser.runtime.onConnect.removeListener(onConnect));
+      quietly(() => browser.runtime.onMessage.removeListener(onCommand));
+      quietly(unwatchSettings);
     },
     startBackground(url) {
       if (normalizeUrl(url) !== normalizeUrl(location.href)) return false;
@@ -837,6 +898,7 @@ export default defineUnlistedScript(() => {
       return mark(blocks);
     },
   };
+  window.__readdialPageCards = instance;
 });
 
 /**
