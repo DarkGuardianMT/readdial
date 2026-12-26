@@ -7,8 +7,8 @@ explains what the phrase means **in that sentence**, in your own language,
 including Dutch separable verbs such as "hangt … af".
 
 By default it runs on a model inside your browser, so simplifying and explaining
-send your text nowhere. You can also use a cloud model through your own
-OpenRouter account.
+send your text nowhere. You can also use a cloud model, with your own ChatGPT
+plan or OpenRouter account.
 
 > **Status:** early. Reads Dutch and English, with help in Turkish or English.
 > Not in the Chrome Web Store yet: you build it and load it yourself.
@@ -37,9 +37,10 @@ OpenRouter account.
   notebook (the book icon) with its meaning and sentence. Search it, sort it by
   most looked up, and export it to Anki.
 - **Runs locally or in the cloud.** The local model is free and private but
-  makes more mistakes. A cloud model is better and costs about $0.0001 per
-  paragraph on your own OpenRouter account.
-- **Protects your money and your text:** a monthly budget, and in cloud mode
+  makes more mistakes. A cloud model is better: with your ChatGPT plan it
+  costs nothing extra and counts toward the plan’s usage limit; on your own
+  OpenRouter account it costs about $0.0001 per paragraph.
+- **Protects your money and your text:** a monthly budget for OpenRouter, and in cloud mode
   nothing from a site is sent before you allow that site once.
 
 ## Install (unpacked)
@@ -69,7 +70,9 @@ and how to simplify text, then shows how to read:
 - **On this device:** a one-time download (2.4 GB), then it works offline. It
   needs a graphics card with WebGPU and about 6 GB of graphics memory; Settings
   has smaller models.
-- **In the cloud:** click **Connect OpenRouter**, sign in or create an account,
+- **With your ChatGPT plan:** click **Continue with ChatGPT**, sign in on
+  OpenAI's page and allow ReadDial. OpenAI decides which plans can do this.
+- **With OpenRouter:** click **Connect OpenRouter**, sign in or create an account,
   and allow ReadDial. Paid models need credit on your OpenRouter account.
 
 ## Privacy
@@ -80,9 +83,11 @@ ReadDial has no server. What it keeps stays in your browser
 | What | Where it goes |
 | --- | --- |
 | Page text, local model | Nowhere: the model and Chrome's sentence translation run on your computer. |
-| Page text, cloud model | To OpenRouter and the model's provider, only for sites you allowed. |
+| Page text, ChatGPT | To OpenAI, only for sites you allowed for ChatGPT. OpenAI's rules and your data setting in ChatGPT apply there. |
+| Page text, OpenRouter | To OpenRouter and the model's provider, only for sites you allowed for OpenRouter. |
 | A paragraph or sentence you open in Google Translate | To Google, only when you click that link. It is part of the address, so it can stay in your browser history. |
 | Your OpenRouter key | Kept in this browser, sent only to OpenRouter. |
+| Your ChatGPT sign-in key | Kept in this browser, sent only to OpenAI. ReadDial never sees your password. **Disconnect** in Settings deletes the key and withdraws it at OpenAI. |
 | Settings, spending, allowed sites and the language of each | This browser only. |
 | Word notebook: the phrases you looked up, their meanings and sentences, and the site of each sentence (not the article's address) | This browser only; it never leaves your computer. Delete single words in the notebook, or all of it in Settings → Privacy. |
 | The pages you read | In memory only: while the panel is open, or for the help on the page until Chrome closes. |
@@ -96,7 +101,7 @@ sites.
 ## How well it works
 
 On the 23 Dutch paragraphs used to choose the models (not a held-out test), the
-default cloud model kept every number, negation and condition and explained 35
+default OpenRouter model kept every number, negation and condition and explained 35
 of 36 phrase meanings correctly, but it still overstated the original in a few
 paragraphs ("can get" became "gets"). The default local model dropped or
 changed a condition or number in 2 to 3 paragraphs and got about half of the
@@ -122,8 +127,10 @@ flowchart LR
   queue --> guard[Budget guard<br/>and send counter]
   guard --> iface{{ChatProvider}}
   iface --> cloud[OpenRouter client<br/>fetch, your key]
+  iface --> chatgpt[ChatGPT client<br/>fetch, your plan]
   iface --> local[WebLLM in a worker<br/>WebGPU]
   cloud -. "only allowed sites" .-> openrouter[(openrouter.ai)]
+  chatgpt -. "only allowed sites" .-> openai[(api.openai.com)]
   local -. "model files, once" .-> hf[(Hugging Face)]
   reader --> translator[Chrome Translator<br/>on the device]
   settings --> store[(chrome.storage.local)]
