@@ -57,6 +57,17 @@ describe('startSimplifyQueue', () => {
     expect(calls).toHaveLength(3);
   });
 
+  it('says on every stopped paragraph that the account has no credit', async () => {
+    const { run, calls } = controllableRun();
+    const { states, onChange } = recorder();
+    startSimplifyQueue({ texts, indices: [1, 2, 3], run, onChange });
+
+    calls[0]?.reject(new ProviderError('credits', 'Payment required'));
+    await flush();
+    expect(states.get(1)).toMatchObject({ status: 'error', credits: true });
+    expect(states.get(3)).toMatchObject({ status: 'error', credits: true });
+  });
+
   it('stops the rest when the budget is used up, and can try them again', async () => {
     const { run, calls } = controllableRun();
     const { states, onChange } = recorder();
@@ -175,6 +186,11 @@ describe('describeSimplifyError', () => {
 
   it('ignores cancelled requests', () => {
     expect(describeSimplifyError(new ProviderError('aborted', 'x'))).toBeNull();
+  });
+
+  it('marks a lack of credit, so the panel can link to where to add some', () => {
+    expect(describeSimplifyError(new ProviderError('credits', 'x'))).toMatchObject({ stopAll: true, credits: true });
+    expect(describeSimplifyError(new ProviderError('auth', 'x'))).not.toHaveProperty('credits');
   });
 });
 

@@ -46,12 +46,15 @@ export type ParagraphState =
   /** text: what the model has written so far, if it streams. */
   | { status: 'working'; text?: string }
   | { status: 'done'; text: string }
-  | { status: 'error'; message: string };
+  /** credits: the account has no credit left, so the panel offers to add some. */
+  | { status: 'error'; message: string; credits?: boolean };
 
 export interface QueueError {
   message: string;
   /** True when the next requests would fail the same way (budget, key, model). */
   stopAll: boolean;
+  /** The cloud account has no credit left (HTTP 402). */
+  credits?: boolean;
 }
 
 /** Plain-language message for a failed paragraph; null when it was cancelled. */
@@ -76,7 +79,7 @@ export function describeSimplifyError(error: unknown): QueueError | null {
       error.kind === 'device' ||
       error.kind === 'elsewhere' ||
       error.kind === 'model-missing';
-    return { message: describeProviderError(error), stopAll };
+    return { message: describeProviderError(error), stopAll, ...(error.kind === 'credits' && { credits: true }) };
   }
   if (error instanceof DOMException && error.name === 'AbortError') return null;
   const detail = error instanceof Error ? error.message : String(error);
@@ -212,10 +215,10 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
     report(index, { status: 'waiting' });
   }
 
-  function fail(index: number, message: string) {
+  function fail(index: number, { message, credits }: QueueError) {
     busy.delete(index);
     failed.add(index);
-    report(index, { status: 'error', message });
+    report(index, { status: 'error', message, ...(credits && { credits }) });
   }
 
   // The reader's own requests get one place more, so a click does not wait for
@@ -277,12 +280,12 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
           if (run.requeue) return requeue(index, run.order);
           const described = describeError(error);
           if (!described) return;
-          fail(index, described.message);
+          fail(index, described);
           // The rest would fail the same way: stop instead of spending more requests.
           if (described.stopAll) {
             for (const next of pending.splice(0)) {
             asked.delete(next);
-            fail(next, described.message);
+            fail(next, described);
             }
           }
         },

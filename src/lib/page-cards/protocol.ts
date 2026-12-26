@@ -68,7 +68,8 @@ export interface CardHelp {
 export type CardContent =
   | { kind: 'waiting' }
   | { kind: 'done'; text: string; lang: string; help: CardHelp | null }
-  | { kind: 'error'; message: string }
+  /** credits: the cloud account has no credit left; the card links to where to add some. */
+  | { kind: 'error'; message: string; credits?: boolean }
   /** Not simplified, and why (setup, consent, page limit). */
   | { kind: 'not-simplified'; reason: string };
 

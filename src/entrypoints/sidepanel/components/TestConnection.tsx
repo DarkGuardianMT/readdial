@@ -7,6 +7,7 @@ import { fetchOpenRouterKeyInfo, type OpenRouterKeyInfo } from '@/lib/providers/
 import { ProviderError } from '@/lib/providers/types';
 import type { Settings } from '@/lib/settings/schema';
 import { useUiText } from '../ui-text';
+import { CreditsLink } from './CreditsLink';
 
 interface TestConnectionProps {
   /** The values currently in the form, saved or not. */
@@ -15,11 +16,33 @@ interface TestConnectionProps {
   disabled: boolean;
 }
 
-type TestState =
-  | { kind: 'idle' }
-  | { kind: 'testing' }
+export type TestResult =
   | { kind: 'ok'; model: string; seconds: number; costUsd: number | undefined; keyInfo: OpenRouterKeyInfo | null }
-  | { kind: 'error'; message: string };
+  /** credits: the account has no credit (HTTP 402). */
+  | { kind: 'error'; message: string; credits: boolean };
+
+/** Sends one very short request with this key and model; within the monthly budget like any other. */
+export async function testConnection(settings: Settings, apiKey: string): Promise<TestResult> {
+  const started = performance.now();
+  try {
+    const provider = createGuardedProvider(settings, apiKey.trim());
+    const result = await provider.chat([{ role: 'user', content: 'Reply with the single word OK.' }], {
+      maxTokens: 16,
+      temperature: 0,
+    });
+    const seconds = (performance.now() - started) / 1000;
+    const keyInfo = await fetchOpenRouterKeyInfo(apiKey.trim());
+    return { kind: 'ok', model: result.model, seconds, costUsd: result.usage?.costUsd, keyInfo };
+  } catch (error) {
+    return {
+      kind: 'error',
+      message: errorMessage(error),
+      credits: error instanceof ProviderError && error.kind === 'credits',
+    };
+  }
+}
+
+type TestState = { kind: 'idle' } | { kind: 'testing' } | TestResult;
 
 export function TestConnection({ settings, apiKey, disabled }: TestConnectionProps) {
   const t = useUiText();
@@ -27,19 +50,7 @@ export function TestConnection({ settings, apiKey, disabled }: TestConnectionPro
 
   async function handleTest() {
     setState({ kind: 'testing' });
-    const started = performance.now();
-    try {
-      const provider = createGuardedProvider(settings, apiKey.trim());
-      const result = await provider.chat([{ role: 'user', content: 'Reply with the single word OK.' }], {
-        maxTokens: 16,
-        temperature: 0,
-      });
-      const seconds = (performance.now() - started) / 1000;
-      const keyInfo = await fetchOpenRouterKeyInfo(apiKey.trim());
-      setState({ kind: 'ok', model: result.model, seconds, costUsd: result.usage?.costUsd, keyInfo });
-    } catch (error) {
-      setState({ kind: 'error', message: errorMessage(error) });
-    }
+    setState(await testConnection(settings, apiKey));
   }
 
   return (
@@ -64,25 +75,28 @@ export function TestConnection({ settings, apiKey, disabled }: TestConnectionPro
             {t.test.seconds(state.seconds.toFixed(1))}
             {state.costUsd !== undefined && t.test.cost(formatUsd(state.costUsd))}
           </p>
-          {state.keyInfo && state.keyInfo.limit === null && (
-            <p className="warning">{t.test.noLimit}</p>
-          )}
-          {state.keyInfo && state.keyInfo.limit !== null && (
-            <p className="hint">
-              {t.test.limit(
-                formatUsd(state.keyInfo.limit),
-                state.keyInfo.limitRemaining === null ? null : formatUsd(state.keyInfo.limitRemaining),
-              )}
-            </p>
-          )}
+          <KeyLimit keyInfo={state.keyInfo} />
         </div>
       )}
       {state.kind === 'error' && (
         <div className="notice error-notice" role="alert">
           <p>{state.message}</p>
+          {state.credits && <CreditsLink />}
         </div>
       )}
     </div>
+  );
+}
+
+/** The key's credit limit on OpenRouter, or a warning that it has none. */
+export function KeyLimit({ keyInfo }: { keyInfo: OpenRouterKeyInfo | null }) {
+  const t = useUiText();
+  if (!keyInfo) return null;
+  if (keyInfo.limit === null) return <p className="warning">{t.test.noLimit}</p>;
+  return (
+    <p className="hint">
+      {t.test.limit(formatUsd(keyInfo.limit), keyInfo.limitRemaining === null ? null : formatUsd(keyInfo.limitRemaining))}
+    </p>
   );
 }
 

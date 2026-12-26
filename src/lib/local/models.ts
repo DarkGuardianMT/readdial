@@ -11,6 +11,8 @@ export interface LocalModel {
   downloadBytes: number;
   /** Graphics memory needed while it runs, in megabytes. */
   vramMb: number;
+  /** The graphics memory a card should have for it, in GB: the model and room for the browser. Only for models readers choose. */
+  cardGb?: number;
   /** Weights on Hugging Face, pinned to one revision so they never change under us. */
   weightsUrl: string;
   /**
@@ -38,6 +40,7 @@ export const LOCAL_MODELS = [
     hint: 'The most natural text. Needs a graphics card with 6 GB.',
     downloadBytes: 2_390_000_000,
     vramMb: 3868,
+    cardGb: 6,
     weightsUrl:
       'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/44b42469f9e192814bfd90440e3b377d89ba7a13/',
     lib: {
@@ -52,6 +55,7 @@ export const LOCAL_MODELS = [
     hint: 'For weaker graphics cards. Its word help is often wrong.',
     downloadBytes: 1_080_000_000,
     vramMb: 2245,
+    cardGb: 4,
     weightsUrl:
       'https://huggingface.co/mlc-ai/Qwen3.5-2B-q4f16_1-MLC/resolve/dd74e9c8a20c4546df85c844103bff87b6dcacad/',
     lib: {
@@ -138,4 +142,13 @@ export function getLocalModel(id: LocalModelId): LocalModel {
 /** "1.1 GB" */
 export function formatGigabytes(bytes: number): string {
   return `${(bytes / 1e9).toFixed(1)} GB`;
+}
+
+/**
+ * A rough download time in whole minutes: on a fast home connection
+ * (100 Mbit/s) and on a slow one (20 Mbit/s).
+ */
+export function downloadMinutes(bytes: number): { fast: number; slow: number } {
+  const minutesAt = (megabits: number) => (bytes * 8) / (megabits * 1e6) / 60;
+  return { fast: Math.max(1, Math.round(minutesAt(100))), slow: Math.max(1, Math.ceil(minutesAt(20))) };
 }

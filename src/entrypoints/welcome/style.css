@@ -1,0 +1,45 @@
+/* The welcome tab: the side panel's colours and buttons (../sidepanel/style.css), on a wide page. */
+.welcome {
+  max-width: 620px;
+  font-size: 16px;
+  margin: 48px auto;
+  padding: 28px 34px 32px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.welcome h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+}
+
+.welcome-lead {
+  margin: 0;
+  color: var(--muted);
+}
+
+.welcome-steps {
+  margin: 20px 0 22px;
+  padding-left: 22px;
+  line-height: 1.55;
+}
+
+.welcome-steps li {
+  margin-bottom: 12px;
+  padding-left: 4px;
+}
+
+.welcome-steps li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.welcome .button {
+  padding: 8px 18px;
+  font-size: 16px;
+}
+
+.welcome-fallback {
+  margin-top: 12px;
+}

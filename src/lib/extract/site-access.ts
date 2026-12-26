@@ -1,5 +1,5 @@
 // Lasting, per-site permission to read pages, asked only when the user
-// chooses "Always allow on this site". Without it, ReadDial reads a tab only
+// chooses "Read … articles automatically". Without it, ReadDial reads a tab only
 // right after a click on its toolbar button (activeTab).
 // The manifest lists http and https sites as optional host permissions, so
 // nothing is asked at install time and each site is granted one by one.
@@ -33,7 +33,7 @@ export async function requestSiteAccess(url: string): Promise<boolean> {
   return browser.permissions.request({ origins: [pattern] });
 }
 
-/** Sites granted with "Always allow", as match patterns ("https://nos.nl/*"). */
+/** Sites granted with "Read … articles automatically", as match patterns ("https://nos.nl/*"). */
 export async function listSiteAccess(): Promise<string[]> {
   const required = new Set(browser.runtime.getManifest().host_permissions ?? []);
   const { origins = [] } = await browser.permissions.getAll();

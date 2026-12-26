@@ -83,9 +83,6 @@ export const tr: UiText = {
     pageHelpNoneFound: 'ReadDial bu paragrafların hiçbirini sayfanın kendisinde bulamadı, ama oradaki başka bir metne tıklayabilirsin.',
     pageHelpFound: (found, total) =>
       `Sayfada bir paragrafa tıkla, sade hali orada görünür (${total} paragrafın ${found} tanesi bulundu). Başlık gibi başka metinler de olur.`,
-    tipWords: 'Bir kelimeye tıkla, bu cümlede ne demek olduğunu gör.',
-    tipPage: 'Sayfada bir paragrafa tıkla, sade hali hemen altında açılır.',
-    gotIt: 'Anladım',
     labelledOther: (lang, target) => `Bu sayfa dilinin “${lang}” olduğunu söylüyor, ${target} değil.`,
     wrongLanguage: (language, reading) =>
       `Bu metin ${language} görünüyor; okuduğun diller: ${reading}. Bu yüzden ReadDial onu olduğu gibi gösteriyor.`,
@@ -101,8 +98,8 @@ export const tr: UiText = {
     preparingModel: 'Yerel model ekran kartın için hazırlanıyor. Bu bir dakika sürebilir.',
     siteAccessOn: (host) => `Bu panel açıkken ReadDial, ${host} sitesinde açtığın haberleri kendiliğinden okur ve sadeleştirir.`,
     remove: 'Kaldır',
-    alwaysAllow: (host) => `${host} için her zaman izin ver`,
-    alwaysAllowWhy: '; böylece panel açıkken orada açtığın haberler kendiliğinden okunur ve sadeleşir.',
+    alwaysAllow: (host) => `${host} haberlerini kendiliğinden oku`,
+    alwaysAllowWhy: ': panel açıkken orada açtığın haberler kendiliğinden okunur ve sadeleşir.',
   },
 
   consent: {
@@ -227,24 +224,68 @@ export const tr: UiText = {
     recommended: 'Bu bilgisayar için önerilen',
     prepareLocal: 'Yerel modeli indir',
     prepareCloud: 'OpenRouter’a bağlan',
+    localMissing: (model) => `${model} modelini seçtin ama henüz bu bilgisayarda değil. O zamana kadar orijinal metni okursun.`,
+    goOnWith: (model) => `${model} ile devam et`,
+    cloudMissing: 'Bulutu seçtin ama OpenRouter henüz bağlı değil. O zamana kadar orijinal metni okursun.',
     title: 'ReadDial metni nasıl sadeleştirsin?',
     local: 'Bu bilgisayarda',
     localCannot: (reason) => `${reason} Bunun yerine bir bulut modeli kullan.`,
-    localText:
-      'Ücretsiz, hesap gerekmez. Metin bilgisayarında sadeleşir ve bunun için hiçbir yere gönderilmez. Bulut modelinden daha çok hata yapar: önemli olduğunda orijinale bak.',
+    localText: 'Ücretsiz, hesap gerekmez. Metin bilgisayarında sadeleşir ve bunun için hiçbir yere gönderilmez.',
+    localCaution:
+      'Denemelerimizde bazen anlamı değiştirdi: önemli bir şeyde (bir kural, bir hak, bir ödeme) orijinale bak ya da bulutu kullan.',
     thisComputer: (gpu) => `Bu bilgisayar: ${gpu}`,
-    memory: (gb) => `, ${gb >= 8 ? '8 GB veya daha çok' : `yaklaşık ${gb} GB`} bellek`,
+    memory: (gb) => `, ${gb >= 8 ? '8 GB veya daha çok' : `yaklaşık ${gb} GB`} bilgisayar belleği (RAM)`,
+    modelFacts: (download, cardGb, fast, slow) =>
+      `${download} indirme${cardGb === null ? '' : ` · kendi belleği ${cardGb} GB olan bir ekran kartı ister`} · ev internetinde genelde ${fast}–${slow} dakika`,
     cloudSuggested: 'Bulut öneriliyor.',
     suggested: 'Önerilen',
     probablyBest: 'Büyük ihtimalle en iyisi',
     useInstead: (model, current) => `${current} yerine ${model} kullan`,
     guess: 'Bu bir tahmin. Model çalışmaya başlayınca okuma yavaşsa ReadDial söyler.',
     cloud: 'Bulutta',
-    cloudText:
-      'Daha iyi sonuç verir ve çoğu bilgisayarda daha hızlıdır. Bir OpenRouter hesabı gerekir ve okuduğun paragraflar OpenRouter’a gönderilir.',
+    cloudText: 'Daha iyi sonuç verir ve çoğu bilgisayarda daha hızlıdır. Okuduğun paragraflar OpenRouter’a gönderilir.',
+    cloudWhat: 'OpenRouter, yapay zekâ modellerini tek hesapla kullandıran bir site; hesabı orada açarsın.',
+    cloudCost: 'Ücretlidir: OpenRouter’a kredi yüklersin (en az 5 $). Bir haber genelde 1 sentten az tutar.',
+    cloudIntro:
+      'OpenRouter, yapay zekâ modellerini tek hesapla kullandıran bir site. ReadDial ondan bu tarayıcı için bir anahtar alır; anahtar sadece bu tarayıcıda durur.',
+    cloudIntroCost:
+      'Varsayılan model (Gemma 4) ücretli: hesabında kredi olmalı (en az 5 $). Bir haber genelde 1 sentten az tutar.',
     haveKey: 'Anahtarın var mı?',
     pasteInSettings: 'Ayarlar’a yapıştır',
     later: 'Bunu sonra Ayarlar’da değiştirebilirsin. Orijinal metni okumak için model gerekmez.',
+  },
+
+  ready: {
+    title: 'Hazır. Nasıl okunur?',
+    titleLater: 'ReadDial ile nasıl okunur?',
+    local: (model) => `${model} bu bilgisayarda hazır.`,
+    testing: 'OpenRouter bağlantısı deneniyor…',
+    cloudOk: (model, seconds) =>
+      `OpenRouter’a bağlandı, deneme isteği çalıştı (${model}, ${seconds} sn). Anahtar sadece bu tarayıcıda.`,
+    credits: 'Bağlandı, ama OpenRouter hesabında kredi yok. Varsayılan model ücretli; kredi yükleyince ReadDial çalışır.',
+    failed: (message) => `Bağlandı, ama deneme isteği başarısız oldu. ${message}`,
+    testAgain: 'Yeniden dene',
+    paragraphTitle: 'Paragrafa tıkla',
+    paragraphText: 'Sayfada bir paragrafa tıkla: sade hali hemen altında açılır. Panelde de bütün haber sade haliyle durur.',
+    wordTitle: 'Kelimeye tıkla',
+    wordText: (language) =>
+      `Takıldığın kelimeye tıkla: bu cümlede ne demek olduğunu ${language} görürsün. “neemt … over” gibi ayrılan fiiller de bir bütün olarak açıklanır.`,
+    pin: 'İpucu: ReadDial’ı araç çubuğuna sabitle: yapboz parçası → raptiye.',
+    cloudSites: 'Bulutta her site için bir kez sorulur: izin vermeden o siteden hiçbir şey gönderilmez.',
+    start: 'Okumaya başla',
+  },
+
+  welcome: {
+    title: 'ReadDial kuruldu',
+    lead: 'Hollandaca ve İngilizce sayfaları senin seviyene göre sadeleştirir. Metin kendi dilinde kalır.',
+    pinTitle: 'Düğmeyi sabitle.',
+    pinText: 'Sağ üstteki yapboz parçasına, sonra ReadDial’ın yanındaki raptiyeye bas. Düğme hep araç çubuğunda durur.',
+    setupTitle: 'Kurulumu bitir.',
+    setupText: 'Aşağıdaki düğme yan paneli açar: dört kısa adım, yaklaşık iki dakika.',
+    readTitle: 'Bir haber aç ve ReadDial düğmesine bas.',
+    readText: 'Örneğin nos.nl’de bir haber. Gerisini ReadDial yapar.',
+    start: 'Kuruluma başla',
+    noPanel: 'Yan paneli açmak için araç çubuğundaki ReadDial düğmesine bas.',
   },
 
   slow: {
@@ -342,6 +383,7 @@ export const tr: UiText = {
     hint: (limit) =>
       `OpenRouter’ı yeni bir pencerede açar: giriş yap ya da hesap oluştur, sonra ReadDial’a izin ver. OpenRouter bu tarayıcı için ReadDial adında bir anahtar oluşturur ve onun için $${limit} kredi sınırı önerir; bunu orada değiştirebilirsin. Ücretli modeller OpenRouter hesabında kredi ister.`,
     done: 'Bağlandı. Anahtar sadece bu tarayıcıda saklanıyor.',
+    addCredit: 'OpenRouter’da kredi yükle',
   },
 
   test: {
@@ -465,8 +507,9 @@ export const tr: UiText = {
     unknownGpu: 'bilinmeyen bir ekran kartı',
     gpu: (name, architecture) => (architecture ? `${name} ekran kartı (${architecture})` : `${name} ekran kartı`),
     cannotRun: 'Bu bilgisayar yerel modelleri çalıştıramıyor.',
-    tooLittleMemory: (gb) => `Bu bilgisayarda yaklaşık ${gb} GB bellek var; tarayıcının yanında yerel model için çok az.`,
-    smallerSafer: (gb) => `Bu bilgisayarda yaklaşık ${gb} GB bellek var, bu yüzden küçük model daha güvenli.`,
+    tooLittleMemory: (gb) =>
+      `Bu bilgisayarda yaklaşık ${gb} GB bilgisayar belleği (RAM) var; tarayıcının yanında yerel model için çok az.`,
+    smallerSafer: (gb) => `Bu bilgisayarda yaklaşık ${gb} GB bilgisayar belleği (RAM) var, bu yüzden küçük model daha güvenli.`,
     separate: (gpu) => `${gpu} kendi belleğine sahip. Qwen3.5 4B bundan yaklaşık 6 GB ister; daha azsa Qwen3.5 2B’yi seç.`,
     apple: (gpu) => `${gpu} bilgisayarın belleğini paylaşıyor. 16 GB veya daha çok bellekle Qwen3.5 4B iyi çalışır; 8 GB’ta Qwen3.5 2B’yi seç.`,
     builtIn: (gpu) => `${gpu} işlemcinin içinde: küçük model çok daha hızlı olur.`,
@@ -474,10 +517,11 @@ export const tr: UiText = {
       `${gpu}: ne kadar ekran kartı belleği olduğu belli değil. Qwen3.5 4B yaklaşık 6 GB ister; daha azsa Qwen3.5 2B’yi seç.`,
     diskSmaller: 'Qwen3.5 4B için yeterli boş disk alanı yok, bu yüzden küçük model.',
     diskNone: 'Yerel model için yeterli boş disk alanı yok.',
-    noWebGpu: 'Bu tarayıcıda yerel modelin ihtiyaç duyduğu WebGPU yok.',
+    noWebGpu:
+      'Bu tarayıcı ReadDial’ın ekran kartını kullanmasına izin vermiyor (kapalı ya da desteklenmiyor). Chrome’u güncellemek işe yarayabilir.',
     noAdapter: 'Yerel model için uygun bir ekran kartı bulunamadı.',
-    software: 'Tarayıcı sadece yazılımla çizim sunuyor; yerel model için çok yavaş.',
-    noF16: 'Bu ekran kartında yerel modelin ihtiyaç duyduğu bir özellik yok (16 bit gölgelendiriciler).',
+    software: 'Tarayıcı burada ekran kartıyla değil, sadece işlemciyle çiziyor: yerel model için çok yavaş.',
+    noF16: 'Bu ekran kartında yerel modelin ihtiyaç duyduğu bir özellik yok.',
     notChecked: 'Ekran kartı yerel model için kontrol edilemedi.',
   },
 

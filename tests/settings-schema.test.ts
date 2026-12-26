@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { LOCAL_MODELS } from '@/lib/local/models';
+import { describe, expect, it, vi } from 'vitest';
+import { downloadMinutes, LOCAL_MODELS } from '@/lib/local/models';
 import {
   readingSettings,
   DEFAULT_SETTINGS,
   hasErrors,
+  helpLanguageFor,
   isSetupComplete,
   validateSettings,
   withDefaults,
@@ -72,8 +73,28 @@ describe('isSetupComplete', () => {
 });
 
 describe('withDefaults', () => {
-  it('returns the defaults when nothing is stored', () => {
-    expect(withDefaults(null)).toEqual(DEFAULT_SETTINGS);
+  it('returns the defaults when nothing is stored, with the help language of the browser', () => {
+    expect(withDefaults(null)).toEqual({ ...DEFAULT_SETTINGS, helpLanguage: helpLanguageFor(navigator.language) });
+  });
+
+  it('explains in Turkish in a Turkish browser and in English in any other, on a new install only', () => {
+    const language = vi.spyOn(navigator, 'language', 'get');
+    language.mockReturnValue('tr-TR');
+    expect(withDefaults(null).helpLanguage).toBe('tr');
+    language.mockReturnValue('nl-NL');
+    expect(withDefaults(null).helpLanguage).toBe('en');
+    // Settings saved before: their help language stays, and Turkish where none was saved.
+    expect(withDefaults({ helpLanguage: 'tr' }).helpLanguage).toBe('tr');
+    expect(withDefaults({ textSize: 'large' }).helpLanguage).toBe('tr');
+    language.mockRestore();
+  });
+
+  it('reads the help language from a language tag', () => {
+    expect(helpLanguageFor('tr')).toBe('tr');
+    expect(helpLanguageFor('TR-tr')).toBe('tr');
+    expect(helpLanguageFor('en-GB')).toBe('en');
+    expect(helpLanguageFor('de')).toBe('en');
+    expect(helpLanguageFor(undefined)).toBe('en');
   });
 
   it('fills in fields missing from older saved settings', () => {
@@ -136,5 +157,13 @@ describe('withDefaults', () => {
 
   it('replaces a local model that is no longer offered', () => {
     expect(withDefaults({ localModel: 'old-model' as Settings['localModel'] }).localModel).toBe(DEFAULT_SETTINGS.localModel);
+  });
+});
+
+describe('downloadMinutes', () => {
+  it('gives a rough range: a fast and a slow home connection', () => {
+    expect(downloadMinutes(2_390_000_000)).toEqual({ fast: 3, slow: 16 });
+    expect(downloadMinutes(1_080_000_000)).toEqual({ fast: 1, slow: 8 });
+    expect(downloadMinutes(10_000_000)).toEqual({ fast: 1, slow: 1 });
   });
 });

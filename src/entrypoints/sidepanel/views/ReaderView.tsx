@@ -23,7 +23,9 @@ import { rememberSiteLanguage } from '@/lib/settings/site-languages';
 import type { ParagraphState } from '@/lib/simplify/queue';
 import { GoogleTranslateLink } from '../components/GoogleTranslateLink';
 import { ReadableText } from '../components/ReadableText';
-import { SetupChoice } from '../components/SetupChoice';
+import { CreditsLink } from '../components/CreditsLink';
+import { ReadyStep } from '../components/ReadyStep';
+import { SETUP_STEPS, SetupChoice } from '../components/SetupChoice';
 import { SlowNotice } from '../components/SlowNotice';
 import { SmallerModelOffer } from '../components/SmallerModelOffer';
 import { ElsewhereNotice } from '../components/ElsewhereNotice';
@@ -161,12 +163,20 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const pasteId = useId();
+  // Setup, then its last step (how to read), and only then the reader: until
+  // "Start reading" the panel shows nothing else. An article read meanwhile
+  // is kept and shown then. A reader who finished setup before and now picked a
+  // model that is not ready goes on reading the original below its step.
+  const wentThroughSetup = useRef(!setupComplete);
+  if (!setupComplete) wentThroughSetup.current = true;
+  const showReady = setupComplete && !settings.readerTipSeen;
+  const showReader = settings.readerTipSeen;
 
   // The panel reads by itself: when it opens (a click on the toolbar button
   // opened it, and gave access to the tab), on another click on that button,
   // and when the reader goes to another article in the tab they are reading.
   // That last one works as long as Chrome gives access: on the same site, or
-  // on sites with "Always allow".
+  // on sites with "Read … automatically".
   const restartCards = () => {
     // Also called while the cards work: frames in the page (ads) finish loading too.
     if (pageHelp && pageCards.status.kind !== 'on' && pageCards.status.kind !== 'starting') startPageCards();
@@ -295,15 +305,24 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   return (
     <section className="view reader">
       {!setupComplete && (
-        <SetupChoice settings={settings} localModels={localModels} onOpenSettings={onOpenSettings} />
+        <SetupChoice settings={settings} apiKey={apiKey} localModels={localModels} onOpenSettings={onOpenSettings} />
       )}
 
       {setupComplete && <SlowNotice settings={settings} onOpenSettings={onOpenSettings} />}
       {setupComplete && <SmallerModelOffer settings={settings} />}
       {setupComplete && settings.provider === 'webllm' && <ElsewhereNotice model={settings.localModel} />}
 
+      {showReady && (
+        <ReadyStep
+          settings={settings}
+          apiKey={apiKey}
+          afterSetup={wentThroughSetup.current}
+          step={{ n: SETUP_STEPS, total: SETUP_STEPS }}
+        />
+      )}
+
       {/* Pasting has a screen of its own, so the box does not push the article down. */}
-      {pasteOpen && (
+      {showReader && pasteOpen && (
         <div className="paste" role="region" aria-labelledby={`${pasteId}-title`}>
           <div className="paste-head">
             <button type="button" className="link-button" onClick={() => setPasteOpen(false)}>
@@ -336,7 +355,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         </div>
       )}
 
-      {!pasteOpen && state.status === 'error' && (
+      {showReader && !pasteOpen && state.status === 'error' && (
         <div className="notice error-notice" role="alert">
           <p>{errorMessage(t, state.error)}</p>
           {state.detail && <p className="hint">{t.reader.details(state.detail)}</p>}
@@ -348,20 +367,20 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         </div>
       )}
 
-      {!pasteOpen && state.status === 'reading' && <p className="placeholder">{t.reader.reading}</p>}
+      {showReader && !pasteOpen && state.status === 'reading' && <p className="placeholder">{t.reader.reading}</p>}
 
-      {!pasteOpen && state.status === 'idle' && (
+      {showReader && !pasteOpen && state.status === 'idle' && (
         <p className="placeholder">{t.reader.idle}</p>
       )}
 
-      {!pasteOpen && state.status === 'list' && (
+      {showReader && !pasteOpen && state.status === 'list' && (
         <p className="placeholder" role="status">
           {t.reader.list}
         </p>
       )}
 
       {/* With an article shown, these two are in its "More" menu. */}
-      {!pasteOpen && (state.status === 'idle' || state.status === 'list' || state.status === 'error') && (
+      {showReader && !pasteOpen && (state.status === 'idle' || state.status === 'list' || state.status === 'error') && (
         <div className="reader-actions">
           <button type="button" className="button" onClick={() => void handleReadPage('asked')}>
             {t.reader.readPage}
@@ -372,7 +391,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         </div>
       )}
 
-      {!pasteOpen && state.status === 'ready' && (
+      {showReader && !pasteOpen && state.status === 'ready' && (
         <ArticleView
           article={state.article}
           settings={reading}
@@ -605,9 +624,6 @@ function ArticleView({
           </div>
         )}
         {provider && paragraphs > 0 && <SimplifyProblems simplification={simplification} counts={counts} />}
-        {!settings.readerTipSeen && (phraseHelp.available || pageCards.status.kind === 'on') && (
-          <FirstUseTip words={phraseHelp.available} page={pageCards.status.kind === 'on'} />
-        )}
       </header>
 
       <div ref={bodyRef}>
@@ -702,22 +718,6 @@ function PageCardsInfo({ pageCards }: { pageCards: PageCards }) {
           ? t.article.pageHelpNoneFound
           : t.article.pageHelpFound(status.found, status.total)}
     </p>
-  );
-}
-
-/** How to get help, shown until the reader closes it; the same is in the "ⓘ" details. */
-function FirstUseTip({ words, page }: { words: boolean; page: boolean }) {
-  const t = useUiText();
-  return (
-    <div className="tip" role="note">
-      <div>
-        {words && <p>{t.article.tipWords}</p>}
-        {page && <p>{t.article.tipPage}</p>}
-      </div>
-      <button type="button" className="link-button" onClick={() => void updateSettings({ readerTipSeen: true })}>
-        {t.article.gotIt}
-      </button>
-    </div>
   );
 }
 
@@ -872,15 +872,19 @@ interface StateCounts {
   done: number;
   error: number;
   pending: number;
+  /** A failure was for lack of credit on the cloud account. */
+  credits: boolean;
 }
 
 function countStates({ states, indices }: Simplification): StateCounts {
-  const counts = { done: 0, error: 0, pending: 0 };
+  const counts = { done: 0, error: 0, pending: 0, credits: false };
   for (const index of indices) {
-    const status = states[index]?.status;
-    if (status === 'done') counts.done++;
-    else if (status === 'error') counts.error++;
-    else counts.pending++;
+    const state = states[index];
+    if (state?.status === 'done') counts.done++;
+    else if (state?.status === 'error') {
+      counts.error++;
+      if (state.credits) counts.credits = true;
+    } else counts.pending++;
   }
   return counts;
 }
@@ -904,6 +908,7 @@ function SimplifyProblems({ simplification, counts }: { simplification: Simplifi
           </button>
         </p>
       )}
+      {counts.credits && <CreditsLink />}
       {counts.pending > 0 && engine.kind === 'loading' && (
         <p className="hint">{t.article.loadingModel(Math.round(engine.progress * 100))}</p>
       )}

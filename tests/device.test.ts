@@ -72,7 +72,7 @@ describe('readDeviceSignals', () => {
       gpu: { requestAdapter: async () => adapter(['shader-f16'], { vendor: 'google', architecture: 'swiftshader', isFallbackAdapter: true }) },
     });
     expect(software).toMatchObject({ canRunLocal: false, memoryGb: null, freeBytes: null });
-    expect((await readDeviceSignals({ gpu: { requestAdapter: async () => adapter([]) } })).reason).toContain('16-bit');
+    expect((await readDeviceSignals({ gpu: { requestAdapter: async () => adapter([]) } })).reason).toContain('lacks a feature');
   });
 });
 

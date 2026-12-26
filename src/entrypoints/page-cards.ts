@@ -14,6 +14,7 @@ import { browser, type Browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 import { INTERACTIVE, pickableElement, pickedText, textElements } from '@/lib/page-cards/elements';
 import { googleTranslateTitle, googleTranslateUrl, translatesTo } from '@/lib/translate/google-link';
+import { OPENROUTER_CREDITS_URL } from '@/lib/providers/openrouter-urls';
 import { setUiLanguage, uiText } from '@/lib/i18n';
 import { TEXT_SCALE, type PageLanguage, type Settings, type Theme } from '@/lib/settings/schema';
 import { loadSettings, watchSettings } from '@/lib/settings/storage';
@@ -308,6 +309,7 @@ export default defineUnlistedScript(() => {
       }
       .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
       .label { font-size: 12px; color: var(--soft); }
+      .credit-link { display: block; margin: 6px 0 2px; color: var(--accent); font-size: 13px; }
       .close, .retry { font: inherit; font-size: 13px; background: none; border: none; color: var(--accent); cursor: pointer; padding: 2px 4px; }
       .close { font-size: 18px; line-height: 1; color: var(--soft); }
       .text { margin: 0; font-size: calc(15.5px * var(--text-scale, 1)); }
@@ -453,6 +455,15 @@ export default defineUnlistedScript(() => {
       }
       case 'error': {
         body.append(paragraph(content.message, 'muted'));
+        if (content.credits) {
+          const link = document.createElement('a');
+          link.className = 'credit-link';
+          link.href = OPENROUTER_CREDITS_URL;
+          link.target = '_blank';
+          link.rel = 'noreferrer';
+          link.textContent = `${uiText().connect.addCredit} ↗`;
+          body.append(link);
+        }
         const retry = document.createElement('button');
         retry.type = 'button';
         retry.className = 'retry';

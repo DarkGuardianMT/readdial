@@ -669,6 +669,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
       card({
         kind: 'error',
         message: described?.message ?? t.card.settingsChangedText,
+        ...(described?.credits && { credits: true }),
       });
     }
   }

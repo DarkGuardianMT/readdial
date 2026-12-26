@@ -29,6 +29,12 @@ import { allowCloudSite } from '@/lib/settings/cloud-sites';
 import { DEFAULT_SETTINGS, readingSettings, toolbarOpensWindow, withDefaults } from '@/lib/settings/schema';
 import { saveApiKey, updateSettings } from '@/lib/settings/storage';
 
+// These tests read as a Turkish reader's: a new install in a Turkish browser
+// gets its help in Turkish (see helpLanguageFor).
+beforeEach(() => {
+  vi.spyOn(navigator, 'language', 'get').mockReturnValue('tr-TR');
+});
+
 const DUTCH =
   'De gemeente wil dat meer mensen met de fiets naar het werk gaan, omdat dat goed is voor de gezondheid en het milieu.';
 const cloud = readingSettings({ ...DEFAULT_SETTINGS, provider: 'openrouter', model: 'google/gemma-4-31b-it' }, 'nl');

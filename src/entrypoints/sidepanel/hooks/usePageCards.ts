@@ -306,7 +306,7 @@ export function cardContent(
         help: null,
       };
     case 'error':
-      return { kind: 'error', message: state.message };
+      return { kind: 'error', message: state.message, ...(state.credits && { credits: true }) };
     default:
       return { kind: 'waiting' };
   }

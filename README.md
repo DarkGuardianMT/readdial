@@ -63,7 +63,8 @@ toolbar button on any article.
 
 ## First run
 
-The side panel asks how to simplify text:
+A welcome tab opens; its button opens the side panel, which asks for your level
+and how to simplify text, then shows how to read:
 
 - **On this device:** a one-time download (2.4 GB), then it works offline. It
   needs a graphics card with WebGPU and about 6 GB of graphics memory; Settings

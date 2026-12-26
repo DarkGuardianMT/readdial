@@ -40,6 +40,23 @@ export const HELP_LANGUAGES = [
 ] as const;
 export type HelpLanguage = (typeof HELP_LANGUAGES)[number]['code'];
 
+export function isHelpLanguage(value: unknown): value is HelpLanguage {
+  return HELP_LANGUAGES.some((lang) => lang.code === value);
+}
+
+/**
+ * The help language for a new install: Turkish in a Turkish browser, English
+ * in any other. `browserLanguage` is a language tag such as "tr-TR".
+ */
+export function helpLanguageFor(browserLanguage: string | undefined): HelpLanguage {
+  return browserLanguage?.toLowerCase().startsWith('tr') ? 'tr' : 'en';
+}
+
+/** The browser's language, where there is one. */
+function browserLanguage(): string | undefined {
+  return typeof navigator === 'undefined' ? undefined : navigator.language;
+}
+
 export const PROVIDERS = [
   { id: 'webllm', label: 'On this device (free, private)' },
   { id: 'openrouter', label: 'OpenRouter (cloud, your own key)' },
@@ -98,7 +115,11 @@ export interface Settings {
   theme: Theme;
   /** Click a paragraph on the page itself to see it simplified there. */
   pageHelp: boolean;
-  /** The reader closed the first-use tip about clicking words and paragraphs; it is not shown again. */
+  /**
+   * The reader went past the last step of setup, which shows how to read
+   * (click a paragraph, click a word); it is not shown again. The name is from
+   * the small tip that taught the same before 2026-12-19.
+   */
   readerTipSeen: boolean;
   /**
    * What the toolbar button opens with a cloud model: a small window (help on
@@ -113,6 +134,8 @@ export const DEFAULT_SETTINGS: Settings = {
   // A new install reads both (user decision, 2026-12-19); settings saved
   // before English keep Dutch only (see withDefaults).
   readingLanguages: ['nl', 'en'],
+  // For settings stored without a help language, as before. A new install
+  // (nothing stored) follows the browser's language instead (see withDefaults).
   helpLanguage: 'tr',
   levels: { nl: 'B1', en: 'B1' },
   // Local first: free, no account, and the text stays on the device.
@@ -177,6 +200,16 @@ export function isSetupComplete(
   return apiKey.trim() !== '' && settings.model.trim() !== '';
 }
 
+/**
+ * Whether the reader already chose a model, so an incomplete setup goes on at
+ * the step for that model instead of from the start: setup was finished
+ * before, a model or a key is here, or the cloud was chosen. A model picked in
+ * Settings that is not downloaded yet, say, only needs its download.
+ */
+export function setupGoesOn(settings: Settings, apiKey: string, downloadedModels: readonly LocalModelId[]): boolean {
+  return settings.readerTipSeen || downloadedModels.length > 0 || apiKey.trim() !== '' || settings.provider === 'openrouter';
+}
+
 /** The cloud provider, with the default model unless the reader picked one. */
 export function withCloudDefaults(settings: Settings): Settings {
   return { ...settings, provider: 'openrouter', model: settings.model.trim() || DEFAULT_CLOUD_MODEL };
@@ -220,7 +253,7 @@ export function readingSettings(settings: Settings, language: PageLanguage): Rea
  * (with missing fields) still load as a complete object. Settings from before
  * English (one `targetLanguage` and one `level`) become that one reading
  * language at that level, and the old fields are dropped; nothing stored at
- * all is a new install.
+ * all is a new install, whose help language follows the browser's language.
  */
 export function withDefaults(stored: (Partial<Settings> & OldSettings) | null | undefined): Settings {
   const { targetLanguage: oldLanguage, level: oldLevel, language: _reading, ...rest } = stored ?? {};
@@ -241,6 +274,11 @@ export function withDefaults(stored: (Partial<Settings> & OldSettings) | null | 
           ? [isTargetLanguage(oldLanguage) ? oldLanguage : 'nl']
           : [...DEFAULT_SETTINGS.readingLanguages],
     levels,
+    helpLanguage: isHelpLanguage(stored?.helpLanguage)
+      ? stored.helpLanguage
+      : stored
+        ? DEFAULT_SETTINGS.helpLanguage
+        : helpLanguageFor(browserLanguage()),
     // A model that a later version no longer offers.
     localModel: isLocalModelId(stored?.localModel) ? stored.localModel : DEFAULT_SETTINGS.localModel,
     textSize: TEXT_SIZES.includes(stored?.textSize as TextSize) ? (stored?.textSize as TextSize) : DEFAULT_SETTINGS.textSize,

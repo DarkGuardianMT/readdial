@@ -649,29 +649,103 @@ a {
   display: none;
 }
 
-/* The first-use tip */
-.tip {
+/* The last step of setup: the two things to do while reading */
+.gesture {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 12px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
-  font-size: 13px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
-.tip p {
-  margin: 0;
+.setup .gesture h3 {
+  margin-bottom: 2px;
 }
 
-.tip p + p {
-  margin-top: 3px;
+.gesture p {
+  font-size: 13.5px;
 }
 
-.tip .link-button {
+/* A page with a paragraph and its card under it, or a sentence with a split verb. */
+.gesture-picture {
+  display: flex;
   flex: none;
+  flex-direction: column;
+  gap: 4px;
+  width: 88px;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.gesture-line {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
+}
+
+.gesture-line.short {
+  width: 70%;
+}
+
+.gesture-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 3px;
+  padding: 5px;
+  border-radius: 5px;
+  background: var(--surface);
+  box-shadow: var(--shadow), inset 2px 0 0 var(--accent);
+}
+
+.gesture-card .gesture-line {
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.gesture-picture.words {
+  display: block;
+  font: 11px/1.45 Georgia, 'Times New Roman', serif;
+}
+
+.gesture-picture mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: inherit;
+}
+
+.gesture-bubble {
+  display: block;
+  margin-top: 4px;
+  height: 14px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: transparent;
+}
+
+/* A note under a choice in setup, such as what OpenRouter is */
+.choice-note {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+/* The chosen local model in setup, with its size and its download */
+.setup-model {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.credit-link {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 /* The paste screen */
@@ -971,6 +1045,8 @@ a {
 }
 
 .setup {
+  /* Set here: Chrome makes the text of extension pages smaller (75%), below the hints. */
+  font-size: 15px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -985,7 +1061,7 @@ a {
   font-size: 15px;
 }
 
-/* First run: three steps */
+/* First run: the steps of setup */
 .setup-step {
   color: var(--muted);
   font-size: 12.5px;

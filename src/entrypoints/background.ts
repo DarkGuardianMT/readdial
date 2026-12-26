@@ -28,6 +28,9 @@ import {
 /** The small window the toolbar button opens (src/entrypoints/launcher). */
 const LAUNCHER = 'launcher.html';
 
+/** The tab a new install opens (src/entrypoints/welcome). */
+const WELCOME = '/welcome.html';
+
 /**
  * Once a model is set up, the toolbar button opens the small window; otherwise
  * (setup not done, or the reader chose so) the side panel.
@@ -47,6 +50,16 @@ export default defineBackground(() => {
   browser.sidePanel
     .setPanelBehavior({ openPanelOnActionClick: false })
     .catch((error: unknown) => console.error('Could not set side panel behavior', error));
+
+  // A new install opens the welcome tab once (src/entrypoints/welcome): Chrome
+  // opens the side panel only after a click, and the toolbar button may be
+  // hidden behind the puzzle piece until it is pinned. Updates open nothing.
+  browser.runtime.onInstalled.addListener(({ reason }) => {
+    if (reason !== 'install') return;
+    browser.tabs
+      .create({ url: browser.runtime.getURL(WELCOME) })
+      .catch((error: unknown) => console.error('Could not open the welcome tab', error));
+  });
 
   const toolbar = () => void applyToolbar().catch((error: unknown) => console.error('Could not set the toolbar button', error));
   toolbar();

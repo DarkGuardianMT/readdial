@@ -78,9 +78,6 @@ export const en = {
     pageHelpNoneFound: 'ReadDial found none of these paragraphs on the page itself, but you can click any other text there.',
     pageHelpFound: (found: number, total: number) =>
       `Click a paragraph on the page to see it simplified there (${found} of ${total} found). Other text works too, such as the title.`,
-    tipWords: 'Click a word to see what it means in this sentence.',
-    tipPage: 'Click a paragraph on the page to see it simplified right under it.',
-    gotIt: 'Got it',
     labelledOther: (lang: string, target: string) => `This page says its language is “${lang}”, not ${target}.`,
     wrongLanguage: (language: string, reading: string) =>
       `This text looks like ${language}, and you read ${reading}, so ReadDial shows it as it is.`,
@@ -96,8 +93,8 @@ export const en = {
     preparingModel: 'Preparing the local model for your graphics card. This can take a minute.',
     siteAccessOn: (host: string) => `While this panel is open, ReadDial reads and simplifies articles you open on ${host} by itself.`,
     remove: 'Remove',
-    alwaysAllow: (host: string) => `Always allow on ${host}`,
-    alwaysAllowWhy: ' so articles you open there are read and simplified by themselves while this panel is open.',
+    alwaysAllow: (host: string) => `Read ${host} articles automatically`,
+    alwaysAllowWhy: ': while this panel is open, articles you open there are read and simplified by themselves.',
   },
 
   consent: {
@@ -223,24 +220,72 @@ export const en = {
     recommended: 'Suggested for this computer',
     prepareLocal: 'Download the local model',
     prepareCloud: 'Connect OpenRouter',
+    /** After a finished setup, when the model chosen in Settings is not ready. */
+    localMissing: (model: string) => `You chose ${model}, and it is not on this computer yet. Until then you read the original text.`,
+    goOnWith: (model: string) => `Go on with ${model}`,
+    cloudMissing: 'You chose the cloud, and OpenRouter is not connected yet. Until then you read the original text.',
     title: 'Choose how ReadDial simplifies text',
     local: 'On this device',
     localCannot: (reason: string) => `${reason} Use a cloud model instead.`,
-    localText:
-      'Free, no account. The text is simplified on your computer and not sent anywhere for that. It makes more mistakes than a cloud model: check the original when it matters.',
+    localText: 'Free, no account. The text is simplified on your computer and not sent anywhere for that.',
+    localCaution:
+      'In our tests it sometimes changed the meaning: for anything important (a rule, a right, a payment), check the original or use the cloud.',
     thisComputer: (gpu: string) => `This computer: ${gpu}`,
-    memory: (gb: number) => `, ${gb >= 8 ? '8 GB or more' : `about ${gb} GB`} of memory`,
+    memory: (gb: number) => `, ${gb >= 8 ? '8 GB or more' : `about ${gb} GB`} of computer memory (RAM)`,
+    modelFacts: (download: string, cardGb: number | null, fast: number, slow: number) =>
+      `${download} download${cardGb === null ? '' : ` · needs a graphics card with ${cardGb} GB of its own memory`} · usually ${fast}–${slow} minutes on a home connection`,
     cloudSuggested: 'The cloud is suggested.',
     suggested: 'Suggested',
     probablyBest: 'Probably best',
     useInstead: (model: string, current: string) => `Use ${model} instead of ${current}`,
     guess: 'This is a guess. Once it runs, ReadDial tells you if reading is slow.',
     cloud: 'In the cloud',
-    cloudText:
-      'Better quality and faster on most computers. You need an OpenRouter account, and the paragraphs you read are sent to OpenRouter.',
+    cloudText: 'Better quality and faster on most computers. The paragraphs you read are sent to OpenRouter.',
+    cloudWhat: 'OpenRouter is a website that runs AI models for you with one account; you make the account there.',
+    cloudCost: 'It costs money: you buy credit on OpenRouter (at least $5). An article usually costs less than one US cent.',
+    cloudIntro:
+      'OpenRouter is a website that runs AI models for you with one account. ReadDial gets a key from it for this browser; the key stays in this browser only.',
+    cloudIntroCost:
+      'The default model (Gemma 4) is paid: your account needs credit (at least $5). An article usually costs less than one US cent.',
     haveKey: 'Have a key already?',
     pasteInSettings: 'Paste it in Settings',
     later: 'You can change this later in Settings. Reading the original text works without a model.',
+  },
+
+  /** The last step of setup: the model is ready, and how to read. */
+  ready: {
+    title: 'Ready. How to read',
+    titleLater: 'How to read with ReadDial',
+    local: (model: string) => `${model} is ready on this computer.`,
+    testing: 'Testing the connection to OpenRouter…',
+    cloudOk: (model: string, seconds: string) =>
+      `Connected to OpenRouter; a test request worked (${model}, ${seconds} s). The key is saved in this browser only.`,
+    credits: 'Connected, but your OpenRouter account has no credit. The default model is paid; ReadDial works once you add credit.',
+    failed: (message: string) => `Connected, but a test request failed. ${message}`,
+    testAgain: 'Try again',
+    paragraphTitle: 'Click a paragraph',
+    paragraphText:
+      'Click a paragraph on the page: its simpler version opens right under it. The panel shows the whole article simplified too.',
+    wordTitle: 'Click a word',
+    wordText: (language: string) =>
+      `Click a word you are stuck on: you see what it means in this sentence, in ${language}. Verbs split in two, like “neemt … over”, are explained as one.`,
+    pin: 'Tip: pin ReadDial to the toolbar: puzzle piece → pin.',
+    cloudSites: 'With the cloud, ReadDial asks once per site: nothing from a site is sent before you allow it.',
+    start: 'Start reading',
+  },
+
+  /** The tab that opens once, when ReadDial is installed. */
+  welcome: {
+    title: 'ReadDial is installed',
+    lead: 'It makes Dutch and English pages simpler, at your level. The text stays in its own language.',
+    pinTitle: 'Pin the button.',
+    pinText: 'Click the puzzle piece at the top right, then the pin next to ReadDial. The button then stays in the toolbar.',
+    setupTitle: 'Finish setup.',
+    setupText: 'The button below opens the side panel: four short steps, about two minutes.',
+    readTitle: 'Open an article and click the ReadDial button.',
+    readText: 'An article on nos.nl, for example. ReadDial does the rest.',
+    start: 'Start setup',
+    noPanel: 'Click the ReadDial button in the toolbar to open the side panel.',
   },
 
   slow: {
@@ -339,6 +384,7 @@ export const en = {
     hint: (limit: number) =>
       `Opens OpenRouter in a new window: sign in or create an account, then allow ReadDial. OpenRouter makes a key named ReadDial for this browser and suggests a $${limit} credit limit for it, which you can change there. Paid models need credit on your OpenRouter account.`,
     done: 'Connected. The key is saved in this browser only.',
+    addCredit: 'Add credit on OpenRouter',
   },
 
   test: {
@@ -464,8 +510,9 @@ export const en = {
     unknownGpu: 'an unknown graphics card',
     gpu: (name: string, architecture: string | null) => (architecture ? `${name} graphics (${architecture})` : `${name} graphics`),
     cannotRun: 'This computer cannot run the local models.',
-    tooLittleMemory: (gb: number) => `This computer has about ${gb} GB of memory, too little for a local model next to the browser.`,
-    smallerSafer: (gb: number) => `This computer has about ${gb} GB of memory, so the smaller model is safer.`,
+    tooLittleMemory: (gb: number) =>
+      `This computer has about ${gb} GB of computer memory (RAM), too little for a local model next to the browser.`,
+    smallerSafer: (gb: number) => `This computer has about ${gb} GB of computer memory (RAM), so the smaller model is safer.`,
     separate: (gpu: string) => `${gpu} has its own memory. Qwen3.5 4B needs about 6 GB of it; with less, choose Qwen3.5 2B.`,
     apple: (gpu: string) => `${gpu} shares the computer's memory. With 16 GB or more Qwen3.5 4B runs well; with 8 GB choose Qwen3.5 2B.`,
     builtIn: (gpu: string) => `${gpu} is built into the processor: the smaller model will be much faster.`,
@@ -473,10 +520,11 @@ export const en = {
       `${gpu}: it is not clear how much graphics memory there is. Qwen3.5 4B needs about 6 GB; with less, choose Qwen3.5 2B.`,
     diskSmaller: 'There is not enough free disk space for Qwen3.5 4B, so the smaller model.',
     diskNone: 'There is not enough free disk space for a local model.',
-    noWebGpu: 'This browser has no WebGPU, which the local model needs.',
+    noWebGpu:
+      'This browser does not let ReadDial use the graphics card (it is turned off or not supported). Updating Chrome may help.',
     noAdapter: 'No suitable graphics card was found for the local model.',
-    software: 'The browser only offers software graphics, far too slow for a local model.',
-    noF16: 'This graphics card lacks a feature the local model needs (16-bit shaders).',
+    software: 'The browser can only draw with the processor here, not the graphics card: far too slow for a local model.',
+    noF16: 'This graphics card lacks a feature the local model needs.',
     notChecked: 'The graphics card could not be checked for the local model.',
   },
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { DEFAULT_SETTINGS } from '@/lib/settings/schema';
+import { DEFAULT_SETTINGS, helpLanguageFor } from '@/lib/settings/schema';
 import { rebaseDraft, settingsPatch, validPatch } from '@/lib/settings/draft';
 import { closeSlowNotice, loadApiKey, loadLocalModels, loadSettings, loadSlowNoticeClosed, markLocalModel, saveApiKey, updateSettings } from '@/lib/settings/storage';
 
@@ -10,7 +10,7 @@ describe('settings storage', () => {
   });
 
   it('loads defaults on first run', async () => {
-    expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
+    expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, helpLanguage: helpLanguageFor(navigator.language) });
     expect(await loadApiKey()).toBe('');
   });
 
