@@ -89,6 +89,11 @@ export interface TabCards {
    * the local model read the article. Missing: the reader's first language.
    */
   language?: PageLanguage;
+  /**
+   * This turning on, on this very page: a new one for every page of the site.
+   * An article read for the page before must not end up on the next one.
+   */
+  visit?: string;
 }
 
 /** Paragraphs simplified ahead on the next article of a site, before the reader clicks one. */
@@ -206,9 +211,10 @@ export async function startPageCards(tabId: number, url: string, language?: Page
   const site = siteOf(url);
   if (!site) throw new Error(uiText().card.unknownSite);
   const { provider } = await loadSettings();
-  ahead.get(tabId)?.abort();
+  stopAheadIn(tabId);
+  const visit = crypto.randomUUID();
   await browser.scripting.executeScript({ target: { tabId }, files: ['/page-cards.js'] });
-  await changeTabs((tabs) => ({ ...tabs, [tabId]: { url, site, picks: [], provider, ...(language ? { language } : {}) } }));
+  await changeTabs((tabs) => ({ ...tabs, [tabId]: { url, site, picks: [], provider, visit, ...(language ? { language } : {}) } }));
   // In the page script's own world, where it left its handle (src/entrypoints/page-cards.ts).
   const [result] = await browser.scripting.executeScript({
     target: { tabId },
@@ -223,7 +229,7 @@ export async function startPageCards(tabId: number, url: string, language?: Page
 
 /** Turns the help off in a tab; the page goes back to normal. */
 export async function stopPageCards(tabId: number): Promise<void> {
-  ahead.get(tabId)?.abort();
+  stopAheadIn(tabId);
   await changeTabs(({ [tabId]: _removed, ...others }) => others);
   const command: BackgroundCardsCommand = { type: 'readdial/cards-stop' };
   await browser.tabs.sendMessage(tabId, command).catch(() => {
@@ -296,7 +302,7 @@ export async function keepAfterPanel(
 }
 
 export function onTabRemoved(tabId: number): Promise<void> {
-  ahead.get(tabId)?.abort();
+  stopAheadIn(tabId);
   return changeTabs(({ [tabId]: _removed, ...others }) => others);
 }
 
@@ -327,10 +333,13 @@ export async function onSettingsChanged(settings: Settings): Promise<void> {
 /** Tabs where the local model works ahead, to stop it there. */
 const ahead = new Map<number, AbortController>();
 
-/**
- * The hidden page unloaded the model: after 10 idle minutes, or because a side
- * panel took it. Work ahead stops; a click on a paragraph still asks again.
- */
+/** Forgotten at once, so that the tab's next page can start its own work ahead. */
+function stopAheadIn(tabId: number): void {
+  ahead.get(tabId)?.abort();
+  ahead.delete(tabId);
+}
+
+/** A side panel uses the model now. Work ahead stops; a click on a paragraph still asks again. */
 export function stopWorkingAhead(): void {
   for (const controller of ahead.values()) controller.abort();
   ahead.clear();
@@ -344,10 +353,14 @@ export function stopWorkingAhead(): void {
 export async function readArticle(tabId: number, mode: 'all' | 'first', options: HostOptions = {}): Promise<void> {
   const settings = await loadSettings();
   if (settings.provider !== 'webllm') return;
+  const visit = (await tabsItem.getValue())[tabId]?.visit;
   let page: PageExtractResult | undefined;
+  /** The very page the article is from. */
+  let documentId: string | undefined;
   try {
     const [injection] = await browser.scripting.executeScript({ target: { tabId }, files: ['/extract-article.js'] });
     page = injection?.result as PageExtractResult | undefined;
+    documentId = injection?.documentId;
   } catch {
     return; // The tab moved on, or ReadDial may not read it any more.
   }
@@ -361,14 +374,14 @@ export async function readArticle(tabId: number, mode: 'all' | 'first', options:
     const tabs = await tabsItem.getValue();
     const state = tabs[tabId];
     // Still the page it was read from, and nothing picked yet (picked indices would move).
-    if (!state || state.site !== site || state.picks.length > 0) return false;
+    if (!state || state.visit !== visit || state.site !== site || state.picks.length > 0) return false;
     await tabsItem.setValue({ ...tabs, [tabId]: { ...state, blocks: texts, auto: mode, language } });
     return true;
   });
   if (!stored) return;
   await browser.scripting
     .executeScript({
-      target: { tabId },
+      target: { tabId, ...(documentId ? { documentIds: [documentId] } : {}) },
       func: (paragraphs: { index: number; text: string }[]) => window.__readdialPageCards?.markBackground(paragraphs) ?? 0,
       args: [texts.map((text, index) => ({ index, text }))],
     })

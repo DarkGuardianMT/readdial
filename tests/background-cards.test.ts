@@ -16,8 +16,10 @@ import {
   hostPageCards,
   keepAfterPanel,
   phrasesKey,
+  readArticle,
   rememberAnswer,
   siteOf,
+  startPageCards,
   type HostOptions,
   type TabCards,
 } from '@/lib/page-cards/background-cards';
@@ -665,5 +667,56 @@ describe('the cards after the side panel closed', () => {
     send({ type: 'open', index: 1 });
     await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'done', text: `Sade: ${blocks[1]}` } }));
     await vi.waitFor(() => expect(simplify).toHaveBeenCalledTimes(blocks.length - AUTO_FIRST_PARAGRAPHS));
+  });
+});
+
+describe('going to the next article of the same site while the one before is still being read', () => {
+  const first = 'https://www.nos.nl/artikel/1';
+  const second = 'https://www.nos.nl/artikel/2';
+  const texts = (name: string) => Array.from({ length: 4 }, (_, n) => `${DUTCH} (${name}${n})`);
+  const asBlocks = (list: string[]) => ({ blocks: list.map((text) => ({ kind: 'paragraph' as const, text })), list: false });
+  const tabState = async () =>
+    ((await fakeBrowser.storage.session.get('pageCards')).pageCards as Record<number, TabCards> | undefined)?.[7];
+  let shown = first;
+
+  beforeEach(async () => {
+    fakeBrowser.reset();
+    shown = first;
+    (fakeBrowser as unknown as { scripting: unknown }).scripting = {
+      executeScript: vi.fn(async (injection: { func?: unknown; files?: string[] }) =>
+        injection.func
+          ? [{ result: true }]
+          : injection.files?.includes('/extract-article.js')
+            ? [{ documentId: shown, result: { ok: true, title: 't', html: shown, lang: 'nl', siteName: null, url: shown } }]
+            : [{}],
+      ),
+    };
+    await updateSettings({ provider: 'webllm' });
+    await fakeBrowser.storage.local.set({ downloadedModels: [DEFAULT_SETTINGS.localModel] });
+  });
+
+  it('keeps the new article’s paragraphs, and does no work for the old one', async () => {
+    let finishFirst: () => void = () => {};
+    const simplify = vi.fn(async (_provider: unknown, text: string) => ({ text: `Sade: ${text}`, model: 'm', promptVersion: 'v2' }));
+    const options: HostOptions = {
+      simplify: simplify as never,
+      createLocalProvider: vi.fn(() => ({})) as never,
+      articleBlocks: (html) =>
+        html === first ? new Promise((resolve) => (finishFirst = () => resolve(asBlocks(texts('eski'))))) : Promise.resolve(asBlocks(texts('yeni'))),
+    };
+    await startPageCards(7, first);
+    const slow = readArticle(7, 'all', options);
+    await settle();
+
+    // The reader is on the next article already when the first one's paragraphs come.
+    shown = second;
+    await startPageCards(7, second);
+    await readArticle(7, 'first', options);
+    finishFirst();
+    await slow;
+    expect((await tabState())?.blocks).toEqual(texts('yeni'));
+    await vi.waitFor(() => expect(simplify).toHaveBeenCalledTimes(AUTO_FIRST_PARAGRAPHS));
+    await settle();
+    expect(simplify.mock.calls.every(([, text]) => text.includes('yeni'))).toBe(true);
   });
 });
