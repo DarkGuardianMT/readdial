@@ -1,6 +1,6 @@
 import { smallerModelAfter } from '@/lib/local/device';
 import { getLocalModel, formatGigabytes } from '@/lib/local/models';
-import type { Settings } from '@/lib/settings/schema';
+import { usesBuiltInModel, type Settings } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { useEngineStatus } from '../hooks/useLocalModel';
 import { useUiText } from '../ui-text';
@@ -12,7 +12,7 @@ import { useUiText } from '../ui-text';
 export function SmallerModelOffer({ settings }: { settings: Settings }) {
   const t = useUiText();
   const status = useEngineStatus();
-  if (settings.provider !== 'webllm' || status.kind !== 'error' || status.model !== settings.localModel) return null;
+  if (!usesBuiltInModel(settings) || status.kind !== 'error' || status.model !== settings.localModel) return null;
   const offer = smallerModelAfter(status.error, settings.localModel);
   if (!offer) return null;
   const current = getLocalModel(settings.localModel);

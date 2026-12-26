@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { panelModel } from '@/lib/local/panel-model';
-import { isSetupComplete, TEXT_SCALE, THEMES, type Level, type PageLanguage, type Theme } from '@/lib/settings/schema';
+import {
+  isSetupComplete,
+  TEXT_SCALE,
+  THEMES,
+  usesBuiltInModel,
+  type Level,
+  type PageLanguage,
+  type Theme,
+} from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { LanguagePicker } from './components/LanguagePicker';
 import { LevelPicker } from './components/LevelPicker';
@@ -64,7 +72,7 @@ function Panel({ state }: { state: SettingsState }) {
   const [view, setView] = useState<View>('reader');
   const t = useUiText();
   const engineKind = useEngineStatus().kind;
-  const provider = state.status === 'ready' ? state.settings.provider : null;
+  const otherModel = state.status === 'ready' && !usesBuiltInModel(state.settings);
   // The article's language; without an article, the language whose level the top row shows.
   const [page, setPage] = useState<PageLanguageControl | null>(null);
   const [noArticleLanguage, setNoArticleLanguage] = useState<PageLanguage | null>(null);
@@ -76,11 +84,11 @@ function Panel({ state }: { state: SettingsState }) {
   const setLevel = (language: PageLanguage, level: Level) =>
     void updateSettings((current) => ({ levels: { ...current.levels, [language]: level } }));
 
-  // With a cloud model in use, a local model need not stay in graphics memory.
+  // With another model in use, the built-in one need not stay in graphics memory.
   // A download that is still running goes on.
   useEffect(() => {
-    if (provider === 'openrouter' && engineKind === 'ready') panelModel.stop();
-  }, [provider, engineKind]);
+    if (otherModel && engineKind === 'ready') panelModel.stop();
+  }, [otherModel, engineKind]);
 
   return (
     <div className="app">

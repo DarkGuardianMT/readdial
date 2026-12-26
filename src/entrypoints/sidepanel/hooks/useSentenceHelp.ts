@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ReadingSettings } from '@/lib/settings/schema';
+import { runsOnDevice, type ReadingSettings } from '@/lib/settings/schema';
 import {
   SentenceTranslations,
   chromeTranslatorApi,
@@ -29,7 +29,7 @@ export function useSentenceHelp(settings: ReadingSettings): SentenceHelp | null 
     return api && new SentenceTranslations(api, () => setVersion((version) => version + 1));
   });
   // An English page with help in English has nothing to translate.
-  if (!translations || settings.provider !== 'webllm' || settings.language === settings.helpLanguage) return null;
+  if (!translations || !runsOnDevice(settings) || settings.language === settings.helpLanguage) return null;
 
   const pair = { from: settings.language, to: settings.helpLanguage };
   return {

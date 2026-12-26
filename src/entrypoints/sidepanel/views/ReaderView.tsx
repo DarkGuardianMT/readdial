@@ -12,10 +12,12 @@ import type { LocalModelId } from '@/lib/local/models';
 import type { Article, ReadPageError } from '@/lib/extract/types';
 import {
   readingSettings,
+  toolbarOpensWindow,
+  runsOnDevice,
+  usesBuiltInModel,
   type HelpLanguage,
   type PageLanguage,
   type ReadingSettings,
-  toolbarOpensWindow,
   type Settings,
 } from '@/lib/settings/schema';
 import { listOf, type UiText } from '@/lib/i18n';
@@ -96,7 +98,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   // must not send what was pasted to stay on this computer. A page without a
   // web address is never sent.
   const cloudSites = useCloudSites();
-  const cloud = settings.provider === 'openrouter';
+  const cloud = !runsOnDevice(settings);
   const [pasteAllowed, setPasteAllowed] = useState<Article | null>(null);
   const permission: CloudPermission | null =
     cloud && article ? cloudPermission(article, cloudSites, pasteAllowed === article) : null;
@@ -328,7 +330,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         lang: '',
         blocks,
         // Only when the note with the cloud as destination was on screen.
-        pastedForCloud: setupComplete && settings.provider === 'openrouter',
+        pastedForCloud: setupComplete && !runsOnDevice(settings),
       },
     });
     setPasteOpen(false);
@@ -342,7 +344,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
 
       {setupComplete && <SlowNotice settings={settings} onOpenSettings={onOpenSettings} />}
       {setupComplete && <SmallerModelOffer settings={settings} />}
-      {setupComplete && settings.provider === 'webllm' && <ElsewhereNotice model={settings.localModel} />}
+      {setupComplete && usesBuiltInModel(settings) && <ElsewhereNotice model={settings.localModel} />}
 
       {showReady && (
         <ReadyStep
@@ -465,7 +467,7 @@ function articleText(article: Article): string {
 
 /** Said next to the paste box, so nobody pastes private text without knowing where it goes. */
 function pasteDestination(t: UiText, settings: Settings): string {
-  if (settings.provider === 'webllm') return t.paste.staysHere;
+  if (runsOnDevice(settings)) return t.paste.staysHere;
   return t.paste.goesToCloud(settings.model);
 }
 

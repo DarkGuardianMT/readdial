@@ -63,6 +63,31 @@ export const PROVIDERS = [
 ] as const;
 export type ProviderId = (typeof PROVIDERS)[number]['id'];
 
+/** Whether the text leaves this computer. Every provider has to say so here. */
+const SENDS_TEXT_AWAY: Record<ProviderId, boolean> = { webllm: false, openrouter: true };
+
+/** Whether this provider is a cloud. An unknown one counts as cloud: the stricter rules then apply. */
+export function isCloud(providerId: string): boolean {
+  return !Object.hasOwn(SENDS_TEXT_AWAY, providerId) || SENDS_TEXT_AWAY[providerId as ProviderId];
+}
+
+/**
+ * Whether the model in use runs on this computer: the text stays here, so no
+ * site needs a yes; it costs nothing, so it works ahead of the reader; and it
+ * answers one request at a time.
+ */
+export function runsOnDevice(settings: Pick<Settings, 'provider'>): boolean {
+  return !isCloud(settings.provider);
+}
+
+/**
+ * Whether the model in use is the one inside the browser (WebLLM): downloaded
+ * by ReadDial, run in the hidden page, in this computer's graphics memory.
+ */
+export function usesBuiltInModel(settings: Pick<Settings, 'provider'>): boolean {
+  return settings.provider === 'webllm';
+}
+
 /** Cloud model after "Connect OpenRouter" (measured 2026-12-09: faithful and cheap). */
 export const DEFAULT_CLOUD_MODEL = 'google/gemma-4-31b-it';
 
@@ -196,7 +221,7 @@ export function isSetupComplete(
   apiKey: string,
   downloadedModels: readonly LocalModelId[],
 ): boolean {
-  if (settings.provider === 'webllm') return downloadedModels.includes(settings.localModel);
+  if (usesBuiltInModel(settings)) return downloadedModels.includes(settings.localModel);
   return apiKey.trim() !== '' && settings.model.trim() !== '';
 }
 
@@ -207,7 +232,7 @@ export function isSetupComplete(
  * Settings that is not downloaded yet, say, only needs its download.
  */
 export function setupGoesOn(settings: Settings, apiKey: string, downloadedModels: readonly LocalModelId[]): boolean {
-  return settings.readerTipSeen || downloadedModels.length > 0 || apiKey.trim() !== '' || settings.provider === 'openrouter';
+  return settings.readerTipSeen || downloadedModels.length > 0 || apiKey.trim() !== '' || !runsOnDevice(settings);
 }
 
 /** The cloud provider, with the default model unless the reader picked one. */
@@ -217,7 +242,7 @@ export function withCloudDefaults(settings: Settings): Settings {
 
 /** Names the provider and model in use; results from different ones never mix. */
 export function activeModelKey(settings: Settings): string {
-  return `${settings.provider}:${settings.provider === 'webllm' ? settings.localModel : settings.model}`;
+  return `${settings.provider}:${usesBuiltInModel(settings) ? settings.localModel : settings.model}`;
 }
 
 /** Settings as stored by a version before English: one reading language and one level. */

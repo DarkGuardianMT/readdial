@@ -5,7 +5,7 @@ import { analyzeViaEnglish, explainClicked, type TranslateText } from '@/lib/phr
 import { mergePhrases } from '@/lib/phrases/locate';
 import { phrasePromptVersionFor } from '@/lib/phrases/prompts';
 import type { ChatProvider } from '@/lib/providers/types';
-import { activeModelKey, type ReadingSettings } from '@/lib/settings/schema';
+import { activeModelKey, runsOnDevice, type ReadingSettings } from '@/lib/settings/schema';
 import { describeSimplifyError } from '@/lib/simplify/queue';
 import { uiText } from '@/lib/i18n';
 import { saveLookup } from '@/lib/notebook/store';
@@ -62,7 +62,7 @@ export function usePhraseHelp(
 
   const { level, language, helpLanguage } = settings;
   // A local model writes a few words a second, so a whole list takes long.
-  const wordFirst = settings.provider === 'webllm';
+  const wordFirst = runsOnDevice(settings);
   // Chrome translates what a local model writes in English: far better than its own Turkish.
   const viaChrome = wordFirst && helpLanguage !== 'en' && sentences !== null;
   const model = activeModelKey(settings);
@@ -120,7 +120,7 @@ export function usePhraseHelp(
 
   const available = provider !== null;
   // A local model has no key.
-  const usedApiKey = settings.provider === 'webllm' ? '' : apiKey;
+  const usedApiKey = runsOnDevice(settings) ? '' : apiKey;
   useEffect(() => {
     const controller = new AbortController();
     controllerRef.current = controller;

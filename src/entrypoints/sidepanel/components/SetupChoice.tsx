@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { describeGpu } from '@/lib/local/device';
 import { downloadMinutes, formatGigabytes, getLocalModel, type LocalModelId } from '@/lib/local/models';
-import { HELP_LANGUAGES, LEVELS, setupGoesOn, type ProviderId, type Settings } from '@/lib/settings/schema';
+import {
+  HELP_LANGUAGES,
+  LEVELS,
+  setupGoesOn,
+  usesBuiltInModel,
+  type ProviderId,
+  type Settings,
+} from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { uiText as uiTextIn } from '@/lib/i18n';
 import { useEngineStatus, useLocalSupport, useSetupAdvice } from '../hooks/useLocalModel';
@@ -46,7 +53,7 @@ export function SetupChoice({ settings, apiKey, localModels, onOpenSettings }: S
   // A download that is already running (the panel was closed meanwhile) goes straight to its step.
   // Not with the cloud chosen: then the local model may still be loading from before, and what is missing is the key.
   const busy =
-    settings.provider === 'webllm' &&
+    usesBuiltInModel(settings) &&
     (engine.kind === 'downloading' || engine.kind === 'loading' || engine.kind === 'preparing');
   const [step, setStep] = useState<Step>(() =>
     busy ? { n: 3, path: 'local' } : setupGoesOn(settings, apiKey, localModels) ? modelStep(settings.provider) : { n: 1 },

@@ -5,7 +5,10 @@ import {
   DEFAULT_SETTINGS,
   hasErrors,
   helpLanguageFor,
+  isCloud,
   isSetupComplete,
+  runsOnDevice,
+  usesBuiltInModel,
   validateSettings,
   withDefaults,
   type Settings,
@@ -53,6 +56,22 @@ describe('validateSettings', () => {
     );
     expect(errors).toEqual({ maxCharsPerRequest: 'Must be a whole number.' });
     expect(hasErrors(errors)).toBe(true);
+  });
+});
+
+describe('where a model runs', () => {
+  it('tells the cloud from this computer', () => {
+    expect(isCloud('openrouter')).toBe(true);
+    expect(isCloud('webllm')).toBe(false);
+    expect(runsOnDevice(settingsWith({ provider: 'webllm' }))).toBe(true);
+    expect(runsOnDevice(settingsWith({ provider: 'openrouter' }))).toBe(false);
+    expect(usesBuiltInModel(settingsWith({ provider: 'webllm' }))).toBe(true);
+    expect(usesBuiltInModel(settingsWith({ provider: 'openrouter' }))).toBe(false);
+  });
+
+  it('treats an unknown provider as cloud, so the stricter rules apply', () => {
+    expect(isCloud('something-new')).toBe(true);
+    expect(isCloud('toString')).toBe(true);
   });
 });
 

@@ -3,7 +3,14 @@
 // Like the simplification prompts, a version never changes once measured.
 // Pure module: the side panel and the eval script use exactly this code.
 
-import { HELP_LANGUAGES, PAGE_LANGUAGES, type HelpLanguage, type Level, type PageLanguage } from '../settings/schema';
+import {
+  HELP_LANGUAGES,
+  PAGE_LANGUAGES,
+  isCloud,
+  type HelpLanguage,
+  type Level,
+  type PageLanguage,
+} from '../settings/schema';
 import { PAGE_TEXT_RULE } from '../untrusted';
 
 export interface PhrasePromptInput {
@@ -240,7 +247,7 @@ export const LOCAL_PHRASE_PROMPT_VERSION: PhrasePromptVersion = 'v2';
 
 /** The paragraph prompt for a provider (the clicked-word prompt of a local model has no versions yet). */
 export function phrasePromptVersionFor(providerId: string): PhrasePromptVersion {
-  return providerId === 'webllm' ? LOCAL_PHRASE_PROMPT_VERSION : LATEST_PHRASE_PROMPT_VERSION;
+  return isCloud(providerId) ? LATEST_PHRASE_PROMPT_VERSION : LOCAL_PHRASE_PROMPT_VERSION;
 }
 
 export function isPhrasePromptVersion(value: string): value is PhrasePromptVersion {

@@ -6,6 +6,7 @@ import { BudgetError } from '../budget/guard';
 import { isSimplifiable } from '../extract/paragraphs';
 import { describeProviderError } from '../providers/errors';
 import { ProviderError, type ChatPriority } from '../providers/types';
+import { isCloud } from '../settings/schema';
 import { uiText } from '../i18n';
 
 /** Two requests at a time: fast enough, and gentle on rate limits. */
@@ -21,7 +22,7 @@ export const LOCAL_AHEAD_PARAGRAPHS = 10;
 
 /** How many of a page's paragraphs may be simplified at most: no limit with the local model. */
 export function paragraphLimit(provider: string, limits: { maxParagraphsPerPage: number }): number {
-  return provider === 'webllm' ? Infinity : limits.maxParagraphsPerPage;
+  return isCloud(provider) ? limits.maxParagraphsPerPage : Infinity;
 }
 
 /**

@@ -39,6 +39,10 @@ import { cloudSource, loadCloudSites } from '../settings/cloud-sites';
 import {
   activeModelKey,
   readingSettings,
+  PROVIDERS,
+  isCloud,
+  runsOnDevice,
+  usesBuiltInModel,
   type PageLanguage,
   type ProviderId,
   type ReadingSettings,
@@ -115,6 +119,22 @@ export function siteOf(url: string | undefined): string | null {
   if (!url) return null;
   const source = cloudSource({ source: 'page', url });
   return source.kind === 'site' ? source.site : null;
+}
+
+/** The provider the help was turned on with. */
+export function providerOf(state: Pick<TabCards, 'provider'>): ProviderId {
+  return state.provider ?? 'openrouter';
+}
+
+/**
+ * Whether a kept answer or phrase list (answerKey, phrasesKey) came from a
+ * cloud model. Its first line names the provider and model; the page's own
+ * words come after it. Anything not known to be made on this device counts as
+ * cloud, so a Forget drops it.
+ */
+export function isCloudKey(key: string): boolean {
+  const run = key.split('\n')[0] ?? '';
+  return !PROVIDERS.some(({ id }) => !isCloud(id) && run.includes(`|${id}:`));
 }
 
 /** Phrases depend on the help language, the page language, the level, the model and the prompt, and on the simplified text. */
@@ -268,7 +288,7 @@ export async function onTabLoaded(tabId: number, tab: Browser.tabs.Tab): Promise
     return;
   }
   // Came back by itself: the local model does the first paragraphs only, until the reader starts.
-  if (state?.provider === 'webllm') await readArticle(tabId, 'first');
+  if (state && !isCloud(providerOf(state))) await readArticle(tabId, 'first');
 }
 
 /**
@@ -291,13 +311,13 @@ export async function keepAfterPanel(
   if (!site) return false;
   const [settings, sites] = await Promise.all([loadSettings(), loadCloudSites()]);
   if (!settings.pageHelp) return false;
-  if (settings.provider !== 'webllm' && !sites.includes(site)) return false;
+  if (!runsOnDevice(settings) && !sites.includes(site)) return false;
   try {
     await startPageCards(tabId, url, language);
   } catch {
     return false; // ReadDial may not reach this tab any more, or it shows another page now.
   }
-  if (settings.provider === 'webllm') await readArticle(tabId, 'first', options);
+  if (runsOnDevice(settings)) await readArticle(tabId, 'first', options);
   return true;
 }
 
@@ -311,12 +331,11 @@ export function onTabRemoved(tabId: number): Promise<void> {
  * simplified there is dropped. The local model's work never left the computer.
  */
 export async function onCloudSitesChanged(sites: string[]): Promise<void> {
-  const cloud = (key: string) => key.includes('|openrouter:');
   const keep = <T>(answers: [string, T][]) => {
     const allowed = answersOfSites(answers, sites);
-    return answers.filter((entry) => !cloud(entry[0]) || allowed.includes(entry));
+    return answers.filter((entry) => !isCloudKey(entry[0]) || allowed.includes(entry));
   };
-  await stopPageCardsWhere((state) => (state.provider ?? 'openrouter') === 'openrouter' && !sites.includes(state.site));
+  await stopPageCardsWhere((state) => isCloud(providerOf(state)) && !sites.includes(state.site));
   await atomically('pageCardAnswers', async () => {
     await answersItem.setValue(keep(await answersItem.getValue()));
     await phrasesItem.setValue(keep(await phrasesItem.getValue()));
@@ -325,7 +344,7 @@ export async function onCloudSitesChanged(sites: string[]): Promise<void> {
 
 /** Another model: the help goes off where it was turned on with the other one. */
 export async function onSettingsChanged(settings: Settings): Promise<void> {
-  await stopPageCardsWhere((state) => (state.provider ?? 'openrouter') !== settings.provider);
+  await stopPageCardsWhere((state) => providerOf(state) !== settings.provider);
 }
 
 // --- The local model, ahead of the reader -----------------------------------
@@ -352,7 +371,7 @@ export function stopWorkingAhead(): void {
  */
 export async function readArticle(tabId: number, mode: 'all' | 'first', options: HostOptions = {}): Promise<void> {
   const settings = await loadSettings();
-  if (settings.provider !== 'webllm') return;
+  if (!runsOnDevice(settings)) return;
   const visit = (await tabsItem.getValue())[tabId]?.visit;
   let page: PageExtractResult | undefined;
   /** The very page the article is from. */
@@ -426,7 +445,7 @@ async function runAhead(tabId: number, options: HostOptions): Promise<void> {
         loadSettings(),
         answersItem.getValue(),
       ]);
-      if (controller.signal.aborted || !state || state.provider !== 'webllm' || stored.provider !== 'webllm') return;
+      if (controller.signal.aborted || !state || isCloud(providerOf(state)) || !runsOnDevice(stored)) return;
       const settings = readingSettings(stored, state.language ?? stored.readingLanguages[0] ?? 'nl');
       const done = (text: string) => {
         const key = answerKey(settings, state.site, text);
@@ -469,7 +488,7 @@ async function answerText(
   const running = answering.get(key);
   if (running) return running;
   const provider: ChatProvider =
-    settings.provider === 'webllm'
+    usesBuiltInModel(settings)
       ? (options.createLocalProvider ?? createOffscreenProvider)(settings.localModel, settings.helpLanguage)
       : (options.createProvider ?? createGuardedProvider)(settings, apiKey, { site, mayStillSend });
   const work = (async () => {
@@ -623,12 +642,12 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     const now = await current(index);
     if (!now) return;
     const { state, text, settings, apiKey, sites } = now;
-    const local = settings.provider === 'webllm';
+    const local = runsOnDevice(settings);
     const t = uiText();
     const card = (content: CardContent) =>
       post({ type: 'card', index, label: t.card.label(settings.level, local ? t.card.onThisComputer : t.card.cloud), content });
 
-    if ((state.provider ?? 'openrouter') !== settings.provider) {
+    if (providerOf(state) !== settings.provider) {
       post({ type: 'off' });
       return;
     }
@@ -709,7 +728,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     const now = await current(index);
     if (!now) return;
     const { state, text: source, settings, apiKey, sites } = now;
-    const local = settings.provider === 'webllm';
+    const local = runsOnDevice(settings);
     if (local) {
       if (!(await loadLocalModels()).includes(settings.localModel)) return;
     } else if (apiKey === '' || settings.model === '' || !sites.includes(state.site)) return;

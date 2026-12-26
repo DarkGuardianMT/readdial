@@ -14,8 +14,10 @@ import {
   answersOfSites,
   explainLocalWord,
   hostPageCards,
+  isCloudKey,
   keepAfterPanel,
   phrasesKey,
+  providerOf,
   readArticle,
   rememberAnswer,
   siteOf,
@@ -53,6 +55,23 @@ describe('toolbarOpensWindow', () => {
     expect(withDefaults({ level: 'A2' }).toolbarOpens).toBe('window');
     expect(withDefaults({ toolbarOpens: 'panel' }).toolbarOpens).toBe('panel');
     expect(withDefaults({ toolbarOpens: 'popup' as never }).toolbarOpens).toBe('window');
+  });
+});
+
+describe('cloud or this computer, in what is kept', () => {
+  const local = { ...cloud, provider: 'webllm' as const };
+
+  it('tells a cloud answer from a local one, whatever the page says', () => {
+    const site = 'https://www.nos.nl';
+    for (const key of [answerKey, phrasesKey]) {
+      expect(isCloudKey(key(cloud, site, 'Een tekst met |webllm: erin.'))).toBe(true);
+      expect(isCloudKey(key(local, site, 'Een tekst met |openrouter: erin.'))).toBe(false);
+    }
+  });
+
+  it('takes a tab without a provider for the cloud', () => {
+    expect(providerOf({})).toBe('openrouter');
+    expect(providerOf({ provider: 'webllm' })).toBe('webllm');
   });
 });
 

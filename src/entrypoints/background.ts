@@ -16,7 +16,7 @@ import { LOCAL_READ, LOCAL_WARM, isLocalReadMessage } from '@/lib/page-cards/pro
 import { onlyTabPanels, openTabPanel } from '@/lib/panel-tab';
 import { watchCloudSites } from '@/lib/settings/cloud-sites';
 import { pruneSiteLanguages } from '@/lib/settings/site-languages';
-import { isSetupComplete, toolbarOpensWindow } from '@/lib/settings/schema';
+import { isSetupComplete, toolbarOpensWindow, usesBuiltInModel } from '@/lib/settings/schema';
 import {
   loadApiKey,
   loadLocalModels,
@@ -104,7 +104,7 @@ export default defineBackground(() => {
     if (type === LOCAL_WARM) {
       // The small window opened: start loading the model while the reader looks at it.
       void loadSettings().then((settings) =>
-        settings.provider === 'webllm' ? warmLocalModel(settings.localModel, settings.helpLanguage).catch(() => {}) : undefined,
+        usesBuiltInModel(settings) ? warmLocalModel(settings.localModel, settings.helpLanguage).catch(() => {}) : undefined,
       );
     } else if (type === OFFSCREEN_OPEN) {
       // A side panel wants the model, which lives in the hidden page.

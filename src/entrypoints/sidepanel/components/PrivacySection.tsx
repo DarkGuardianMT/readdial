@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { listSiteAccess, removeSitePattern, watchSiteAccess } from '@/lib/extract/site-access';
 import { LOCAL_MODELS, formatGigabytes, type LocalModelId } from '@/lib/local/models';
 import { cloudSiteLabel, forgetCloudSite } from '@/lib/settings/cloud-sites';
-import type { Settings } from '@/lib/settings/schema';
+import { runsOnDevice, type Settings } from '@/lib/settings/schema';
 import { chromeTranslatorApi } from '@/lib/translate/chrome-translator';
 import { clearNotebook } from '@/lib/notebook/store';
 import { useCloudSites } from '../hooks/useCloudSites';
@@ -21,7 +21,7 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
   const t = useUiText();
   const cloudSites = useCloudSites();
   const readSites = useReadSites();
-  const local = settings.provider === 'webllm';
+  const local = runsOnDevice(settings);
   const models = LOCAL_MODELS.filter((model) => localModels.includes(model.id));
 
   return (

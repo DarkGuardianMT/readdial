@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getLocalModel } from '@/lib/local/models';
-import type { Settings } from '@/lib/settings/schema';
+import { runsOnDevice, type Settings } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { useUiText } from '../ui-text';
 import { CreditsLink } from './CreditsLink';
@@ -24,7 +24,7 @@ interface ReadyStepProps {
  */
 export function ReadyStep({ settings, apiKey, afterSetup, step }: ReadyStepProps) {
   const t = useUiText();
-  const cloud = settings.provider === 'openrouter';
+  const cloud = !runsOnDevice(settings);
 
   return (
     <section className="setup" aria-labelledby="ready-title">

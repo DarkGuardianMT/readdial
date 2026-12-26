@@ -3,7 +3,7 @@
 // into a new version (v2, v3, …), so eval reports stay comparable.
 // Pure module: no browser APIs, so the eval script uses exactly this code.
 
-import { PAGE_LANGUAGES, type Level, type PageLanguage } from '../settings/schema';
+import { PAGE_LANGUAGES, isCloud, type Level, type PageLanguage } from '../settings/schema';
 import { PAGE_TEXT_RULE } from '../untrusted';
 
 /** What each CEFR level means for the rewritten text. */
@@ -290,7 +290,7 @@ export const LOCAL_PROMPT_VERSION: PromptVersion = 'v6';
 
 /** The prompt version for a provider: local models have their own. */
 export function promptVersionFor(providerId: string): PromptVersion {
-  return providerId === 'webllm' ? LOCAL_PROMPT_VERSION : LATEST_PROMPT_VERSION;
+  return isCloud(providerId) ? LATEST_PROMPT_VERSION : LOCAL_PROMPT_VERSION;
 }
 
 export function isPromptVersion(value: string): value is PromptVersion {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getLocalModel, type LocalModelId } from '@/lib/local/models';
 import { speedAdvice } from '@/lib/local/speed';
-import type { Settings } from '@/lib/settings/schema';
+import { usesBuiltInModel, type Settings } from '@/lib/settings/schema';
 import { closeSlowNotice, loadSlowNoticeClosed, updateSettings } from '@/lib/settings/storage';
 import { useSpeedSamples } from '../hooks/useLocalModel';
 import { useUiText } from '../ui-text';
@@ -21,7 +21,7 @@ export function SlowNotice({ settings, onOpenSettings }: { settings: Settings; o
     void loadSlowNoticeClosed().then(setClosed);
   }, []);
 
-  if (settings.provider !== 'webllm' || closed === null || closed.includes(settings.localModel)) return null;
+  if (!usesBuiltInModel(settings) || closed === null || closed.includes(settings.localModel)) return null;
   const advice = speedAdvice(samples, settings.localModel);
   if (!advice) return null;
 

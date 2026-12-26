@@ -7,7 +7,7 @@ import { panelInFront } from '@/lib/panel-tab';
 import { createGuardedProvider } from '@/lib/providers/guarded-provider';
 import { cloudSource } from '@/lib/settings/cloud-sites';
 import type { ChatProvider } from '@/lib/providers/types';
-import { activeModelKey, type ReadingSettings } from '@/lib/settings/schema';
+import { activeModelKey, runsOnDevice, type ReadingSettings } from '@/lib/settings/schema';
 import { promptVersionFor } from '@/lib/simplify/prompts';
 import {
   LOCAL_AHEAD_PARAGRAPHS,
@@ -79,7 +79,7 @@ export function useSimplification(
   // card is for the tab in front, which may have a panel of its own. What the
   // reader asked for is still finished. It goes on when the reader is back.
   const inFront = useSyncExternalStore(panelInFront.subscribe, panelInFront.get);
-  const held = paused || (!inFront && settings.provider === 'webllm');
+  const held = paused || (!inFront && runsOnDevice(settings));
   const pausedRef = useRef(held);
   pausedRef.current = held;
   // The paragraphs on screen, so a new queue (another level) starts there too,
@@ -136,7 +136,7 @@ export function useSimplification(
   const maxParagraphs = settings.limits.maxParagraphsPerPage;
   // The cloud does the first paragraphs of a page; the local model all of them, a few ahead of the reader.
   const pageLimit = paragraphLimit(settings.provider, settings.limits);
-  const ahead = settings.provider === 'webllm' ? LOCAL_AHEAD_PARAGRAPHS : undefined;
+  const ahead = runsOnDevice(settings) ? LOCAL_AHEAD_PARAGRAPHS : undefined;
   const indices = useMemo(
     () => (article ? simplifiableIndices(article.blocks, pageLimit) : []),
     [article, pageLimit],
@@ -145,10 +145,10 @@ export function useSimplification(
   const promptVersion = promptVersionFor(settings.provider);
   const runKey = enabled ? `${language}|${level}|${activeModelKey(settings)}|${promptVersion}` : null;
   // A local model writes one answer at a time, so a second request would only wait.
-  const concurrency = settings.provider === 'webllm' ? 1 : SIMPLIFY_CONCURRENCY;
+  const concurrency = runsOnDevice(settings) ? 1 : SIMPLIFY_CONCURRENCY;
   // Another key starts over what is not finished: requests with the old key
   // stop, and paragraphs that key could not do get a new try. A local model has no key.
-  const runApiKey = settings.provider === 'webllm' ? '' : apiKey;
+  const runApiKey = runsOnDevice(settings) ? '' : apiKey;
 
   const picksOf = (forArticle: Article): string[] => {
     let picks = picksRef.current.get(forArticle);

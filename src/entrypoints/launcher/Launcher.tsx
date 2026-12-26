@@ -12,7 +12,7 @@ import { pageCardsOn, siteOf, startPageCards, stopPageCards } from '@/lib/page-c
 import { LOCAL_READ, LOCAL_WARM, type LocalReadMessage } from '@/lib/page-cards/protocol';
 import { openTabPanel } from '@/lib/panel-tab';
 import { allowCloudSite, cloudSiteLabel } from '@/lib/settings/cloud-sites';
-import { LEVELS, type PageLanguage, type Settings } from '@/lib/settings/schema';
+import { LEVELS, runsOnDevice, usesBuiltInModel, type PageLanguage, type Settings } from '@/lib/settings/schema';
 import { rememberSiteLanguage, siteLanguage } from '@/lib/settings/site-languages';
 import { updateSettings } from '@/lib/settings/storage';
 import { useCloudSites } from '../sidepanel/hooks/useCloudSites';
@@ -49,14 +49,15 @@ function LauncherBody({ settings }: { settings: Settings }) {
   const [on, setOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const local = settings.provider === 'webllm';
+  const local = runsOnDevice(settings);
+  const builtIn = usesBuiltInModel(settings);
   /** The page's language: its level is the one shown. */
   const [language, setLanguage] = useState<PageLanguage | null>(null);
 
   // A local model starts loading now, while the reader looks at this window (a few seconds).
   useEffect(() => {
-    if (local) void browser.runtime.sendMessage({ type: LOCAL_WARM }).catch(() => {});
-  }, [local]);
+    if (builtIn) void browser.runtime.sendMessage({ type: LOCAL_WARM }).catch(() => {});
+  }, [builtIn]);
 
   useEffect(() => {
     // Once, when the window opens, with the reading languages of that moment.
@@ -161,7 +162,7 @@ function LauncherBody({ settings }: { settings: Settings }) {
           {error}
         </p>
       )}
-      {local && <ModelProblem />}
+      {builtIn && <ModelProblem />}
       <Footer settings={settings} onOpenPanel={openPanel} />
     </main>
   );
@@ -258,7 +259,7 @@ function ModelProblem() {
 function Footer({ settings, onOpenPanel }: { settings: Settings; onOpenPanel: () => void }) {
   const t = useUiText();
   const spend = useSpend();
-  if (settings.provider === 'webllm') {
+  if (usesBuiltInModel(settings)) {
     return (
       <div className="launcher-footer">
         <button type="button" className="link-button" onClick={onOpenPanel}>
