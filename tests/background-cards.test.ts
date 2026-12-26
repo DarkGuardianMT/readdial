@@ -14,7 +14,7 @@ import {
   answersOfSites,
   explainLocalWord,
   hostPageCards,
-  isCloudKey,
+  isKeyOf,
   keepAfterPanel,
   phrasesKey,
   providerOf,
@@ -29,6 +29,8 @@ import { keepAnswer } from '@/lib/page-cards/kept-answers';
 import { loadNotebook } from '@/lib/notebook/store';
 import { PAGE_CARDS_BACKGROUND_PORT, isBackgroundCardsCommand, isPageToPanel, type PanelToPage } from '@/lib/page-cards/protocol';
 import { locatePhrases } from '@/lib/phrases/locate';
+import { keepSignIn } from '@/lib/providers/chatgpt-session';
+import { ProviderError } from '@/lib/providers/types';
 import { allowCloudSite } from '@/lib/settings/cloud-sites';
 import { DEFAULT_SETTINGS, readingSettings, toolbarOpensWindow, withDefaults } from '@/lib/settings/schema';
 import { saveApiKey, updateSettings } from '@/lib/settings/storage';
@@ -64,8 +66,8 @@ describe('cloud or this computer, in what is kept', () => {
   it('tells a cloud answer from a local one, whatever the page says', () => {
     const site = 'https://www.nos.nl';
     for (const key of [answerKey, phrasesKey]) {
-      expect(isCloudKey(key(cloud, site, 'Een tekst met |webllm: erin.'))).toBe(true);
-      expect(isCloudKey(key(local, site, 'Een tekst met |openrouter: erin.'))).toBe(false);
+      expect(isKeyOf('openrouter', key(cloud, site, 'Een tekst met |webllm: erin.'))).toBe(true);
+      expect(isKeyOf('openrouter', key(local, site, 'Een tekst met |openrouter: erin.'))).toBe(false);
     }
   });
 
@@ -152,7 +154,7 @@ describe('hostPageCards', () => {
     options = { simplify: simplify as never, createProvider: (() => ({})) as never };
     await updateSettings({ provider: 'openrouter', model: 'google/gemma-4-31b-it' });
     await saveApiKey('sk-test');
-    await allowCloudSite('https://www.nos.nl');
+    await allowCloudSite('openrouter', 'https://www.nos.nl');
   });
 
   it('simplifies a clicked text once and remembers the answer', async () => {
@@ -199,6 +201,45 @@ describe('hostPageCards', () => {
     send({ type: 'pick', text: DUTCH });
     await vi.waitFor(() => expect(sent.at(-1)).toEqual({ type: 'off' }));
     expect(simplify).not.toHaveBeenCalled();
+  });
+
+  describe('with ChatGPT', () => {
+    beforeEach(async () => {
+      await updateSettings({ provider: 'chatgpt' });
+      await keepSignIn('client-1', { accessToken: 'a', refreshToken: 'r', expiresAt: Date.now() + 3600_000 });
+      await fakeBrowser.storage.session.set({
+        pageCards: { 7: { url: page, site: 'https://www.nos.nl', picks: [], provider: 'chatgpt' } },
+      });
+    });
+
+    it('needs a yes of its own for the site, and a connection', async () => {
+      const { port, sent, send } = fakePort(page);
+      hostPageCards(port, options);
+      send({ type: 'pick', text: DUTCH });
+      await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'not-simplified' } }));
+      expect(simplify).not.toHaveBeenCalled();
+
+      await allowCloudSite('chatgpt', 'https://www.nos.nl');
+      send({ type: 'pick', text: DUTCH });
+      await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'done' } }));
+      expect(simplify.mock.calls[0]?.[2]).toMatchObject({ promptVersion: 'v7' });
+    });
+
+    it('asks only about the clicked word, and links to the usage page at the limit', async () => {
+      await allowCloudSite('chatgpt', 'https://www.nos.nl');
+      const analyze = vi.fn(async () => ({ phrases: [] }));
+      const { port, sent, send } = fakePort(page);
+      hostPageCards(port, { ...options, analyze: analyze as never });
+      send({ type: 'pick', text: DUTCH });
+      await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'done' } }));
+      send({ type: 'word', index: 0, offset: 1 });
+      await vi.waitFor(() => expect(analyze).toHaveBeenCalled());
+      expect((analyze.mock.calls[0] as unknown[])[2]).toMatchObject({ focus: 0, scope: 'clicked', clickedVersion: 'v2' });
+
+      simplify.mockRejectedValue(new ProviderError('plan-limit', 'x'));
+      send({ type: 'pick', text: `${DUTCH} Nog een zin.` });
+      await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'error', link: 'usage' } }));
+    });
   });
 
   const ENGLISH =
@@ -497,7 +538,10 @@ describe('the local model ahead of the reader', () => {
     const localKey = answerKey({ ...cloud, provider: 'webllm' }, 'https://www.nos.nl', 'Een tekst.');
     const cloudKey = answerKey(cloud, 'https://www.nos.nl', 'Een tekst.');
     await fakeBrowser.storage.session.set({ pageCardAnswers: [[localKey, 'lokaal'], [cloudKey, 'bulut']] });
-    await onCloudSitesChanged([]);
+    // Another cloud's list says nothing about this one.
+    await onCloudSitesChanged('chatgpt', []);
+    expect((await fakeBrowser.storage.session.get('pageCardAnswers')).pageCardAnswers).toHaveLength(2);
+    await onCloudSitesChanged('openrouter', []);
     const { pageCardAnswers } = await fakeBrowser.storage.session.get('pageCardAnswers');
     expect(pageCardAnswers).toEqual([[localKey, 'lokaal']]);
   });
@@ -613,7 +657,7 @@ describe('the cards after the side panel closed', () => {
     (fakeBrowser as unknown as { scripting: unknown }).scripting = { executeScript };
     await updateSettings({ provider: 'openrouter', model: 'google/gemma-4-31b-it' });
     await saveApiKey('sk-test');
-    await allowCloudSite(site);
+    await allowCloudSite('openrouter', site);
   });
 
   const tabState = async () =>

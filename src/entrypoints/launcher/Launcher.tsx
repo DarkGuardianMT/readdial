@@ -7,7 +7,7 @@ import { isRestrictedUrl } from '@/lib/extract/read-page';
 import type { EngineStatus } from '@/lib/local/engine';
 import { getLocalModel } from '@/lib/local/models';
 import { watchedModel } from '@/lib/local/panel-model';
-import { describeProviderError } from '@/lib/providers/errors';
+import { ERROR_LINKS, describeProviderError } from '@/lib/providers/errors';
 import { pageCardsOn, siteOf, startPageCards, stopPageCards } from '@/lib/page-cards/background-cards';
 import { LOCAL_READ, LOCAL_WARM, type LocalReadMessage } from '@/lib/page-cards/protocol';
 import { openTabPanel } from '@/lib/panel-tab';
@@ -44,7 +44,7 @@ export function Launcher() {
 
 function LauncherBody({ settings }: { settings: Settings }) {
   const t = useUiText();
-  const sites = useCloudSites();
+  const sites = useCloudSites(settings.provider);
   const [tab, setTab] = useState<Tab | null>(null);
   const [on, setOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,7 +91,7 @@ function LauncherBody({ settings }: { settings: Settings }) {
     setBusy(true);
     setError(null);
     try {
-      if (allowFirst) await allowCloudSite(site);
+      if (allowFirst) await allowCloudSite(settings.provider, site);
       await startPageCards(tabId, url, language ?? undefined);
       if (local) {
         // The background script reads the article and works through it.
@@ -138,8 +138,14 @@ function LauncherBody({ settings }: { settings: Settings }) {
     body = (
       <div className="notice cloud-consent" role="region" aria-label={t.consent.region}>
         <p>
-          {t.launcher.consent(cloudSiteLabel(site))}
-          <strong>{settings.model}</strong>.
+          {settings.provider === 'chatgpt' ? (
+            t.chatgpt.consentClicked(cloudSiteLabel(site))
+          ) : (
+            <>
+              {t.launcher.consent(cloudSiteLabel(site))}
+              <strong>{settings.model}</strong>.
+            </>
+          )}
         </p>
         <button type="button" className="button" disabled={busy} onClick={() => void start(true)}>
           {t.launcher.allowAndRead}
@@ -269,6 +275,22 @@ function Footer({ settings, onOpenPanel }: { settings: Settings; onOpenPanel: ()
           <p className="hint">{t.launcher.local(getLocalModel(settings.localModel).label)}</p>
           <ModelState />
         </div>
+      </div>
+    );
+  }
+  if (settings.provider === 'chatgpt') {
+    const { url, label } = ERROR_LINKS.usage;
+    return (
+      <div className="launcher-footer">
+        <button type="button" className="link-button" onClick={onOpenPanel}>
+          {t.launcher.openPanel}
+        </button>
+        <p className="hint launcher-plan">
+          {t.chatgpt.plan}
+          <a href={url} target="_blank" rel="noreferrer">
+            {label(t)} ↗
+          </a>
+        </p>
       </div>
     );
   }

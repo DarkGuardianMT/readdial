@@ -30,6 +30,8 @@ export interface SpendRecord {
    * provider may have charged for them; their cost is not known.
    */
   interruptedRequests?: number;
+  /** Requests that counted against the reader's own plan (ChatGPT); they are not in the numbers above. */
+  planRequests?: number;
   /** Money set aside for requests on their way. */
   reserved?: Reservation[];
 }
@@ -178,6 +180,22 @@ export function withBudgetGuard(provider: ChatProvider, options: GuardOptions): 
       if (!provider.sendsTextOffDevice) {
         checkRequest({ messages, limits, record: emptyRecord(monthKey(now())), costsMoney: false });
         return provider.chat(messages, chatOptions);
+      }
+      if (provider.paidByPlan) {
+        // No money to watch: the plan has its own limit. Only counted, so the reader can see how many went out.
+        checkRequest({ messages, limits, record: emptyRecord(monthKey(now())), costsMoney: false });
+        const count = () =>
+          update((record) => ({ ...record, planRequests: (record.planRequests ?? 0) + 1 })).catch((error: unknown) =>
+            console.warn('ReadDial could not update the request counter', error),
+          );
+        try {
+          const result = await provider.chat(messages, chatOptions);
+          await count();
+          return result;
+        } catch (error) {
+          if (wasInterrupted(error)) await count();
+          throw error;
+        }
       }
 
       // Check and set aside in one step, so two requests cannot both pass on the same numbers.

@@ -64,8 +64,8 @@ describe('startSimplifyQueue', () => {
 
     calls[0]?.reject(new ProviderError('credits', 'Payment required'));
     await flush();
-    expect(states.get(1)).toMatchObject({ status: 'error', credits: true });
-    expect(states.get(3)).toMatchObject({ status: 'error', credits: true });
+    expect(states.get(1)).toMatchObject({ status: 'error', link: 'credits' });
+    expect(states.get(3)).toMatchObject({ status: 'error', link: 'credits' });
   });
 
   it('stops the rest when the budget is used up, and can try them again', async () => {
@@ -189,8 +189,8 @@ describe('describeSimplifyError', () => {
   });
 
   it('marks a lack of credit, so the panel can link to where to add some', () => {
-    expect(describeSimplifyError(new ProviderError('credits', 'x'))).toMatchObject({ stopAll: true, credits: true });
-    expect(describeSimplifyError(new ProviderError('auth', 'x'))).not.toHaveProperty('credits');
+    expect(describeSimplifyError(new ProviderError('credits', 'x'))).toMatchObject({ stopAll: true, link: 'credits' });
+    expect(describeSimplifyError(new ProviderError('auth', 'x'))).not.toHaveProperty('link');
   });
 });
 

@@ -4,7 +4,7 @@
 
 import { BudgetError } from '../budget/guard';
 import { isSimplifiable } from '../extract/paragraphs';
-import { describeProviderError } from '../providers/errors';
+import { describeProviderError, errorLink, type ErrorLink } from '../providers/errors';
 import { ProviderError, type ChatPriority } from '../providers/types';
 import { isCloud } from '../settings/schema';
 import { uiText } from '../i18n';
@@ -47,15 +47,15 @@ export type ParagraphState =
   /** text: what the model has written so far, if it streams. */
   | { status: 'working'; text?: string }
   | { status: 'done'; text: string }
-  /** credits: the account has no credit left, so the panel offers to add some. */
-  | { status: 'error'; message: string; credits?: boolean };
+  /** link: where the reader can do something about it. */
+  | { status: 'error'; message: string; link?: ErrorLink };
 
 export interface QueueError {
   message: string;
   /** True when the next requests would fail the same way (budget, key, model). */
   stopAll: boolean;
   /** The cloud account has no credit left (HTTP 402). */
-  credits?: boolean;
+  link?: ErrorLink;
 }
 
 /** Plain-language message for a failed paragraph; null when it was cancelled. */
@@ -83,7 +83,8 @@ export function describeSimplifyError(error: unknown): QueueError | null {
       error.kind === 'plan-limit' ||
       error.kind === 'plan-refused' ||
       error.kind === 'sign-in';
-    return { message: describeProviderError(error), stopAll, ...(error.kind === 'credits' && { credits: true }) };
+    const link = errorLink(error);
+    return { message: describeProviderError(error), stopAll, ...(link && { link }) };
   }
   if (error instanceof DOMException && error.name === 'AbortError') return null;
   const detail = error instanceof Error ? error.message : String(error);
@@ -219,10 +220,10 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
     report(index, { status: 'waiting' });
   }
 
-  function fail(index: number, { message, credits }: QueueError) {
+  function fail(index: number, { message, link }: QueueError) {
     busy.delete(index);
     failed.add(index);
-    report(index, { status: 'error', message, ...(credits && { credits }) });
+    report(index, { status: 'error', message, ...(link && { link }) });
   }
 
   // The reader's own requests get one place more, so a click does not wait for

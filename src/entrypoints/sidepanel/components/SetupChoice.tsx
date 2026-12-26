@@ -10,8 +10,11 @@ import {
   type Settings,
 } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
+import { clearSignIn } from '@/lib/providers/chatgpt-connect';
+import type { ChatGptConnection } from '@/lib/providers/chatgpt-session';
 import { uiText as uiTextIn } from '@/lib/i18n';
 import { useEngineStatus, useLocalSupport, useSetupAdvice } from '../hooks/useLocalModel';
+import { ConnectChatGpt } from './ConnectChatGpt';
 import { ConnectOpenRouter } from './ConnectOpenRouter';
 import { LocalModelDownload } from './LocalModelDownload';
 import { SmallerModelOffer } from './SmallerModelOffer';
@@ -19,44 +22,50 @@ import { useUiText } from '../ui-text';
 
 interface SetupChoiceProps {
   settings: Settings;
-  apiKey: string;
+  /** A cloud key or a ChatGPT connection is here, whichever provider is chosen. */
+  cloudReady: boolean;
+  chatGpt: ChatGptConnection;
   localModels: LocalModelId[];
   onOpenSettings: () => void;
+  /** Start with the choice between the ways: the one chosen before turned out not to work. */
+  chooseAgain?: boolean;
 }
 
-type Step = { n: 1 } | { n: 2 } | { n: 3; path: 'local' | 'cloud' };
+type Step = { n: 1 } | { n: 2 } | { n: 3; path: ProviderId };
 
-const modelStep = (provider: ProviderId): Step => ({ n: 3, path: provider === 'webllm' ? 'local' : 'cloud' });
+const modelStep = (path: ProviderId): Step => ({ n: 3, path });
 
 /** Steps of setup; the last one, how to read, is ReadyStep, shown once a model is ready. */
 export const SETUP_STEPS = 4;
 
 /**
  * Shown until there is a model to work with, in three short steps: the
- * reader's language and level, local or cloud, then the download or the
- * OpenRouter sign-in. The local model is offered first: no account, no key,
- * no cost. The cloud is the way out for computers that cannot run it and for
- * readers who want better quality.
+ * reader's language and level, which of the three ways, then the download or
+ * the sign-in. The local model is offered first: no account, no key, no cost.
+ * Then ChatGPT, whose plan many readers have already, and last OpenRouter,
+ * which needs an account and credit of its own. Both clouds are the way out for
+ * computers that cannot run a local model and for readers who want better quality.
  *
  * A reader who chose a model before (see setupGoesOn) lands on the step for
  * the one that is missing. After a finished setup that is no numbered step of
  * a welcome any more, only what the model chosen in Settings still needs.
  */
-export function SetupChoice({ settings, apiKey, localModels, onOpenSettings }: SetupChoiceProps) {
+export function SetupChoice({ settings, cloudReady, chatGpt, localModels, onOpenSettings, chooseAgain }: SetupChoiceProps) {
   const t = useUiText();
   const support = useLocalSupport();
   const device = useSetupAdvice();
   const engine = useEngineStatus();
   const advice = device?.advice;
-  // The cloud is suggested when this computer cannot run a local model, or is unlikely to run one well.
-  const cloudFirst = support?.ok === false || advice?.choice === 'cloud';
+  // No way is suggested when this computer cannot run a local model, or is unlikely to
+  // run one well: ReadDial cannot know whether the reader has a ChatGPT plan.
+  const notLocal = support?.ok === false || advice?.choice === 'cloud';
   // A download that is already running (the panel was closed meanwhile) goes straight to its step.
   // Not with the cloud chosen: then the local model may still be loading from before, and what is missing is the key.
   const busy =
     usesBuiltInModel(settings) &&
     (engine.kind === 'downloading' || engine.kind === 'loading' || engine.kind === 'preparing');
   const [step, setStep] = useState<Step>(() =>
-    busy ? { n: 3, path: 'local' } : setupGoesOn(settings, apiKey, localModels) ? modelStep(settings.provider) : { n: 1 },
+    chooseAgain ? { n: 2 } : busy ? { n: 3, path: 'webllm' } : setupGoesOn(settings, cloudReady, localModels) ? modelStep(settings.provider) : { n: 1 },
   );
   const finishedBefore = settings.readerTipSeen;
   // Another provider picked in Settings meanwhile: its own step.
@@ -80,7 +89,7 @@ export function SetupChoice({ settings, apiKey, localModels, onOpenSettings }: S
     </button>
   );
 
-  async function chooseCloud() {
+  async function pasteKey() {
     await updateSettings({ provider: 'openrouter' });
     onOpenSettings();
   }
@@ -156,32 +165,47 @@ export function SetupChoice({ settings, apiKey, localModels, onOpenSettings }: S
             disabled={support?.ok === false}
             onClick={() => {
               void updateSettings({ provider: 'webllm' });
-              setStep({ n: 3, path: 'local' });
+              setStep({ n: 3, path: 'webllm' });
             }}
           >
             <span className="choice-head">
               <strong>{t.setup.local}</strong>
-              {support?.ok !== false && !cloudFirst && <span className="badge">{t.setup.recommended}</span>}
+              {support?.ok !== false && !notLocal && <span className="badge">{t.setup.recommended}</span>}
             </span>
             <span>{support?.ok === false ? t.setup.localCannot(support.reason) : t.setup.localText}</span>
             {support?.ok !== false && <span className="choice-note">{t.setup.localCaution}</span>}
           </button>
 
-          <button type="button" className="setup-option choice" onClick={() => setStep({ n: 3, path: 'cloud' })}>
+          <button
+            type="button"
+            className="setup-option choice"
+            onClick={() => {
+              // How an earlier try went no longer matters.
+              void clearSignIn();
+              void updateSettings({ provider: 'chatgpt' });
+              setStep({ n: 3, path: 'chatgpt' });
+            }}
+          >
             <span className="choice-head">
-              <strong>{t.setup.cloud}</strong>
-              {cloudFirst && <span className="badge">{t.setup.recommended}</span>}
+              <strong>{t.setup.chatgpt}</strong>
             </span>
-            <span>{t.setup.cloudText}</span>
-            <span className="choice-note">{t.setup.cloudWhat}</span>
-            <span className="choice-note">{t.setup.cloudCost}</span>
+            <span>{t.setup.chatgptText}</span>
+            <span className="choice-note">{t.setup.chatgptWhat}</span>
+          </button>
+
+          <button type="button" className="setup-option choice" onClick={() => setStep({ n: 3, path: 'openrouter' })}>
+            <span className="choice-head">
+              <strong>{t.setup.openrouter}</strong>
+            </span>
+            <span>{t.setup.openrouterText}</span>
+            <span className="choice-note">{t.setup.openrouterWhat}</span>
           </button>
 
           <p className="hint">{t.setup.later}</p>
         </>
       )}
 
-      {step.n === 3 && step.path === 'local' && (
+      {step.n === 3 && step.path === 'webllm' && (
         <>
           {back({ n: 2 })}
           <h2 id="setup-title">{t.setup.prepareLocal}</h2>
@@ -234,7 +258,27 @@ export function SetupChoice({ settings, apiKey, localModels, onOpenSettings }: S
         </>
       )}
 
-      {step.n === 3 && step.path === 'cloud' && (
+      {step.n === 3 && step.path === 'chatgpt' && (
+        <>
+          {back({ n: 2 })}
+          <h2 id="setup-title">{t.setup.prepareChatGpt}</h2>
+          {chatGpt.ended ? (
+            <div className="notice error-notice" role="alert">
+              <p>
+                <strong>{t.chatgpt.ended}</strong>
+                {t.chatgpt.endedHow}
+              </p>
+            </div>
+          ) : (
+            finishedBefore && <p>{t.setup.chatgptMissing}</p>
+          )}
+          {goOn}
+          <p>{t.chatgpt.intro}</p>
+          <ConnectChatGpt />
+        </>
+      )}
+
+      {step.n === 3 && step.path === 'openrouter' && (
         <>
           {back({ n: 2 })}
           <h2 id="setup-title">{t.setup.prepareCloud}</h2>
@@ -245,7 +289,7 @@ export function SetupChoice({ settings, apiKey, localModels, onOpenSettings }: S
           <ConnectOpenRouter settings={settings} hasKey={false} primary />
           <p className="hint">
             {t.setup.haveKey}{' '}
-            <button type="button" className="link-button" onClick={() => void chooseCloud()}>
+            <button type="button" className="link-button" onClick={() => void pasteKey()}>
               {t.setup.pasteInSettings}
             </button>
           </p>

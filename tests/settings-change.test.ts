@@ -30,7 +30,7 @@ let sent: Sent[] = [];
 
 beforeEach(async () => {
   fakeBrowser.reset();
-  await allowCloudSite('https://www.nos.nl');
+  await allowCloudSite('openrouter', 'https://www.nos.nl');
   sent = [];
   vi.stubGlobal('fetch', (_url: string, init: RequestInit) =>
     new Promise<Response>((resolve, reject) => {

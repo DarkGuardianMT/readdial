@@ -1,5 +1,6 @@
-// Sites the reader allowed to send text to the cloud provider. In cloud mode
+// Sites the reader allowed to send text to a cloud provider. In cloud mode
 // nothing from a site is sent before the reader says yes once for that site.
+// Each cloud has its own list: a yes to OpenRouter is none to OpenAI.
 // Text the reader pastes needs no yes when the note next to the paste box said
 // it goes to the cloud: they hand it over themselves. Text pasted while the note
 // said it stays on this computer is asked about. A page whose address cannot be
@@ -8,6 +9,7 @@
 import { storage } from 'wxt/utils/storage';
 import type { Article } from '../extract/types';
 import { atomically } from './atomic';
+import type { ProviderId } from './schema';
 
 /** Where an article's text comes from, as far as sending it to the cloud goes. */
 export type CloudSource =
@@ -51,16 +53,18 @@ export type CloudPermission =
 
 /** Whether an article's text may go to the cloud now. */
 export function cloudPermission(
-  article: Pick<Article, 'source' | 'url' | 'pastedForCloud'>,
-  /** The sites the reader allowed; null while they load. */
+  article: Pick<Article, 'source' | 'url' | 'pastedFor'>,
+  /** The cloud in use. */
+  provider: ProviderId,
+  /** The sites the reader allowed for it; null while they load. */
   allowedSites: string[] | null,
-  /** The reader said yes to sending this very text. */
+  /** The reader said yes to sending it this very text. */
   pasteAllowed: boolean,
 ): CloudPermission {
   const source = cloudSource(article);
   switch (source.kind) {
     case 'paste':
-      return article.pastedForCloud || pasteAllowed ? 'allowed' : { ask: source };
+      return article.pastedFor === provider || pasteAllowed ? 'allowed' : { ask: source };
     case 'site':
       if (allowedSites === null) return 'loading';
       return allowedSites.includes(source.site) ? 'allowed' : { ask: source };
@@ -69,7 +73,18 @@ export function cloudPermission(
   }
 }
 
-const cloudSitesItem = storage.defineItem<string[]>('local:cloudOrigins', { fallback: [] });
+/** Every cloud's list. A provider without one has no sites, so nothing with a site goes there. */
+const siteLists = {
+  openrouter: storage.defineItem<string[]>('local:cloudOrigins', { fallback: [] }),
+  chatgpt: storage.defineItem<string[]>('local:chatgptOrigins', { fallback: [] }),
+};
+type SiteList = (typeof siteLists)[keyof typeof siteLists];
+
+const listOf = (provider: string): SiteList | undefined =>
+  Object.hasOwn(siteLists, provider) ? siteLists[provider as keyof typeof siteLists] : undefined;
+
+/** The providers that ask for each site. */
+export const CLOUDS_WITH_SITES = Object.keys(siteLists) as (keyof typeof siteLists)[];
 
 /**
  * The list before 2026-12-16 left out "www.", so it does not say which address
@@ -77,35 +92,46 @@ const cloudSitesItem = storage.defineItem<string[]>('local:cloudOrigins', { fall
  */
 const OLD_LIST = 'local:cloudSites';
 
-export async function loadCloudSites(): Promise<string[]> {
+export async function loadCloudSites(provider: ProviderId): Promise<string[]> {
   await storage.removeItem(OLD_LIST);
-  return cloudSitesItem.getValue();
+  return (await listOf(provider)?.getValue()) ?? [];
+}
+
+/** The sites allowed for any cloud. */
+export async function loadAllCloudSites(): Promise<string[]> {
+  return [...new Set((await Promise.all(CLOUDS_WITH_SITES.map(loadCloudSites))).flat())];
 }
 
 // Atomic: two windows allowing two sites at once must end with both.
-export function allowCloudSite(site: string): Promise<void> {
+export function allowCloudSite(provider: ProviderId, site: string): Promise<void> {
   return atomically('cloudSites', async () => {
-    const sites = await cloudSitesItem.getValue();
-    if (!sites.includes(site)) await cloudSitesItem.setValue([...sites, site].sort());
+    const list = listOf(provider);
+    const sites = (await list?.getValue()) ?? [];
+    if (!sites.includes(site)) await list?.setValue([...sites, site].sort());
   });
 }
 
-export function forgetCloudSite(site: string): Promise<void> {
+export function forgetCloudSite(provider: ProviderId, site: string): Promise<void> {
   return atomically('cloudSites', async () => {
-    await cloudSitesItem.setValue((await cloudSitesItem.getValue()).filter((entry) => entry !== site));
+    const list = listOf(provider);
+    await list?.setValue((await list.getValue()).filter((entry) => entry !== site));
   });
 }
 
 /**
- * Runs `send` if the site is allowed in storage right now, else resolves to
+ * Runs `send` if the site is allowed for this provider in storage right now, else resolves to
  * null. The list is read, and the request started, while no window can change
  * it: once a Forget is done, no window starts another request for that site,
  * also not one that has not heard of it yet. `send` must start its request at
  * once; it is not waited for here.
  */
-export async function sendIfSiteAllowed<T>(site: string, send: () => Promise<T>): Promise<{ answer: Promise<T> } | null> {
+export async function sendIfSiteAllowed<T>(
+  provider: string,
+  site: string,
+  send: () => Promise<T>,
+): Promise<{ answer: Promise<T> } | null> {
   return atomically('cloudSites', async () => {
-    if (!(await cloudSitesItem.getValue()).includes(site)) return null;
+    if (!(await listOf(provider)?.getValue())?.includes(site)) return null;
     const answer = send();
     // The caller handles a failure, but only after the lock is given back.
     answer.catch(() => {});
@@ -113,6 +139,6 @@ export async function sendIfSiteAllowed<T>(site: string, send: () => Promise<T>)
   });
 }
 
-export function watchCloudSites(callback: (sites: string[]) => void): () => void {
-  return cloudSitesItem.watch((value) => callback(value ?? []));
+export function watchCloudSites(provider: ProviderId, callback: (sites: string[]) => void): () => void {
+  return listOf(provider)?.watch((value) => callback(value ?? [])) ?? (() => {});
 }

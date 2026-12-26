@@ -3,6 +3,7 @@
 // tabs.connect, so only the one tab that was read takes part.
 
 import { isPageLanguage, type PageLanguage } from '../settings/schema';
+import type { ErrorLink } from '../providers/errors';
 
 export const PAGE_CARDS_PORT = 'readdial-page-cards';
 
@@ -68,8 +69,8 @@ export interface CardHelp {
 export type CardContent =
   | { kind: 'waiting' }
   | { kind: 'done'; text: string; lang: string; help: CardHelp | null }
-  /** credits: the cloud account has no credit left; the card links to where to add some. */
-  | { kind: 'error'; message: string; credits?: boolean }
+  /** link: where the reader can do something about it. */
+  | { kind: 'error'; message: string; link?: ErrorLink }
   /** Not simplified, and why (setup, consent, page limit). */
   | { kind: 'not-simplified'; reason: string };
 

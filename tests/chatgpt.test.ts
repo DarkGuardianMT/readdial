@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CHATGPT_MODEL, createChatGptProvider, strictSchema } from '@/lib/providers/chatgpt';
+import { CHATGPT_MODEL } from '@/lib/providers/chatgpt-model';
+import { createChatGptProvider, strictSchema } from '@/lib/providers/chatgpt';
 import { ProviderError } from '@/lib/providers/types';
 import { describeSimplifyError } from '@/lib/simplify/queue';
 
@@ -117,7 +118,7 @@ describe('ChatGPT provider', () => {
   it('stops the queue at the limit and says it in our own words', async () => {
     const { chat } = provider(refusal(429, 'subscription_sharing_usage_limit_exceeded'));
     const error = await chat(question).catch((cause: unknown) => cause);
-    expect(describeSimplifyError(error)).toEqual({ message: 'You reached your ChatGPT usage limit.', stopAll: true });
+    expect(describeSimplifyError(error)).toEqual({ message: 'You reached your ChatGPT usage limit.', stopAll: true, link: 'usage' });
   });
 
   it('passes on why there is no token, and tells a stop from a lost connection', async () => {

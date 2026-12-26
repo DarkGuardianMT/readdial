@@ -19,6 +19,8 @@ interface Account {
   connectedAt?: number;
   /** OpenAI ended the connection: the reader is asked to sign in again. */
   ended?: boolean;
+  /** The reader was told once that their plan is used (OpenAI asks for this). */
+  told?: boolean;
 }
 
 /** What the rest of ReadDial may know about it: nothing secret. */
@@ -27,6 +29,8 @@ export interface ChatGptConnection {
   id: string;
   /** It was connected, and OpenAI ended it (or the reader did, in ChatGPT's settings). */
   ended: boolean;
+  /** Connected for the first time: the reader is to be told once that their plan is used. */
+  firstUse: boolean;
 }
 
 const accountItem = storage.defineItem<Account>('local:chatgptAccount', { fallback: {} });
@@ -34,14 +38,23 @@ const accountItem = storage.defineItem<Account>('local:chatgptAccount', { fallba
 const connectionOf = (account: Account | null): ChatGptConnection => ({
   id: account?.tokens ? String(account.connectedAt ?? 0) : '',
   ended: account?.ended === true,
+  firstUse: account?.tokens !== undefined && !account.told,
 });
 
 export async function loadChatGpt(): Promise<ChatGptConnection> {
   return connectionOf(await accountItem.getValue());
 }
 
-export function watchChatGpt(callback: (connection: ChatGptConnection) => void): () => void {
-  return accountItem.watch((value) => callback(connectionOf(value)));
+export function watchChatGpt(callback: (now: ChatGptConnection, before: ChatGptConnection) => void): () => void {
+  return accountItem.watch((now, before) => callback(connectionOf(now), connectionOf(before)));
+}
+
+/** The reader saw the note about their plan. */
+export function planNoteSeen(): Promise<void> {
+  return atomically('chatgptAccount', async () => {
+    const account = await accountItem.getValue();
+    if (!account.told) await accountItem.setValue({ ...account, told: true });
+  });
 }
 
 /** The ids a sign-in needs. */
@@ -56,8 +69,8 @@ export function signInIds(): Promise<{ clientId: string | undefined; hostId: str
 
 export function keepSignIn(clientId: string, tokens: Tokens): Promise<void> {
   return atomically('chatgptAccount', async () => {
-    const { hostId } = await accountItem.getValue();
-    await accountItem.setValue({ hostId, clientId, tokens, connectedAt: Date.now() });
+    const { hostId, told } = await accountItem.getValue();
+    await accountItem.setValue({ hostId, told, clientId, tokens, connectedAt: Date.now() });
   });
 }
 
@@ -85,7 +98,7 @@ export async function accessToken(refused?: string): Promise<string> {
     } catch (error) {
       // Only OpenAI's own "it is over" ends the connection, not a lost internet connection.
       if (!connectionEnded(error)) throw new ProviderError('network', uiText().details.couldNotReach('OpenAI'));
-      await accountItem.setValue({ hostId: account.hostId, clientId: account.clientId, ended: true });
+      await accountItem.setValue({ hostId: account.hostId, told: account.told, clientId: account.clientId, ended: true });
       throw signInAgain();
     }
     await accountItem.setValue({ ...account, tokens: next });
@@ -99,7 +112,7 @@ const signInAgain = () => new ProviderError('sign-in', uiText().errors['sign-in'
 export async function disconnectChatGpt(): Promise<boolean> {
   const before = await atomically('chatgptAccount', async () => {
     const account = await accountItem.getValue();
-    await accountItem.setValue({ hostId: account.hostId, clientId: account.clientId });
+    await accountItem.setValue({ hostId: account.hostId, told: account.told, clientId: account.clientId });
     return account;
   });
   return before.tokens && before.clientId ? revokeTokens(before.clientId, before.tokens) : true;

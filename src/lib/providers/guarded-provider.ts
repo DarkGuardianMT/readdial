@@ -28,8 +28,8 @@ export interface GuardedProviderOptions {
   getLimits?: () => Limits;
 }
 
-export function createGuardedProvider(settings: Settings, apiKey: string, options: GuardedProviderOptions = {}): ChatProvider {
-  let provider = createProvider(settings, apiKey);
+export function createGuardedProvider(settings: Settings, credential: string, options: GuardedProviderOptions = {}): ChatProvider {
+  let provider = createProvider(settings, credential);
   if (options.onSend) provider = withSendCounter(provider, options.onSend);
   if (options.mayStillSend || options.site) {
     provider = withSendGate(provider, options.mayStillSend ?? (() => true), options.site);
@@ -47,12 +47,15 @@ export function withSendGate(provider: ChatProvider, mayStillSend: () => boolean
   return {
     ...provider,
     async chat(messages, options) {
-      const send = (): Promise<ChatResult> =>
-        mayStillSend() && !options?.signal?.aborted ? provider.chat(messages, options) : Promise.reject(cancelled());
-      if (site === undefined) return send();
-      const sent = await sendIfSiteAllowed(site, send);
-      if (!sent) throw cancelled();
-      return sent.answer;
+      const leave = async <T>(request: () => Promise<T>): Promise<T> => {
+        const send = (): Promise<T> =>
+          mayStillSend() && !options?.signal?.aborted ? request() : Promise.reject(cancelled());
+        if (site === undefined) return send();
+        const sent = await sendIfSiteAllowed(provider.id, site, send);
+        if (!sent) throw cancelled();
+        return sent.answer;
+      };
+      return leave(() => provider.chat(messages, { ...options, leave }));
     },
   };
 }

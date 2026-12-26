@@ -217,6 +217,22 @@ describe('money set aside before sending', () => {
     expect(await store.load()).toMatchObject({ reserved: [], interruptedRequests: 1 });
   });
 
+  it('only counts requests on the reader’s own plan: they cost no money', async () => {
+    // The month’s budget is used up, which has nothing to do with the plan.
+    const store = createMemorySpendStore({ ...emptyRecord('2026-12'), costUsd: 100, requests: 7 });
+    const provider = { ...fakeProvider(), paidByPlan: true };
+    const guarded = withBudgetGuard(provider, { getLimits: () => limits, store, now: december });
+    await guarded.chat([{ role: 'user', content: 'Hallo' }]);
+    expect(await store.load()).toMatchObject({ planRequests: 1, requests: 7, costUsd: 100, requestsWithoutCost: 0 });
+    expect((await store.load())?.reserved).toBeUndefined();
+
+    // The limit per request still holds.
+    const long = 'a'.repeat(limits.maxCharsPerRequest + 1);
+    await expect(guarded.chat([{ role: 'user', content: long }])).rejects.toMatchObject({ kind: 'too-long' });
+    expect(provider.chat).toHaveBeenCalledTimes(1);
+    expect((await store.load())?.planRequests).toBe(1);
+  });
+
   it('ignores money set aside by a panel that closed long ago', async () => {
     const old = { id: 'gone', usd: 5, at: december().getTime() - RESERVATION_TTL_MS - 1 };
     const store = createMemorySpendStore({ ...emptyRecord('2026-12'), reserved: [old] });

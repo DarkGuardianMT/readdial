@@ -17,12 +17,14 @@ vi.mock('@/entrypoints/sidepanel/hooks/useLocalModel', async (original) => ({
 
 const [BIG, SMALL] = LOCAL_MODELS;
 
-function setup(patch: Partial<Settings>, apiKey = '', localModels: LocalModelId[] = []) {
+function setup(patch: Partial<Settings>, cloudReady = false, localModels: LocalModelId[] = [], more: { ended?: boolean; chooseAgain?: boolean } = {}) {
   return createElement(UiTextProvider, {
     language: 'en',
     children: createElement(SetupChoice, {
       settings: { ...DEFAULT_SETTINGS, ...patch },
-      apiKey,
+      cloudReady,
+      chatGpt: { id: '', ended: more.ended ?? false, firstUse: false },
+      chooseAgain: more.chooseAgain,
       localModels,
       onOpenSettings: () => {},
     }),
@@ -45,21 +47,21 @@ describe('setup', () => {
   });
 
   it('does not start again when a finished reader picks a model in Settings that is not downloaded', async () => {
-    const page = await render(setup({ readerTipSeen: true, localModel: SMALL.id }, '', [BIG.id]));
+    const page = await render(setup({ readerTipSeen: true, localModel: SMALL.id }, false, [BIG.id]));
     expect(heading(page.container)).toBe('Download the local model');
     expect(page.container.textContent).toContain('You chose Qwen3.5 2B, and it is not on this computer yet.');
     expect(page.container.textContent).not.toContain('Step');
   });
 
   it('asks a finished reader who picks the cloud only to connect', async () => {
-    const page = await render(setup({ readerTipSeen: true, provider: 'openrouter' }, '', [BIG.id]));
+    const page = await render(setup({ readerTipSeen: true, provider: 'openrouter' }, false, [BIG.id]));
     expect(heading(page.container)).toBe('Connect OpenRouter');
-    expect(page.container.textContent).toContain('OpenRouter is not connected yet');
+    expect(page.container.textContent).toContain('You chose OpenRouter, and it is not connected yet');
   });
 
   it('asks to connect also while the local model is still loading, and offers the way back to it', async () => {
     engine.status = { kind: 'loading', model: BIG.id, progress: 0.5 };
-    const page = await render(setup({ readerTipSeen: true, provider: 'openrouter' }, '', [BIG.id]));
+    const page = await render(setup({ readerTipSeen: true, provider: 'openrouter' }, false, [BIG.id]));
     expect(heading(page.container)).toBe('Connect OpenRouter');
     const goOn = [...page.container.querySelectorAll('button')].find((b) => b.textContent === 'Go on with Qwen3.5 4B');
     await click(goOn as unknown as Element);
@@ -88,5 +90,31 @@ describe('setup', () => {
     expect(heading(page.container)).toBe('Connect OpenRouter');
     await page.rerender(setup({ provider: 'webllm' }));
     expect(heading(page.container)).toBe('Download the local model');
+  });
+
+  it('offers three ways: here, ChatGPT, OpenRouter', async () => {
+    const page = await render(setup({}, false, [], { chooseAgain: true }));
+    const ways = [...page.container.querySelectorAll('.setup-option')];
+    expect(ways.map((way) => way.querySelector('strong')?.textContent)).toEqual([
+      'On this device',
+      'With your ChatGPT plan',
+      'With OpenRouter',
+    ]);
+    // Never a suggestion for a cloud: ReadDial cannot know whether the reader has a plan.
+    expect(ways.slice(1).some((way) => way.querySelector('.badge'))).toBe(false);
+
+    await click(ways[1] as unknown as Element);
+    expect(heading(page.container)).toBe('Connect ChatGPT');
+    expect(page.container.querySelector('.chatgpt-button')?.textContent).toBe('Continue with ChatGPT');
+    // OpenAI's rules are linked before the sign-in.
+    expect(page.container.querySelector('a[href="https://openai.com/policies/privacy-policy/"]')).not.toBeNull();
+    await vi.waitFor(async () => expect((await loadSettings()).provider).toBe('chatgpt'));
+  });
+
+  it('says that the ChatGPT connection ended, and asks to sign in again', async () => {
+    const page = await render(setup({ readerTipSeen: true, provider: 'chatgpt' }, false, [BIG.id], { ended: true }));
+    expect(page.container.textContent).toContain('The ChatGPT connection ended. Sign in again to go on.');
+    expect(page.container.textContent).not.toContain('You chose ChatGPT');
+    expect(page.container.querySelector('.chatgpt-button')).not.toBeNull();
   });
 });

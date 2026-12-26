@@ -9,6 +9,7 @@ import {
   type PageLanguage,
   type Theme,
 } from '@/lib/settings/schema';
+import { credentialOf } from '@/lib/settings/credential';
 import { updateSettings } from '@/lib/settings/storage';
 import { LanguagePicker } from './components/LanguagePicker';
 import { LevelPicker } from './components/LevelPicker';
@@ -71,6 +72,7 @@ function ThemeButton({ theme }: { theme: Theme }) {
 function Panel({ state }: { state: SettingsState }) {
   const [view, setView] = useState<View>('reader');
   const t = useUiText();
+  const credential = state.status === 'ready' ? credentialOf(state.settings, state.apiKey, state.chatGpt.id) : '';
   const engineKind = useEngineStatus().kind;
   const otherModel = state.status === 'ready' && !usesBuiltInModel(state.settings);
   // The article's language; without an article, the language whose level the top row shows.
@@ -148,9 +150,11 @@ function Panel({ state }: { state: SettingsState }) {
           >
             <ReaderView
               settings={state.settings}
-              apiKey={state.apiKey}
+              credential={credential}
+              cloudReady={state.apiKey !== '' || state.chatGpt.id !== ''}
+              chatGpt={state.chatGpt}
               localModels={state.localModels}
-              setupComplete={isSetupComplete(state.settings, state.apiKey, state.localModels)}
+              setupComplete={isSetupComplete(state.settings, credential, state.localModels)}
               onOpenSettings={() => setView('settings')}
               onPageLanguage={onPageLanguage}
             />
@@ -168,7 +172,12 @@ function Panel({ state }: { state: SettingsState }) {
             className="app-main"
             hidden={view !== 'settings'}
           >
-            <SettingsView settings={state.settings} apiKey={state.apiKey} localModels={state.localModels} />
+            <SettingsView
+              settings={state.settings}
+              apiKey={state.apiKey}
+              chatGpt={state.chatGpt}
+              localModels={state.localModels}
+            />
           </main>
         </>
       )}

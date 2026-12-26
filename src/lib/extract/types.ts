@@ -1,3 +1,4 @@
+import type { ProviderId } from '../settings/schema';
 import type { Block } from './paragraphs';
 
 /** What the injected script sends back from the page. Must be JSON-serializable. */
@@ -33,11 +34,12 @@ export interface Article {
   tabId?: number;
   /**
    * Only for source "paste": the note next to the paste box said that the text
-   * goes to the cloud. Without it (the note said the text stays on this
+   * goes to this cloud. Without it (the note said the text stays on this
    * computer, or there was no note yet) the text is not sent before the reader
-   * says yes, also when a cloud model is chosen later or in another window.
+   * says yes, also when a cloud model is chosen later or in another window; the
+   * same for another cloud than this one.
    */
-  pastedForCloud?: boolean;
+  pastedFor?: ProviderId;
 }
 
 export type ReadPageError =

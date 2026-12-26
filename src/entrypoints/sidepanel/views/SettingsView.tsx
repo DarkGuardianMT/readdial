@@ -18,6 +18,8 @@ import { LOCAL_MODELS, formatGigabytes, type LocalModelId } from '@/lib/local/mo
 import { saveApiKey, updateSettings } from '@/lib/settings/storage';
 import { rebaseDraft, validPatch } from '@/lib/settings/draft';
 import { formatUsd } from '@/lib/budget/format';
+import type { ChatGptConnection } from '@/lib/providers/chatgpt-session';
+import { ChatGptSettings } from '../components/ChatGptSettings';
 import { LocalModelDownload } from '../components/LocalModelDownload';
 import { ConnectOpenRouter } from '../components/ConnectOpenRouter';
 import { PrivacySection } from '../components/PrivacySection';
@@ -31,6 +33,7 @@ import { uiText as uiTextIn, type UiText } from '@/lib/i18n';
 interface SettingsViewProps {
   settings: Settings;
   apiKey: string;
+  chatGpt: ChatGptConnection;
   localModels: LocalModelId[];
 }
 
@@ -86,7 +89,7 @@ function SpendSummary({ budgetUsd }: { budgetUsd: number }) {
   );
 }
 
-export function SettingsView({ settings, apiKey, localModels }: SettingsViewProps) {
+export function SettingsView({ settings, apiKey, chatGpt, localModels }: SettingsViewProps) {
   const t = useUiText();
   const [draft, setDraft] = useState<Settings>(settings);
   const [keyDraft, setKeyDraft] = useState(apiKey);
@@ -328,6 +331,8 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
               <LocalModelDownload model={draft.localModel} downloaded={localModels.includes(draft.localModel)} />
             )}
           </>
+        ) : draft.provider === 'chatgpt' ? (
+          <ChatGptSettings settings={settings} chatGpt={chatGpt} />
         ) : (
           <>
             <ConnectOpenRouter settings={settings} hasKey={apiKey !== ''} primary={apiKey === ''} />
@@ -387,7 +392,8 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
 
             <TestConnection
               settings={draft}
-              apiKey={keyDraft}
+              credential={keyDraft}
+              hint={t.test.hint}
               disabled={keyDraft.trim() === '' || draft.model.trim() === '' || hasErrors(errors)}
             />
           </>
@@ -396,8 +402,9 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
 
       <fieldset>
         <legend>{t.settings.limits}</legend>
-        <SpendSummary budgetUsd={settings.limits.monthlyBudgetUsd} />
-        {LIMIT_FIELDS.map(({ key, label, hint }) => {
+        {/* A ChatGPT plan costs nothing per request; its own limit is on OpenAI's page. */}
+        {draft.provider !== 'chatgpt' && <SpendSummary budgetUsd={settings.limits.monthlyBudgetUsd} />}
+        {LIMIT_FIELDS.filter(({ key }) => draft.provider !== 'chatgpt' || key !== 'monthlyBudgetUsd').map(({ key, label, hint }) => {
           const range = LIMIT_RANGES[key];
           const value = draft.limits[key];
           return (
@@ -423,7 +430,7 @@ export function SettingsView({ settings, apiKey, localModels }: SettingsViewProp
         })}
       </fieldset>
 
-      <PrivacySection settings={settings} hasKey={apiKey !== ''} localModels={localModels} />
+      <PrivacySection settings={settings} hasKey={apiKey !== ''} hasChatGpt={chatGpt.id !== ''} localModels={localModels} />
 
       {/* No Save button: every change is saved by itself. This one only lets Enter in a field save it. */}
       <button type="submit" className="visually-hidden" tabIndex={-1} aria-hidden="true">

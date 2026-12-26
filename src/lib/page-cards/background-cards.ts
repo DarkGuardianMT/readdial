@@ -31,13 +31,15 @@ import { MAX_ANSWERS, answerKey, answersItem, keepAnswer, rememberAnswer } from 
 import { analyzePhrases, type LocatedPhrase } from '../phrases/analyze';
 import { explainClicked, type ClickedOptions, type TranslateText } from '../phrases/clicked';
 import { mergePhrases, sentenceSpanAt, wordAt } from '../phrases/locate';
-import { phrasePromptVersionFor } from '../phrases/prompts';
+import { clickedRequestFor, phrasePromptVersionFor } from '../phrases/prompts';
 import { createGuardedProvider } from '../providers/guarded-provider';
 import { tabPanelOpen } from '../panel-tab';
 import { atomically } from '../settings/atomic';
 import { cloudSource, loadCloudSites } from '../settings/cloud-sites';
+import { loadCredential, watchCredentials } from '../settings/credential';
 import {
   activeModelKey,
+  cloudModelName,
   readingSettings,
   PROVIDERS,
   isCloud,
@@ -49,7 +51,7 @@ import {
   type Settings,
   type TargetLanguage,
 } from '../settings/schema';
-import { loadApiKey, loadLocalModels, loadSettings, watchApiKey, watchSettings } from '../settings/storage';
+import { loadLocalModels, loadSettings, watchSettings } from '../settings/storage';
 import type { ChatPriority, ChatProvider } from '../providers/types';
 import { setUiLanguage, uiText } from '../i18n';
 import { promptVersionFor } from '../simplify/prompts';
@@ -127,14 +129,15 @@ export function providerOf(state: Pick<TabCards, 'provider'>): ProviderId {
 }
 
 /**
- * Whether a kept answer or phrase list (answerKey, phrasesKey) came from a
- * cloud model. Its first line names the provider and model; the page's own
- * words come after it. Anything not known to be made on this device counts as
- * cloud, so a Forget drops it.
+ * Whether a kept answer or phrase list (answerKey, phrasesKey) came from this
+ * cloud provider. Its first line names the provider and model; the page's own
+ * words come after it. Anything whose provider is not known counts too, so a
+ * Forget drops it.
  */
-export function isCloudKey(key: string): boolean {
+export function isKeyOf(provider: ProviderId, key: string): boolean {
   const run = key.split('\n')[0] ?? '';
-  return !PROVIDERS.some(({ id }) => !isCloud(id) && run.includes(`|${id}:`));
+  const from = PROVIDERS.find(({ id }) => run.includes(`|${id}:`))?.id;
+  return from === undefined || from === provider;
 }
 
 /** Phrases depend on the help language, the page language, the level, the model and the prompt, and on the simplified text. */
@@ -309,9 +312,9 @@ export async function keepAfterPanel(
 ): Promise<boolean> {
   const site = siteOf(url);
   if (!site) return false;
-  const [settings, sites] = await Promise.all([loadSettings(), loadCloudSites()]);
+  const settings = await loadSettings();
   if (!settings.pageHelp) return false;
-  if (!runsOnDevice(settings) && !sites.includes(site)) return false;
+  if (!runsOnDevice(settings) && !(await loadCloudSites(settings.provider)).includes(site)) return false;
   try {
     await startPageCards(tabId, url, language);
   } catch {
@@ -327,15 +330,16 @@ export function onTabRemoved(tabId: number): Promise<void> {
 }
 
 /**
- * After a Forget: the cloud help goes off on that site, and what the cloud
- * simplified there is dropped. The local model's work never left the computer.
+ * After a Forget: this cloud's help goes off on that site, and what it
+ * simplified there is dropped. The local model's work never left the computer,
+ * and another cloud has a yes of its own.
  */
-export async function onCloudSitesChanged(sites: string[]): Promise<void> {
+export async function onCloudSitesChanged(provider: ProviderId, sites: string[]): Promise<void> {
   const keep = <T>(answers: [string, T][]) => {
     const allowed = answersOfSites(answers, sites);
-    return answers.filter((entry) => !isCloudKey(entry[0]) || allowed.includes(entry));
+    return answers.filter((entry) => !isKeyOf(provider, entry[0]) || allowed.includes(entry));
   };
-  await stopPageCardsWhere((state) => isCloud(providerOf(state)) && !sites.includes(state.site));
+  await stopPageCardsWhere((state) => providerOf(state) === provider && !sites.includes(state.site));
   await atomically('pageCardAnswers', async () => {
     await answersItem.setValue(keep(await answersItem.getValue()));
     await phrasesItem.setValue(keep(await phrasesItem.getValue()));
@@ -474,7 +478,7 @@ const answering = new Map<string, Promise<string>>();
  */
 async function answerText(
   settings: ReadingSettings,
-  apiKey: string,
+  credential: string,
   site: string,
   text: string,
   priority: ChatPriority,
@@ -490,7 +494,7 @@ async function answerText(
   const provider: ChatProvider =
     usesBuiltInModel(settings)
       ? (options.createLocalProvider ?? createOffscreenProvider)(settings.localModel, settings.helpLanguage)
-      : (options.createProvider ?? createGuardedProvider)(settings, apiKey, { site, mayStillSend });
+      : (options.createProvider ?? createGuardedProvider)(settings, credential, { site, mayStillSend });
   const work = (async () => {
     const result = await (options.simplify ?? simplifyParagraph)(provider, text, {
       level: settings.level,
@@ -513,7 +517,7 @@ async function answerText(
 // --- Answering the page -----------------------------------------------------
 
 /**
- * Goes up with every change of the settings or the key. A request leaves only
+ * Goes up with every change of the settings, the key or the ChatGPT connection. A request leaves only
  * if nothing changed since it started (as in the side panel): an old key or
  * level is not used for it.
  */
@@ -528,7 +532,7 @@ export function watchForPageCards(): void {
     settingsVersion++;
     void onSettingsChanged(settings);
   });
-  watchApiKey(() => settingsVersion++);
+  watchCredentials(() => settingsVersion++);
 }
 
 /** Requests on their way. Chrome ends a background script that looks idle for 30 s, also in the middle of one. */
@@ -603,10 +607,11 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     }
     const text = textAt(state, index);
     if (text === undefined) return null;
-    const [stored, apiKey, sites] = await Promise.all([loadSettings(), loadApiKey(), loadCloudSites()]);
+    const stored = await loadSettings();
+    const [credential, sites] = await Promise.all([loadCredential(stored), loadCloudSites(stored.provider)]);
     setUiLanguage(stored.helpLanguage);
     const settings = readingSettings(stored, textLanguage(state, index, text, stored.readingLanguages));
-    return { state, text, settings, apiKey, sites };
+    return { state, text, settings, credential, sites };
   }
 
   async function pick(text: string): Promise<void> {
@@ -641,7 +646,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     const version = settingsVersion;
     const now = await current(index);
     if (!now) return;
-    const { state, text, settings, apiKey, sites } = now;
+    const { state, text, settings, credential, sites } = now;
     const local = runsOnDevice(settings);
     const t = uiText();
     const card = (content: CardContent) =>
@@ -656,7 +661,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
         card({ kind: 'not-simplified', reason: t.card.localMissing });
         return;
       }
-    } else if (apiKey === '' || settings.model === '') {
+    } else if (credential === '' || cloudModelName(settings) === '') {
       card({ kind: 'not-simplified', reason: t.card.cloudOnly });
       return;
     } else if (!sites.includes(state.site)) {
@@ -687,7 +692,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
 
     card({ kind: 'waiting' });
     try {
-      const simplified = await answerText(settings, apiKey, state.site, text, 'user', controller.signal, options, () =>
+      const simplified = await answerText(settings, credential, state.site, text, 'user', controller.signal, options, () =>
         !controller.signal.aborted && settingsVersion === version,
       );
       card(await done(settings, state.site, simplified));
@@ -697,7 +702,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
       card({
         kind: 'error',
         message: described?.message ?? t.card.settingsChangedText,
-        ...(described?.credits && { credits: true }),
+        ...(described?.link && { link: described.link }),
       });
     }
   }
@@ -715,8 +720,8 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
 
   /**
    * A click on a word in the card. A phrase found before opens at once; else the
-   * model is asked about the whole text, told which word was clicked (as in the
-   * side panel with the cloud model). The local model explains only the
+   * model is asked, as in the side panel: OpenRouter about the whole text, told
+   * which word was clicked, ChatGPT only about that word. The local model explains only the
    * clicked word, in English that Chrome translates, as in the side panel
    * (see explainLocalWord); Chrome also translates the clicked sentence.
    * With `original` the word was clicked in the original paragraph on the
@@ -727,11 +732,11 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     const version = settingsVersion;
     const now = await current(index);
     if (!now) return;
-    const { state, text: source, settings, apiKey, sites } = now;
+    const { state, text: source, settings, credential, sites } = now;
     const local = runsOnDevice(settings);
     if (local) {
       if (!(await loadLocalModels()).includes(settings.localModel)) return;
-    } else if (apiKey === '' || settings.model === '' || !sites.includes(state.site)) return;
+    } else if (credential === '' || cloudModelName(settings) === '' || !sites.includes(state.site)) return;
     const answer = (await answersItem.getValue()).find(([entry]) => entry === answerKey(settings, state.site, source));
     if (!answer) return;
     /** The simplified text the card shows. */
@@ -836,12 +841,12 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
           known,
         )
       : (options.analyze ?? analyzePhrases)(
-          (options.createProvider ?? createGuardedProvider)(settings, apiKey, {
+          (options.createProvider ?? createGuardedProvider)(settings, credential, {
             site: state.site,
             mayStillSend: () => !controller.signal.aborted && settingsVersion === version,
           }),
           text,
-          { ...asking, focus: word.start, promptVersion: phrasePromptVersionFor(settings.provider) },
+          { ...asking, focus: word.start, ...clickedRequestFor(settings.provider) },
           known,
         ).then((result) => result.phrases);
     lookups.set(key, lookup);

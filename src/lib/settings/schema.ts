@@ -2,6 +2,7 @@
 // Pure module: no browser APIs, so it can be unit-tested and reused by Node scripts.
 
 import { LOCAL_MODELS, isLocalModelId, type LocalModelId } from '../local/models';
+import { CHATGPT_MODEL, CHATGPT_MODEL_LABEL } from '../providers/chatgpt-model';
 import { uiText } from '../i18n';
 
 export const LEVELS = ['A2', 'B1', 'B2'] as const;
@@ -59,12 +60,13 @@ function browserLanguage(): string | undefined {
 
 export const PROVIDERS = [
   { id: 'webllm', label: 'On this device (free, private)' },
+  { id: 'chatgpt', label: 'ChatGPT (cloud, your own plan)' },
   { id: 'openrouter', label: 'OpenRouter (cloud, your own key)' },
 ] as const;
 export type ProviderId = (typeof PROVIDERS)[number]['id'];
 
 /** Whether the text leaves this computer. Every provider has to say so here. */
-const SENDS_TEXT_AWAY: Record<ProviderId, boolean> = { webllm: false, openrouter: true };
+const SENDS_TEXT_AWAY: Record<ProviderId, boolean> = { webllm: false, chatgpt: true, openrouter: true };
 
 /** Whether this provider is a cloud. An unknown one counts as cloud: the stricter rules then apply. */
 export function isCloud(providerId: string): boolean {
@@ -132,7 +134,7 @@ export interface Settings {
   provider: ProviderId;
   /** The model used when the provider is "webllm". */
   localModel: LocalModelId;
-  /** The cloud model, as the provider names it, for example "vendor/model-name". */
+  /** The OpenRouter model, as OpenRouter names it, for example "vendor/model-name". */
   model: string;
   /** Size of the text being read (not of the buttons around it). */
   textSize: TextSize;
@@ -218,31 +220,47 @@ export function hasErrors(errors: SettingsErrors): boolean {
 /** True when the extension has what it needs to call a model. */
 export function isSetupComplete(
   settings: Settings,
-  apiKey: string,
+  /** Of the chosen provider (see credential.ts). */
+  credential: string,
   downloadedModels: readonly LocalModelId[],
 ): boolean {
   if (usesBuiltInModel(settings)) return downloadedModels.includes(settings.localModel);
-  return apiKey.trim() !== '' && settings.model.trim() !== '';
+  return credential.trim() !== '' && cloudModelName(settings) !== '';
 }
 
 /**
  * Whether the reader already chose a model, so an incomplete setup goes on at
  * the step for that model instead of from the start: setup was finished
- * before, a model or a key is here, or the cloud was chosen. A model picked in
+ * before, a model, a key or a ChatGPT connection is here, or a cloud was chosen. A model picked in
  * Settings that is not downloaded yet, say, only needs its download.
  */
-export function setupGoesOn(settings: Settings, apiKey: string, downloadedModels: readonly LocalModelId[]): boolean {
-  return settings.readerTipSeen || downloadedModels.length > 0 || apiKey.trim() !== '' || !runsOnDevice(settings);
+export function setupGoesOn(
+  settings: Settings,
+  /** A cloud key or a ChatGPT connection is here, whichever provider is chosen. */
+  cloudReady: boolean,
+  downloadedModels: readonly LocalModelId[],
+): boolean {
+  return settings.readerTipSeen || downloadedModels.length > 0 || cloudReady || !runsOnDevice(settings);
 }
 
-/** The cloud provider, with the default model unless the reader picked one. */
+/** OpenRouter, with the default model unless the reader picked one. */
 export function withCloudDefaults(settings: Settings): Settings {
   return { ...settings, provider: 'openrouter', model: settings.model.trim() || DEFAULT_CLOUD_MODEL };
 }
 
 /** Names the provider and model in use; results from different ones never mix. */
 export function activeModelKey(settings: Settings): string {
-  return `${settings.provider}:${usesBuiltInModel(settings) ? settings.localModel : settings.model}`;
+  const model = usesBuiltInModel(settings)
+    ? settings.localModel
+    : settings.provider === 'chatgpt'
+      ? CHATGPT_MODEL
+      : settings.model;
+  return `${settings.provider}:${model}`;
+}
+
+/** The cloud model's name as the reader sees it; '' when none is chosen. */
+export function cloudModelName(settings: Pick<Settings, 'provider' | 'model'>): string {
+  return settings.provider === 'chatgpt' ? CHATGPT_MODEL_LABEL : settings.model.trim();
 }
 
 /** Settings as stored by a version before English: one reading language and one level. */

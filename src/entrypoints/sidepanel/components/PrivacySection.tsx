@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { listSiteAccess, removeSitePattern, watchSiteAccess } from '@/lib/extract/site-access';
 import { LOCAL_MODELS, formatGigabytes, type LocalModelId } from '@/lib/local/models';
+import { OPENAI_PRIVACY_URL } from '@/lib/providers/chatgpt-urls';
 import { cloudSiteLabel, forgetCloudSite } from '@/lib/settings/cloud-sites';
-import { runsOnDevice, type Settings } from '@/lib/settings/schema';
+import { cloudModelName, runsOnDevice, type Settings } from '@/lib/settings/schema';
 import { chromeTranslatorApi } from '@/lib/translate/chrome-translator';
 import { clearNotebook } from '@/lib/notebook/store';
 import { useCloudSites } from '../hooks/useCloudSites';
@@ -12,14 +13,21 @@ import { useUiText } from '../ui-text';
 interface PrivacySectionProps {
   /** The saved settings: this describes what happens now, not the unsaved form. */
   settings: Settings;
+  /** An OpenRouter key is here. */
   hasKey: boolean;
+  /** Connected with ChatGPT. */
+  hasChatGpt: boolean;
   localModels: LocalModelId[];
 }
 
 /** Where the text goes, what is kept in this browser, and which sites are allowed. */
-export function PrivacySection({ settings, hasKey, localModels }: PrivacySectionProps) {
+export function PrivacySection({ settings, hasKey, hasChatGpt, localModels }: PrivacySectionProps) {
   const t = useUiText();
-  const cloudSites = useCloudSites();
+  // Each cloud has its own list; the one in use is always shown, another only with sites in it.
+  const siteLists = [
+    { id: 'chatgpt', name: 'ChatGPT', sites: useCloudSites('chatgpt') ?? [] },
+    { id: 'openrouter', name: 'OpenRouter', sites: useCloudSites('openrouter') ?? [] },
+  ] as const;
   const readSites = useReadSites();
   const local = runsOnDevice(settings);
   const models = LOCAL_MODELS.filter((model) => localModels.includes(model.id));
@@ -32,9 +40,17 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
         <span className="field-label">{t.privacy.where}</span>
         {local ? (
           <p className="hint">{t.privacy.local(chromeTranslatorApi() !== null)}</p>
+        ) : settings.provider === 'chatgpt' ? (
+          <p className="hint">
+            {t.chatgpt.privacyWhere}
+            <a href={OPENAI_PRIVACY_URL} target="_blank" rel="noreferrer">
+              {t.privacy.policy}
+            </a>
+            {t.chatgpt.privacyWhereEnd}
+          </p>
         ) : (
           <p className="hint">
-            {t.privacy.cloud(settings.model || t.privacy.noModel)}
+            {t.privacy.cloud(cloudModelName(settings) || t.privacy.noModel)}
             <a href="https://openrouter.ai/privacy" target="_blank" rel="noreferrer">
               {t.privacy.policy}
             </a>
@@ -49,6 +65,7 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
         <ul className="privacy-list">
           <li>{t.privacy.keptSettings}</li>
           {hasKey && <li>{t.privacy.keptKey}</li>}
+          {hasChatGpt && <li>{t.chatgpt.privacyKept}</li>}
           <li>{t.privacy.keptSites}</li>
           <li>{t.privacy.keptNotebook}</li>
           {models.length > 0 && (
@@ -65,14 +82,19 @@ export function PrivacySection({ settings, hasKey, localModels }: PrivacySection
 
       <DeleteNotebook />
 
-      <SiteList
-        title={t.privacy.cloudSites}
-        empty={t.privacy.none}
-        sites={(cloudSites ?? []).map((site) => ({ id: site, label: cloudSiteLabel(site) }))}
-        onRemove={(site) => void forgetCloudSite(site)}
-        removeLabel={t.privacy.forget}
-        note={t.privacy.forgetNote}
-      />
+      {siteLists
+        .filter(({ id, sites }) => sites.length > 0 || id === (settings.provider === 'chatgpt' ? 'chatgpt' : 'openrouter'))
+        .map(({ id, name, sites }) => (
+          <SiteList
+            key={id}
+            title={t.privacy.cloudSites(name)}
+            empty={t.privacy.none}
+            sites={sites.map((site) => ({ id: site, label: cloudSiteLabel(site) }))}
+            onRemove={(site) => void forgetCloudSite(id, site)}
+            removeLabel={t.privacy.forget}
+            note={t.privacy.forgetNote}
+          />
+        ))}
       <SiteList
         title={t.privacy.readSites}
         empty={t.privacy.readSitesNone}

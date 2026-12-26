@@ -99,3 +99,11 @@ body {
 .launcher-spend .meter {
   width: 90px;
 }
+
+.launcher-plan {
+  text-align: right;
+}
+
+.launcher-plan a {
+  white-space: nowrap;
+}

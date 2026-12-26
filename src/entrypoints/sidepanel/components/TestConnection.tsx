@@ -1,56 +1,60 @@
 import { useState } from 'react';
 import { formatUsd } from '@/lib/budget/format';
 import { BudgetError } from '@/lib/budget/guard';
-import { describeProviderError } from '@/lib/providers/errors';
+import { describeProviderError, errorLink, type ErrorLink } from '@/lib/providers/errors';
 import { createGuardedProvider } from '@/lib/providers/guarded-provider';
 import { fetchOpenRouterKeyInfo, type OpenRouterKeyInfo } from '@/lib/providers/openrouter';
-import { ProviderError } from '@/lib/providers/types';
+import { ProviderError, type ProviderErrorKind } from '@/lib/providers/types';
 import type { Settings } from '@/lib/settings/schema';
 import { useUiText } from '../ui-text';
-import { CreditsLink } from './CreditsLink';
+import { ErrorHelpLink } from './ErrorHelpLink';
 
 interface TestConnectionProps {
   /** The values currently in the form, saved or not. */
   settings: Settings;
-  apiKey: string;
+  /** Of its provider (see settings/credential.ts). */
+  credential: string;
+  /** Under the button: what is sent. */
+  hint: string;
   disabled: boolean;
 }
 
 export type TestResult =
   | { kind: 'ok'; model: string; seconds: number; costUsd: number | undefined; keyInfo: OpenRouterKeyInfo | null }
-  /** credits: the account has no credit (HTTP 402). */
-  | { kind: 'error'; message: string; credits: boolean };
+  /** reason: the provider's error, when it is one. */
+  | { kind: 'error'; message: string; reason?: ProviderErrorKind; link?: ErrorLink };
 
-/** Sends one very short request with this key and model; within the monthly budget like any other. */
-export async function testConnection(settings: Settings, apiKey: string): Promise<TestResult> {
+/** Sends one very short request with these settings; within the limits like any other. */
+export async function testConnection(settings: Settings, credential: string): Promise<TestResult> {
   const started = performance.now();
   try {
-    const provider = createGuardedProvider(settings, apiKey.trim());
+    const provider = createGuardedProvider(settings, credential.trim());
     const result = await provider.chat([{ role: 'user', content: 'Reply with the single word OK.' }], {
       maxTokens: 16,
       temperature: 0,
     });
     const seconds = (performance.now() - started) / 1000;
-    const keyInfo = await fetchOpenRouterKeyInfo(apiKey.trim());
+    const keyInfo = settings.provider === 'openrouter' ? await fetchOpenRouterKeyInfo(credential.trim()) : null;
     return { kind: 'ok', model: result.model, seconds, costUsd: result.usage?.costUsd, keyInfo };
   } catch (error) {
     return {
       kind: 'error',
       message: errorMessage(error),
-      credits: error instanceof ProviderError && error.kind === 'credits',
+      reason: error instanceof ProviderError ? error.kind : undefined,
+      link: errorLink(error),
     };
   }
 }
 
 type TestState = { kind: 'idle' } | { kind: 'testing' } | TestResult;
 
-export function TestConnection({ settings, apiKey, disabled }: TestConnectionProps) {
+export function TestConnection({ settings, credential, hint, disabled }: TestConnectionProps) {
   const t = useUiText();
   const [state, setState] = useState<TestState>({ kind: 'idle' });
 
   async function handleTest() {
     setState({ kind: 'testing' });
-    setState(await testConnection(settings, apiKey));
+    setState(await testConnection(settings, credential));
   }
 
   return (
@@ -65,7 +69,7 @@ export function TestConnection({ settings, apiKey, disabled }: TestConnectionPro
           {state.kind === 'testing' ? t.test.testing : t.test.test}
         </button>
       </div>
-      <p className="hint">{t.test.hint}</p>
+      <p className="hint">{hint}</p>
 
       {state.kind === 'ok' && (
         <div className="notice" role="status">
@@ -81,7 +85,7 @@ export function TestConnection({ settings, apiKey, disabled }: TestConnectionPro
       {state.kind === 'error' && (
         <div className="notice error-notice" role="alert">
           <p>{state.message}</p>
-          {state.credits && <CreditsLink />}
+          {state.link && <ErrorHelpLink link={state.link} />}
         </div>
       )}
     </div>

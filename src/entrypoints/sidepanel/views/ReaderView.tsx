@@ -9,14 +9,18 @@ import { findTab, readPage } from '@/lib/extract/read-page';
 import { hasSiteAccess, removeSiteAccess, requestSiteAccess, siteMatchPattern } from '@/lib/extract/site-access';
 import { panelInFront, panelTabId } from '@/lib/panel-tab';
 import type { LocalModelId } from '@/lib/local/models';
+import { disconnectChatGpt, type ChatGptConnection } from '@/lib/providers/chatgpt-session';
+import { ERROR_LINKS, type ErrorLink } from '@/lib/providers/errors';
 import type { Article, ReadPageError } from '@/lib/extract/types';
 import {
+  cloudModelName,
   readingSettings,
   toolbarOpensWindow,
   runsOnDevice,
   usesBuiltInModel,
   type HelpLanguage,
   type PageLanguage,
+  type ProviderId,
   type ReadingSettings,
   type Settings,
 } from '@/lib/settings/schema';
@@ -27,7 +31,8 @@ import { rememberSiteLanguage } from '@/lib/settings/site-languages';
 import type { ParagraphState } from '@/lib/simplify/queue';
 import { GoogleTranslateLink } from '../components/GoogleTranslateLink';
 import { ReadableText } from '../components/ReadableText';
-import { CreditsLink } from '../components/CreditsLink';
+import { PlanNote } from '../components/ConnectChatGpt';
+import { ErrorHelpLink } from '../components/ErrorHelpLink';
 import { ReadyStep } from '../components/ReadyStep';
 import { SETUP_STEPS, SetupChoice } from '../components/SetupChoice';
 import { SlowNotice } from '../components/SlowNotice';
@@ -43,7 +48,11 @@ import { useUiText } from '../ui-text';
 
 interface ReaderViewProps {
   settings: Settings;
-  apiKey: string;
+  /** Of the chosen provider (see settings/credential.ts). */
+  credential: string;
+  /** A cloud key or a ChatGPT connection is here, whichever provider is chosen. */
+  cloudReady: boolean;
+  chatGpt: ChatGptConnection;
   localModels: LocalModelId[];
   setupComplete: boolean;
   onOpenSettings: () => void;
@@ -88,20 +97,36 @@ function errorMessage(t: UiText, error: ReadPageError, press: string): string {
   }
 }
 
-export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpenSettings, onPageLanguage }: ReaderViewProps) {
+export function ReaderView({
+  settings,
+  credential,
+  cloudReady,
+  chatGpt,
+  localModels,
+  setupComplete,
+  onOpenSettings,
+  onPageLanguage,
+}: ReaderViewProps) {
   const t = useUiText();
   const [state, setState] = useState<ReaderState>({ status: 'idle' });
   const article = state.status === 'ready' ? state.article : null;
   // In cloud mode nothing from a site is sent before the reader allowed that
   // site once. Pasted text is sent when the note next to the paste box said so,
   // and otherwise asked about: a provider change, here or in another window,
-  // must not send what was pasted to stay on this computer. A page without a
-  // web address is never sent.
-  const cloudSites = useCloudSites();
+  // must not send what was pasted to stay on this computer, or to go to another
+  // cloud. A page without a web address is never sent.
+  const cloudSites = useCloudSites(settings.provider);
   const cloud = !runsOnDevice(settings);
-  const [pasteAllowed, setPasteAllowed] = useState<Article | null>(null);
+  const [pasteAllowed, setPasteAllowed] = useState<{ article: Article; provider: ProviderId } | null>(null);
   const permission: CloudPermission | null =
-    cloud && article ? cloudPermission(article, cloudSites, pasteAllowed === article) : null;
+    cloud && article
+      ? cloudPermission(
+          article,
+          settings.provider,
+          cloudSites,
+          pasteAllowed?.article === article && pasteAllowed.provider === settings.provider,
+        )
+      : null;
   // Each page is simplified in the language its words are in, among the ones
   // the reader reads (see page-language.ts). A page clearly in another language
   // is shown as it is, until the reader asks for it anyway or picks a language
@@ -140,9 +165,9 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   const cloudAllowed = !cloud || permission === 'allowed';
   const askCloud = setupComplete && !wrongLanguage && typeof permission === 'object' ? (permission?.ask ?? null) : null;
   const cloudBlocked = setupComplete && !wrongLanguage && permission === 'never';
-  const simplification = useSimplification(article, reading, apiKey, setupComplete && cloudAllowed && !wrongLanguage, article !== null && anyway === article);
+  const simplification = useSimplification(article, reading, credential, setupComplete && cloudAllowed && !wrongLanguage, article !== null && anyway === article);
   const originals = useOriginals(article);
-  const phraseHelp = usePhraseHelp(simplification.provider, reading, article, apiKey);
+  const phraseHelp = usePhraseHelp(simplification.provider, reading, article, credential);
   const pageCards = usePageCards(
     article,
     simplification,
@@ -185,6 +210,8 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   if (!setupComplete) wentThroughSetup.current = true;
   const showReady = setupComplete && !settings.readerTipSeen;
   const showReader = settings.readerTipSeen;
+  // OpenAI does not accept this ChatGPT account: setup goes back to the choice between the ways.
+  const [chooseAgain, setChooseAgain] = useState(false);
 
   // The panel reads by itself: when it opens (a click on the toolbar button
   // opened it, and gave access to the tab), on another click on that button,
@@ -330,7 +357,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
         lang: '',
         blocks,
         // Only when the note with the cloud as destination was on screen.
-        pastedForCloud: setupComplete && !runsOnDevice(settings),
+        ...(setupComplete && !runsOnDevice(settings) && { pastedFor: settings.provider }),
       },
     });
     setPasteOpen(false);
@@ -339,19 +366,33 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
   return (
     <section className="view reader">
       {!setupComplete && (
-        <SetupChoice settings={settings} apiKey={apiKey} localModels={localModels} onOpenSettings={onOpenSettings} />
+        <SetupChoice
+          settings={settings}
+          cloudReady={cloudReady}
+          chatGpt={chatGpt}
+          localModels={localModels}
+          onOpenSettings={onOpenSettings}
+          chooseAgain={chooseAgain && !settings.readerTipSeen}
+        />
       )}
 
       {setupComplete && <SlowNotice settings={settings} onOpenSettings={onOpenSettings} />}
       {setupComplete && <SmallerModelOffer settings={settings} />}
       {setupComplete && usesBuiltInModel(settings) && <ElsewhereNotice model={settings.localModel} />}
 
+      {/* In setup its last step says this. */}
+      {setupComplete && showReader && settings.provider === 'chatgpt' && chatGpt.firstUse && <PlanNote closable />}
+
       {showReady && (
         <ReadyStep
           settings={settings}
-          apiKey={apiKey}
+          credential={credential}
           afterSetup={wentThroughSetup.current}
           step={{ n: SETUP_STEPS, total: SETUP_STEPS }}
+          onChooseOther={() => {
+            setChooseAgain(true);
+            void disconnectChatGpt();
+          }}
         />
       )}
 
@@ -436,6 +477,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           phraseHelp={phraseHelp}
           pageCards={pageCards}
           setupComplete={setupComplete}
+          localModel={localModels.includes(settings.localModel) ? settings.localModel : localModels[0]}
           askCloud={askCloud}
           cloudBlocked={cloudBlocked}
           textLanguage={textLanguage}
@@ -443,7 +485,7 @@ export function ReaderView({ settings, apiKey, localModels, setupComplete, onOpe
           leftPage={leftPage === state.article}
           press={press}
           onSimplifyAnyway={() => setAnyway(state.article)}
-          onAllowPaste={() => setPasteAllowed(state.article)}
+          onAllowPaste={() => setPasteAllowed({ article: state.article, provider: settings.provider })}
           onReadPage={() => void handleReadPage('asked')}
           onPaste={() => setPasteOpen(true)}
         />
@@ -468,7 +510,7 @@ function articleText(article: Article): string {
 /** Said next to the paste box, so nobody pastes private text without knowing where it goes. */
 function pasteDestination(t: UiText, settings: Settings): string {
   if (runsOnDevice(settings)) return t.paste.staysHere;
-  return t.paste.goesToCloud(settings.model);
+  return settings.provider === 'chatgpt' ? t.chatgpt.pasteGoes : t.paste.goesToCloud(settings.model);
 }
 
 function ArticleView({
@@ -489,9 +531,12 @@ function ArticleView({
   onReadPage,
   onPaste,
   setupComplete,
+  localModel,
 }: {
   article: Article;
   setupComplete: boolean;
+  /** A local model that is here already, to go on with when the cloud stops. */
+  localModel: LocalModelId | undefined;
   settings: ReadingSettings;
   simplification: Simplification;
   originals: Originals;
@@ -629,7 +674,7 @@ function ArticleView({
             <p>
               {t.article.infoCloud(
                 provider.label,
-                settings.model,
+                cloudModelName(settings),
                 simplification.sent.characters.toLocaleString(settings.helpLanguage),
                 simplification.sent.requests,
               )}
@@ -678,7 +723,7 @@ function ArticleView({
             <p>{t.article.noSite}</p>
           </div>
         )}
-        {provider && paragraphs > 0 && <SimplifyProblems simplification={simplification} counts={counts} />}
+        {provider && paragraphs > 0 && <SimplifyProblems simplification={simplification} counts={counts} localModel={localModel} />}
       </header>
 
       <div ref={bodyRef}>
@@ -845,11 +890,18 @@ function CloudConsent({ site, settings, paragraphs }: { site: string; settings: 
   return (
     <div className="notice cloud-consent" role="region" aria-label={t.consent.region}>
       <p>
-        {t.consent.site(label)}
-        <strong>{settings.model}</strong>. {t.consent.thisPage(paragraphs)}
+        {settings.provider === 'chatgpt' ? (
+          t.chatgpt.consentSite(label)
+        ) : (
+          <>
+            {t.consent.site(label)}
+            <strong>{settings.model}</strong>.{' '}
+          </>
+        )}
+        {t.consent.thisPage(paragraphs)}
       </p>
       <div className="consent-actions">
-        <button type="button" className="button" onClick={() => void allowCloudSite(site)}>
+        <button type="button" className="button" onClick={() => void allowCloudSite(settings.provider, site)}>
           {t.consent.allow(label)}
         </button>
       </div>
@@ -863,11 +915,15 @@ function PasteConsent({ settings, onAllow }: { settings: Settings; onAllow: () =
   const t = useUiText();
   return (
     <div className="notice cloud-consent" role="region" aria-label={t.consent.region}>
-      <p>
-        {t.consent.paste}
-        <strong>{settings.model}</strong>
-        {t.consent.pasteEnd}
-      </p>
+      {settings.provider === 'chatgpt' ? (
+        <p>{t.chatgpt.consentPaste}</p>
+      ) : (
+        <p>
+          {t.consent.paste}
+          <strong>{settings.model}</strong>
+          {t.consent.pasteEnd}
+        </p>
+      )}
       <div className="consent-actions">
         <button type="button" className="button" onClick={onAllow}>
           {t.consent.sendThis}
@@ -927,30 +983,67 @@ interface StateCounts {
   done: number;
   error: number;
   pending: number;
-  /** A failure was for lack of credit on the cloud account. */
-  credits: boolean;
+  /** Where the reader can do something about a failure: no credit, or the plan's limit. */
+  link?: ErrorLink;
 }
 
 function countStates({ states, indices }: Simplification): StateCounts {
-  const counts = { done: 0, error: 0, pending: 0, credits: false };
+  const counts: StateCounts = { done: 0, error: 0, pending: 0 };
   for (const index of indices) {
     const state = states[index];
     if (state?.status === 'done') counts.done++;
     else if (state?.status === 'error') {
       counts.error++;
-      if (state.credits) counts.credits = true;
+      if (state.link) counts.link = state.link;
     } else counts.pending++;
   }
   return counts;
 }
 
 /** What the reader must see or can act on: failed paragraphs and a model that is still loading. */
-function SimplifyProblems({ simplification, counts }: { simplification: Simplification; counts: StateCounts }) {
+function SimplifyProblems({
+  simplification,
+  counts,
+  localModel,
+}: {
+  simplification: Simplification;
+  counts: StateCounts;
+  localModel: LocalModelId | undefined;
+}) {
   const t = useUiText();
   const { retryFailed } = simplification;
   const engine = useEngineStatus();
   if (counts.error === 0 && !(counts.pending > 0 && (engine.kind === 'loading' || engine.kind === 'preparing'))) {
     return null;
+  }
+
+  // ReadDial never goes on with OpenRouter by itself: that costs money and sends the text elsewhere.
+  if (counts.error > 0 && counts.link === 'usage') {
+    return (
+      <div className="notice error-notice" role="alert">
+        <p>
+          <strong>{t.chatgpt.limit}</strong>
+          {t.chatgpt.limitWhat}
+        </p>
+        <div className="notice-actions">
+          <a className="button" href={ERROR_LINKS.usage.url} target="_blank" rel="noreferrer">
+            {t.chatgpt.manageUsage} ↗
+          </a>
+          <button type="button" className="button secondary" onClick={retryFailed}>
+            {t.article.tryAgain}
+          </button>
+          {localModel && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => void updateSettings({ provider: 'webllm', localModel })}
+            >
+              {t.chatgpt.goOnLocal}
+            </button>
+          )}
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -963,7 +1056,7 @@ function SimplifyProblems({ simplification, counts }: { simplification: Simplifi
           </button>
         </p>
       )}
-      {counts.credits && <CreditsLink />}
+      {counts.link && <ErrorHelpLink link={counts.link} />}
       {counts.pending > 0 && engine.kind === 'loading' && (
         <p className="hint">{t.article.loadingModel(Math.round(engine.progress * 100))}</p>
       )}
@@ -1088,12 +1181,17 @@ export function SimplifiedParagraph({
     case 'error':
       return (
         <div className="paragraph-error">
-          <div className="notice error-notice">
-            <p>{state.message}</p>
-            <button type="button" className="button secondary" onClick={onRetry}>
-              {t.paragraph.retry}
-            </button>
-          </div>
+          {state.link === 'usage' ? (
+            // The plan's limit stops every paragraph at once: one notice above them all says it.
+            <p className="original-label">{t.paragraph.original}</p>
+          ) : (
+            <div className="notice error-notice">
+              <p>{state.message}</p>
+              <button type="button" className="button secondary" onClick={onRetry}>
+                {t.paragraph.retry}
+              </button>
+            </div>
+          )}
           <p className="article-paragraph original-text" lang={originalLang}>
             {original}
           </p>

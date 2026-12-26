@@ -41,7 +41,7 @@ async function show(settings: Partial<Settings> = {}): Promise<Rendered> {
   const page = await render(
     createElement(UiTextProvider, {
       language: 'en',
-      children: createElement(ReaderView, { settings: all, apiKey: '', localModels: [], setupComplete: true, onOpenSettings: () => {} }),
+      children: createElement(ReaderView, { settings: all, credential: '', cloudReady: false, chatGpt: { id: '', ended: false, firstUse: false }, localModels: [], setupComplete: true, onOpenSettings: () => {} }),
     }),
   );
   await wait(0);

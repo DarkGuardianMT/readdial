@@ -5,6 +5,7 @@
 // it never appears in a setting, a log line or an error message here.
 
 import { uiText } from '../i18n';
+import { CHATGPT_MODEL } from './chatgpt-model';
 import { errorKindForStatus } from './openai-compatible';
 import {
   ProviderError,
@@ -16,14 +17,6 @@ import {
 } from './types';
 
 export const OPENAI_API_URL = 'https://api.openai.com/v1';
-
-/**
- * Measured 2026-12-26 (reports/2026-12-26-chatgpt-plani-olcumu.md): with its
- * own prompts and no thinking, as faithful as the larger models on the dev set, a
- * paragraph in about 2.5 seconds, and about a tenth of the plan usage.
- */
-export const CHATGPT_MODEL = 'gpt-6-luna';
-export const CHATGPT_MODEL_LABEL = 'GPT-6 Luna';
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 /** The plan refuses a token limit, so an answer that runs on is cut off here. Generous: a token is about 4 characters. */
@@ -46,6 +39,7 @@ export function createChatGptProvider(config: ChatGptConfig): ChatProvider {
     id: 'chatgpt',
     label: 'OpenAI',
     sendsTextOffDevice: true,
+    paidByPlan: true,
 
     async chat(messages: ChatMessage[], options: ChatOptions = {}): Promise<ChatResult> {
       const timeout = AbortSignal.timeout(config.timeoutMs ?? DEFAULT_TIMEOUT_MS);
@@ -54,16 +48,18 @@ export function createChatGptProvider(config: ChatGptConfig): ChatProvider {
       const maxChars = options.maxTokens === undefined ? Infinity : options.maxTokens * CHARS_PER_TOKEN;
 
       const post = async (token: string): Promise<Response> => {
-        // Renewing the token can take a moment; the reader may have stopped meanwhile.
+        // Renewing the token can take a moment; the reader may have stopped, or
+        // forgotten the site, meanwhile.
         signal.throwIfAborted();
-        return fetchFn(`${OPENAI_API_URL}/responses`, {
+        const leave = options.leave ?? ((request) => request());
+        return leave(() => fetchFn(`${OPENAI_API_URL}/responses`, {
           method: 'POST',
           // Only the token says who asks; no cookies of a signed-in OpenAI page.
           credentials: 'omit',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body,
           signal,
-        });
+        }));
       };
 
       try {
@@ -78,6 +74,8 @@ export function createChatGptProvider(config: ChatGptConfig): ChatProvider {
         if (error instanceof ProviderError) throw error;
         if (options.signal?.aborted) throw new ProviderError('aborted', uiText().details.cancelled);
         if (timeout.aborted) throw new ProviderError('timeout', uiText().details.tookTooLong);
+        // The reader's yes was gone (see leave): nothing was sent.
+        if (error instanceof DOMException && error.name === 'AbortError') throw error;
         throw new ProviderError('network', uiText().details.couldNotReach('OpenAI'));
       }
     },

@@ -65,7 +65,8 @@ export interface Simplification {
 export function useSimplification(
   article: Article | null,
   settings: ReadingSettings,
-  apiKey: string,
+  /** Of the chosen provider (see settings/credential.ts). */
+  credential: string,
   enabled: boolean,
   /** The reader chose "Simplify anyway": texts picked on the page are not checked for their language either. */
   anyLanguage = false,
@@ -108,12 +109,12 @@ export function useSimplification(
 
   // Read again right before each request leaves the device: a Forget, or
   // another provider or key, stops requests that are already on their way.
-  const sending = { enabled, article, model: activeModelKey(settings), apiKey, limits: settings.limits };
+  const sending = { enabled, article, model: activeModelKey(settings), credential, limits: settings.limits };
   const sendingRef = useRef(sending);
   sendingRef.current = sending;
   const mayStillSend = () => {
     const now = sendingRef.current;
-    return now.enabled && now.article === article && now.model === sending.model && now.apiKey === apiKey;
+    return now.enabled && now.article === article && now.model === sending.model && now.credential === credential;
   };
 
   const source = article ? cloudSource(article) : null;
@@ -121,7 +122,7 @@ export function useSimplification(
   // Rebuilt on every render, so a new key or new limits apply at once,
   // also to retries of a queue that is already running.
   const provider = enabled
-    ? createGuardedProvider(settings, apiKey, {
+    ? createGuardedProvider(settings, credential, {
         onSend: countSent,
         mayStillSend,
         // A paragraph can take a second request: a limit changed in between counts for it.
@@ -148,7 +149,7 @@ export function useSimplification(
   const concurrency = runsOnDevice(settings) ? 1 : SIMPLIFY_CONCURRENCY;
   // Another key starts over what is not finished: requests with the old key
   // stop, and paragraphs that key could not do get a new try. A local model has no key.
-  const runApiKey = runsOnDevice(settings) ? '' : apiKey;
+  const runCredential = runsOnDevice(settings) ? '' : credential;
 
   const picksOf = (forArticle: Article): string[] => {
     let picks = picksRef.current.get(forArticle);
@@ -248,7 +249,7 @@ export function useSimplification(
     // Another level or model while a picked text's card is open: that one again, the other picks when opened.
     if (focusRef.current.article === article && focusRef.current.index !== null) simplifyPick(focusRef.current.index);
     return () => queue.cancel();
-  }, [article, runKey, runApiKey, indices, level, language, concurrency, promptVersion, site, ahead]);
+  }, [article, runKey, runCredential, indices, level, language, concurrency, promptVersion, site, ahead]);
 
   useEffect(() => {
     if (held) queueRef.current?.pause();

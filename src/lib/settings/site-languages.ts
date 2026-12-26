@@ -9,7 +9,7 @@ import { browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
 import { siteMatchPattern } from '../extract/site-access';
 import { atomically } from './atomic';
-import { loadCloudSites } from './cloud-sites';
+import { loadAllCloudSites } from './cloud-sites';
 import { isPageLanguage, type PageLanguage } from './schema';
 
 /** Site ("https://www.nos.nl") → its language, oldest first. */
@@ -34,12 +34,12 @@ async function isAllowed(site: string, cloudSites: readonly string[]): Promise<b
 export async function siteLanguage(site: string): Promise<PageLanguage | null> {
   const known = (await siteLanguagesItem.getValue())[site];
   if (!isPageLanguage(known)) return null;
-  return (await isAllowed(site, await loadCloudSites())) ? known : null;
+  return (await isAllowed(site, await loadAllCloudSites())) ? known : null;
 }
 
 /** Remembers the language a page of an allowed site was clearly in; other sites are not kept. */
 export async function rememberSiteLanguage(site: string, language: PageLanguage): Promise<void> {
-  if (!(await isAllowed(site, await loadCloudSites()))) return;
+  if (!(await isAllowed(site, await loadAllCloudSites()))) return;
   await atomically('siteLanguages', async () => {
     const all = await siteLanguagesItem.getValue();
     if (all[site] === language) return;
@@ -50,7 +50,7 @@ export async function rememberSiteLanguage(site: string, language: PageLanguage)
 
 /** Drops the languages of sites that are no longer allowed: after Forget or Remove. */
 export async function pruneSiteLanguages(): Promise<void> {
-  const cloudSites = await loadCloudSites();
+  const cloudSites = await loadAllCloudSites();
   await atomically('siteLanguages', async () => {
     const all = Object.entries(await siteLanguagesItem.getValue());
     const kept: [string, PageLanguage][] = [];

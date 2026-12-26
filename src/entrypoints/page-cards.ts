@@ -14,7 +14,7 @@ import { browser, type Browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 import { INTERACTIVE, pickableElement, pickedText, textElements } from '@/lib/page-cards/elements';
 import { googleTranslateTitle, googleTranslateUrl, translatesTo } from '@/lib/translate/google-link';
-import { OPENROUTER_CREDITS_URL } from '@/lib/providers/openrouter-urls';
+import { ERROR_LINKS } from '@/lib/providers/errors';
 import { setUiLanguage, uiText } from '@/lib/i18n';
 import { TEXT_SCALE, type PageLanguage, type Settings, type Theme } from '@/lib/settings/schema';
 import { loadSettings, watchSettings } from '@/lib/settings/storage';
@@ -504,13 +504,14 @@ export default defineUnlistedScript(() => {
       }
       case 'error': {
         body.append(paragraph(content.message, 'muted'));
-        if (content.credits) {
+        if (content.link) {
+          const { url, label } = ERROR_LINKS[content.link];
           const link = document.createElement('a');
           link.className = 'credit-link';
-          link.href = OPENROUTER_CREDITS_URL;
+          link.href = url;
           link.target = '_blank';
           link.rel = 'noreferrer';
-          link.textContent = `${uiText().connect.addCredit} ↗`;
+          link.textContent = `${label(uiText())} ↗`;
           body.append(link);
         }
         const retry = document.createElement('button');

@@ -117,7 +117,7 @@ export const tr: UiText = {
     allow: (site) => `${site} için izin ver`,
     siteHint: (site) =>
       `ReadDial ${site} için bir daha sormaz: bu panel açıkken orada açtığın sonraki haberler kendiliğinden gönderilebilir. Ayarlar → Gizlilik izin verdiğin siteleri listeler. O zamana kadar orijinal metni okursun.`,
-    paste: 'Bu metni bulut modeli kurulmadan önce yapıştırdın, bu yüzden hiçbir parçası OpenRouter’a gönderilmedi. Gönderirsen OpenRouter onu sadeleştirmek ve ifadeleri açıklamak için şu modele verir: ',
+    paste: 'Bu metni OpenRouter seçilmeden önce yapıştırdın, bu yüzden hiçbir parçası oraya gönderilmedi. Gönderirsen OpenRouter onu sadeleştirmek ve ifadeleri açıklamak için şu modele verir: ',
     pasteEnd: '.',
     sendThis: 'Bu metni gönder',
     pasteHint: 'Bu izin sadece bu metin için. O zamana kadar orijinali okursun.',
@@ -232,7 +232,7 @@ export const tr: UiText = {
     prepareCloud: 'OpenRouter’a bağlan',
     localMissing: (model) => `${model} modelini seçtin ama henüz bu bilgisayarda değil. O zamana kadar orijinal metni okursun.`,
     goOnWith: (model) => `${model} ile devam et`,
-    cloudMissing: 'Bulutu seçtin ama OpenRouter henüz bağlı değil. O zamana kadar orijinal metni okursun.',
+    cloudMissing: 'OpenRouter’ı seçtin ama henüz bağlı değil. O zamana kadar orijinal metni okursun.',
     title: 'ReadDial metni nasıl sadeleştirsin?',
     local: 'Bu bilgisayarda',
     localCannot: (reason) => `${reason} Bunun yerine bir bulut modeli kullan.`,
@@ -248,16 +248,20 @@ export const tr: UiText = {
     probablyBest: 'Büyük ihtimalle en iyisi',
     useInstead: (model, current) => `${current} yerine ${model} kullan`,
     guess: 'Bu bir tahmin. Model çalışmaya başlayınca okuma yavaşsa ReadDial söyler.',
-    cloud: 'Bulutta',
-    cloudText: 'Daha iyi sonuç verir ve çoğu bilgisayarda daha hızlıdır. Okuduğun paragraflar OpenRouter’a gönderilir.',
-    cloudWhat: 'OpenRouter, yapay zekâ modellerini tek hesapla kullandıran bir site; hesabı orada açarsın.',
-    cloudCost: 'Ücretlidir: OpenRouter’a kredi yüklersin (en az 5 $). Bir haber genelde 1 sentten az tutar.',
+    chatgpt: 'ChatGPT aboneliğinle',
+    chatgptText: 'ChatGPT aboneliğin varsa ek ücret ödemezsin. Yerel modelden daha iyi sonuç verir.',
+    chatgptWhat: 'Okuduğun paragraflar OpenAI’a gönderilir ve ChatGPT planının kullanım sınırından düşer.',
+    openrouter: 'OpenRouter ile',
+    openrouterText: 'Aboneliğin yoksa: kullandığın kadar ödersin (en az 5 $ kredi). Bir haber genelde 1 sentten az tutar.',
+    openrouterWhat: 'Okuduğun paragraflar OpenRouter’a gönderilir.',
     cloudIntro:
       'OpenRouter, yapay zekâ modellerini tek hesapla kullandıran bir site. ReadDial ondan bu tarayıcı için bir anahtar alır; anahtar sadece bu tarayıcıda durur.',
     cloudIntroCost:
       'Varsayılan model (Gemma 4) ücretli: hesabında kredi olmalı (en az 5 $). Bir haber genelde 1 sentten az tutar.',
     haveKey: 'Anahtarın var mı?',
     pasteInSettings: 'Ayarlar’a yapıştır',
+    prepareChatGpt: 'ChatGPT’ye bağlan',
+    chatgptMissing: 'ChatGPT’yi seçtin ama henüz bağlı değil. O zamana kadar orijinal metni okursun.',
     later: 'Bunu sonra Ayarlar’da değiştirebilirsin. Orijinal metni okumak için model gerekmez.',
   },
 
@@ -393,6 +397,47 @@ export const tr: UiText = {
   },
 
   chatgpt: {
+    intro:
+      'OpenAI’ın sayfasında giriş yap ve ReadDial’ın ChatGPT planını kullanmasına izin ver. ReadDial şifreni görmez; giriş anahtarı sadece bu tarayıcıda durur.',
+    chromeAsks: 'Önce Chrome, OpenAI adreslerine erişim için izin sorar.',
+    whatGoes:
+      'OpenAI’a sadece sadeleşen paragraflar ve sorduğun kelimeler gider. Orada OpenAI’ın kuralları ve ChatGPT’deki veri ayarın geçerlidir. ',
+    privacy: 'Gizlilik',
+    waiting: 'Açılan sekmede girişi bitir. Sonra bu panel kendiliğinden devam eder.',
+    openAgain: 'Sayfayı yeniden aç',
+    ended: 'ChatGPT bağlantısı kesildi.',
+    endedHow: ' Devam etmek için yeniden giriş yap.',
+    refused: 'OpenAI bu hesapla kullanıma izin vermiyor.',
+    refusedWhy: ' Planın, bölgen ya da iş hesabının ayarı buna kapalı olabilir. Başka bir yol seç.',
+    chooseOther: 'Başka yol seç',
+    using: 'ChatGPT planını kullanıyorsun.',
+    usingWhat: ' ReadDial’ın istekleri planının kullanım sınırından düşer.',
+    gotIt: 'Tamam',
+    manageUsage: 'Kullanımı yönet',
+    testing: 'Bağlantı deneniyor…',
+    limit: 'ChatGPT kullanım sınırına ulaştın.',
+    limitWhat: ' ReadDial durdu; hazır paragraflar kalır, ötekilerin orijinali görünür.',
+    goOnLocal: 'Bu bilgisayardaki modelle devam et',
+    connected: 'ChatGPT’ye bağlı',
+    model: (model, requests) =>
+      `Model: ${model}. Ek ücret yok; istekler ChatGPT planının kullanım sınırından düşer. Bu ay ReadDial’dan ${requests} istek gitti.`,
+    notConnected: 'Ek ücret yok; istekler ChatGPT planının kullanım sınırından düşer. ReadDial şifreni görmez.',
+    disconnect: 'Bağlantıyı kes',
+    disconnectedHereOnly:
+      'Bağlantı burada kesildi. OpenAI bunu onaylamadı; istersen ReadDial’ı ChatGPT ayarlarından da kaldır.',
+    testHint: 'Çok kısa bir istek gönderir.',
+    plan: 'ChatGPT planı · ',
+    pasteGoes: 'Yapıştırdığın metin sadeleştirmek ve ifadeleri açıklamak için OpenAI’a gönderilir ve ChatGPT planının kullanım sınırından düşer.',
+    consentSite: (site) =>
+      `${site} sitesindeki paragraflar OpenAI’a gönderilecek ve ChatGPT planının kullanım sınırından düşecek. `,
+    consentClicked: (site) =>
+      `${site} sitesinde tıkladığın metinler OpenAI’a gönderilecek ve ChatGPT planının kullanım sınırından düşecek.`,
+    consentPaste:
+      'Bu metni ChatGPT seçilmeden önce yapıştırdın, bu yüzden hiçbir parçası OpenAI’a gönderilmedi. Gönderirsen OpenAI onu sadeleştirir ve ifadeleri açıklar; planının kullanım sınırından düşer.',
+    privacyWhere:
+      'ReadDial’ın sadeleştirdiği paragraflar ve sorduğun kelimeler OpenAI’a gider. ReadDial her site için ilki gönderilmeden önce bir kez sorar; sonra panel açıkken o sitede açtığın haberler kendiliğinden gönderilebilir. ChatGPT seçiliyken yapıştırdığın metin sorulmadan gönderilir; yapıştırma kutusunun üstündeki not bunu söyler. Ondan önce yapıştırdığın metin için önce sorulur. Orada ne olduğunu OpenAI’ın ',
+    privacyWhereEnd: ' ve ChatGPT’deki veri ayarın belirler. ReadDial’ın kendi sunucusu yoktur.',
+    privacyKept: 'ChatGPT giriş anahtarın. Sadece OpenAI’a gönderilir ve Google hesabına asla eşitlenmez.',
     finishing: 'Giriş tamamlanıyor…',
     finished: 'ChatGPT’ye bağlandı. Bu sekmeyi kapatıp ReadDial yan panelini açabilirsin.',
     failed: {
@@ -436,13 +481,13 @@ export const tr: UiText = {
       'Kelime defterin: baktığın her ifade, anlamı, cümleleri ve her cümlenin geçtiği site (haberin adresi değil). Bu bilgisayardan hiç çıkmaz. Tek kelimeyi defterde, hepsini burada silebilirsin.',
     keptModels: (_count, list) => `Yerel model: ${list}. Model bölümünden kaldırabilirsin.`,
     notSaved:
-      'Kelime defteri dışında ReadDial okuduğun sayfaları kaydetmez. Cevaplar Chrome kapanana kadar sadece bellekte kalır, diske yazılmaz: en çok son 200 cevap, her biri sitesiyle; böylece panel kapanınca da sayfadaki kartlar onları gösterir. Unut, o site için bulutun yaptıklarını siler. OpenRouter’a veya Google’a gönderdiklerin onların kurallarına göre saklanır.',
+      'Kelime defteri dışında ReadDial okuduğun sayfaları kaydetmez. Cevaplar Chrome kapanana kadar sadece bellekte kalır, diske yazılmaz: en çok son 200 cevap, her biri sitesiyle; böylece panel kapanınca da sayfadaki kartlar onları gösterir. Unut, o site için bulutun yaptıklarını siler. OpenRouter’a, OpenAI’a veya Google’a gönderdiklerin onların kurallarına göre saklanır.',
     deleteNotebook: 'Defteri sil',
     deleteNotebookAsk: (count) => `Defterdeki ${count} kelimenin hepsi silinsin mi? Bu geri alınamaz.`,
     deleteNotebookYes: 'Evet, sil',
     cancel: 'Vazgeç',
     notebookEmpty: 'Defter boş.',
-    cloudSites: 'Metni buluta göndermesine izin verilen siteler',
+    cloudSites: (cloud) => `${cloud}: metin göndermesine izin verdiğin siteler`,
     none: 'Henüz yok.',
     forget: 'Unut',
     forgetNote: 'Unut, yeni istekleri bütün pencerelerde hemen durdurur. Önceden gönderilen metin geri alınamaz.',
@@ -560,6 +605,7 @@ export const tr: UiText = {
 
   providers: {
     webllm: 'Bu bilgisayarda (ücretsiz, gizli)',
+    chatgpt: 'ChatGPT (bulut, kendi aboneliğin)',
     openrouter: 'OpenRouter (bulut, kendi anahtarın)',
   },
 

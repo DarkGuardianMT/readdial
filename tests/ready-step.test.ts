@@ -15,11 +15,11 @@ vi.mock('@/lib/providers/openrouter', () => ({ fetchOpenRouterKeyInfo: async () 
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 
-function show(settings: Settings, afterSetup: boolean) {
+function show(settings: Settings, afterSetup: boolean, onChooseOther = () => {}) {
   return render(
     createElement(UiTextProvider, {
       language: 'en',
-      children: createElement(ReadyStep, { settings, apiKey: 'sk-test', afterSetup, step: { n: 4, total: 4 } }),
+      children: createElement(ReadyStep, { settings, credential: 'sk-test', afterSetup, step: { n: 4, total: 4 }, onChooseOther }),
     }),
   );
 }
@@ -63,6 +63,30 @@ describe('the last step of setup', () => {
     await settle();
     expect(page.container.textContent).toContain('Connected to OpenRouter; a test request worked (google/gemma-4-31b-it');
     expect(page.container.querySelector('a.credit-link')).toBeNull();
+  });
+
+  it('says that the ChatGPT plan is used, and nothing about keys or credit', async () => {
+    chat.mockResolvedValue({ text: 'OK', model: 'gpt-6-luna' });
+    const page = await show({ ...DEFAULT_SETTINGS, provider: 'chatgpt' }, true);
+    await settle();
+    expect(chat).toHaveBeenCalledTimes(1);
+    const text = page.container.textContent ?? '';
+    expect(text).toContain('You are using your ChatGPT plan.');
+    expect(text).not.toContain('OpenRouter');
+    expect(page.container.querySelector('a.credit-link')?.getAttribute('href')).toBe('https://chatgpt.com/settings/usage');
+  });
+
+  it('goes back to the choice when OpenAI does not allow this account', async () => {
+    chat.mockRejectedValue(new ProviderError('plan-refused', 'x'));
+    const chooseOther = vi.fn();
+    const page = await show({ ...DEFAULT_SETTINGS, provider: 'chatgpt' }, true, chooseOther);
+    await settle();
+    expect(page.container.textContent).toContain('Step 3 of 4');
+    expect(page.container.textContent).toContain('OpenAI does not allow this with your account.');
+    const buttons = [...page.container.querySelectorAll('button')];
+    expect(buttons.map((button) => button.textContent)).toEqual(['Choose another way']);
+    await click(buttons[0] as unknown as Element);
+    expect(chooseOther).toHaveBeenCalled();
   });
 
   it('sends nothing and has no step number for a reader who set up before this step existed', async () => {

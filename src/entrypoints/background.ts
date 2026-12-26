@@ -15,14 +15,13 @@ import { OFFSCREEN_IDLE, OFFSCREEN_OPEN, PANEL_USES_MODEL } from '@/lib/local/of
 import { LOCAL_READ, LOCAL_WARM, isLocalReadMessage } from '@/lib/page-cards/protocol';
 import { onlyTabPanels, openTabPanel } from '@/lib/panel-tab';
 import { onSignInTabRemoved } from '@/lib/providers/chatgpt-connect';
-import { watchCloudSites } from '@/lib/settings/cloud-sites';
+import { CLOUDS_WITH_SITES, watchCloudSites } from '@/lib/settings/cloud-sites';
+import { loadCredential, watchCredentials } from '@/lib/settings/credential';
 import { pruneSiteLanguages } from '@/lib/settings/site-languages';
 import { isSetupComplete, toolbarOpensWindow, usesBuiltInModel } from '@/lib/settings/schema';
 import {
-  loadApiKey,
   loadLocalModels,
   loadSettings,
-  watchApiKey,
   watchLocalModels,
   watchSettings,
 } from '@/lib/settings/storage';
@@ -40,8 +39,8 @@ const WELCOME = '/welcome.html';
  * this script starts.
  */
 async function applyToolbar(): Promise<void> {
-  const [settings, apiKey, localModels] = await Promise.all([loadSettings(), loadApiKey(), loadLocalModels()]);
-  const small = toolbarOpensWindow(settings, isSetupComplete(settings, apiKey, localModels));
+  const [settings, localModels] = await Promise.all([loadSettings(), loadLocalModels()]);
+  const small = toolbarOpensWindow(settings, isSetupComplete(settings, await loadCredential(settings), localModels));
   await browser.action.setPopup({ popup: small ? LAUNCHER : '' });
 }
 
@@ -69,7 +68,7 @@ export default defineBackground(() => {
   const toolbar = () => void applyToolbar().catch((error: unknown) => console.error('Could not set the toolbar button', error));
   toolbar();
   watchSettings(toolbar);
-  watchApiKey(toolbar);
+  watchCredentials(toolbar);
   watchLocalModels(toolbar);
 
   // Only when the toolbar button has no small window.
@@ -87,11 +86,13 @@ export default defineBackground(() => {
 
   // Help on the page without the side panel (src/lib/page-cards/background-cards.ts).
   watchForPageCards();
-  watchCloudSites((sites) => {
-    void onCloudSitesChanged(sites);
-    // A forgotten site's language goes with it (src/lib/settings/site-languages.ts).
-    void pruneSiteLanguages();
-  });
+  for (const provider of CLOUDS_WITH_SITES) {
+    watchCloudSites(provider, (sites) => {
+      void onCloudSitesChanged(provider, sites);
+      // A forgotten site's language goes with it (src/lib/settings/site-languages.ts).
+      void pruneSiteLanguages();
+    });
+  }
   browser.permissions.onRemoved.addListener(() => void pruneSiteLanguages());
   browser.runtime.onConnect.addListener((port) => hostPageCards(port));
   browser.tabs.onUpdated.addListener((tabId, change, tab) => {

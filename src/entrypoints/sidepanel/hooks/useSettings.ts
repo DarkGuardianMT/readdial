@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { LocalModelId } from '@/lib/local/models';
+import { loadChatGpt, watchChatGpt, type ChatGptConnection } from '@/lib/providers/chatgpt-session';
 import type { Settings } from '@/lib/settings/schema';
 import {
   loadApiKey,
@@ -12,7 +13,14 @@ import {
 
 export type SettingsState =
   | { status: 'loading' }
-  | { status: 'ready'; settings: Settings; apiKey: string; localModels: LocalModelId[] };
+  | {
+      status: 'ready';
+      settings: Settings;
+      /** The OpenRouter key. */
+      apiKey: string;
+      chatGpt: ChatGptConnection;
+      localModels: LocalModelId[];
+    };
 
 /** Loads settings once and keeps them in sync with storage. */
 export function useSettings(): SettingsState {
@@ -32,16 +40,20 @@ export function useSettings(): SettingsState {
 
     const stopSettings = watchSettings((settings) => apply({ settings }));
     const stopApiKey = watchApiKey((apiKey) => apply({ apiKey }));
+    const stopChatGpt = watchChatGpt((chatGpt) => apply({ chatGpt }));
     const stopLocalModels = watchLocalModels((localModels) => apply({ localModels }));
 
-    void Promise.all([loadSettings(), loadApiKey(), loadLocalModels()]).then(([settings, apiKey, localModels]) => {
-      if (active) setState({ status: 'ready', settings, apiKey, localModels, ...early });
-    });
+    void Promise.all([loadSettings(), loadApiKey(), loadChatGpt(), loadLocalModels()]).then(
+      ([settings, apiKey, chatGpt, localModels]) => {
+        if (active) setState({ status: 'ready', settings, apiKey, chatGpt, localModels, ...early });
+      },
+    );
 
     return () => {
       active = false;
       stopSettings();
       stopApiKey();
+      stopChatGpt();
       stopLocalModels();
     };
   }, []);

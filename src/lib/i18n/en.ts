@@ -114,7 +114,7 @@ export const en = {
     allow: (site: string) => `Allow for ${site}`,
     siteHint: (site: string) =>
       `ReadDial will not ask again for ${site}: the next articles you open there while this panel is open can be sent by themselves. Settings → Privacy lists the sites you allowed. Until then you read the original text.`,
-    paste: 'You pasted this text before a cloud model was set up, so nothing of it was sent to OpenRouter. If you send it, OpenRouter passes it to the model ',
+    paste: 'You pasted this text before OpenRouter was chosen, so nothing of it was sent there. If you send it, OpenRouter passes it to the model ',
     pasteEnd: ', to simplify it and to explain phrases.',
     sendThis: 'Send this text',
     pasteHint: 'This is only for this text. Until then you read the original.',
@@ -231,7 +231,7 @@ export const en = {
     /** After a finished setup, when the model chosen in Settings is not ready. */
     localMissing: (model: string) => `You chose ${model}, and it is not on this computer yet. Until then you read the original text.`,
     goOnWith: (model: string) => `Go on with ${model}`,
-    cloudMissing: 'You chose the cloud, and OpenRouter is not connected yet. Until then you read the original text.',
+    cloudMissing: 'You chose OpenRouter, and it is not connected yet. Until then you read the original text.',
     title: 'Choose how ReadDial simplifies text',
     local: 'On this device',
     localCannot: (reason: string) => `${reason} Use a cloud model instead.`,
@@ -247,16 +247,20 @@ export const en = {
     probablyBest: 'Probably best',
     useInstead: (model: string, current: string) => `Use ${model} instead of ${current}`,
     guess: 'This is a guess. Once it runs, ReadDial tells you if reading is slow.',
-    cloud: 'In the cloud',
-    cloudText: 'Better quality and faster on most computers. The paragraphs you read are sent to OpenRouter.',
-    cloudWhat: 'OpenRouter is a website that runs AI models for you with one account; you make the account there.',
-    cloudCost: 'It costs money: you buy credit on OpenRouter (at least $5). An article usually costs less than one US cent.',
+    chatgpt: 'With your ChatGPT plan',
+    chatgptText: 'No extra cost if you have a ChatGPT plan. Better results than the local model.',
+    chatgptWhat: 'The paragraphs you read are sent to OpenAI and count against the usage limit of your ChatGPT plan.',
+    openrouter: 'With OpenRouter',
+    openrouterText: 'Without a plan: you pay for what you use (at least $5 of credit). An article usually costs less than one US cent.',
+    openrouterWhat: 'The paragraphs you read are sent to OpenRouter.',
     cloudIntro:
       'OpenRouter is a website that runs AI models for you with one account. ReadDial gets a key from it for this browser; the key stays in this browser only.',
     cloudIntroCost:
       'The default model (Gemma 4) is paid: your account needs credit (at least $5). An article usually costs less than one US cent.',
     haveKey: 'Have a key already?',
     pasteInSettings: 'Paste it in Settings',
+    prepareChatGpt: 'Connect ChatGPT',
+    chatgptMissing: 'You chose ChatGPT, and it is not connected yet. Until then you read the original text.',
     later: 'You can change this later in Settings. Reading the original text works without a model.',
   },
 
@@ -397,6 +401,47 @@ export const en = {
 
   /** The reader's own ChatGPT plan. */
   chatgpt: {
+    intro:
+      'Sign in on OpenAI’s page and allow ReadDial to use your ChatGPT plan. ReadDial never sees your password; the sign-in key stays in this browser only.',
+    chromeAsks: 'First Chrome asks for access to OpenAI’s addresses.',
+    whatGoes:
+      'Only the paragraphs being simplified and the words you ask about go to OpenAI. OpenAI’s rules and your data setting in ChatGPT apply there. ',
+    privacy: 'Privacy',
+    waiting: 'Finish signing in in the tab that opened. This panel then goes on by itself.',
+    openAgain: 'Open the page again',
+    ended: 'The ChatGPT connection ended.',
+    endedHow: ' Sign in again to go on.',
+    refused: 'OpenAI does not allow this with your account.',
+    refusedWhy: ' Your plan, region or workspace settings may not include it. Choose another way.',
+    chooseOther: 'Choose another way',
+    using: 'You are using your ChatGPT plan.',
+    usingWhat: ' ReadDial’s requests count against your plan’s usage limit.',
+    gotIt: 'OK',
+    manageUsage: 'Manage usage',
+    testing: 'Testing the connection…',
+    limit: 'You reached your ChatGPT usage limit.',
+    limitWhat: ' ReadDial stopped; finished paragraphs stay, and the others show the original.',
+    goOnLocal: 'Go on with the model on this computer',
+    connected: 'Connected with ChatGPT',
+    model: (model: string, requests: number) =>
+      `Model: ${model}. No extra cost; requests count against your ChatGPT plan’s usage limit. ReadDial sent ${plural(requests, 'request', 'requests')} this month.`,
+    notConnected: 'No extra cost; requests count against your ChatGPT plan’s usage limit. ReadDial never sees your password.',
+    disconnect: 'Disconnect',
+    disconnectedHereOnly:
+      'Disconnected here. OpenAI did not confirm it; you can also remove ReadDial in ChatGPT’s settings.',
+    testHint: 'Sends one very short request.',
+    plan: 'ChatGPT plan · ',
+    pasteGoes: 'Text you paste is sent to OpenAI, to simplify it and to explain phrases. It counts against your ChatGPT plan’s usage limit.',
+    consentSite: (site: string) =>
+      `Paragraphs from ${site} will be sent to OpenAI and count against your ChatGPT plan’s usage limit. `,
+    consentClicked: (site: string) =>
+      `Texts you click on ${site} will be sent to OpenAI and count against your ChatGPT plan’s usage limit.`,
+    consentPaste:
+      'You pasted this text before ChatGPT was chosen, so nothing of it was sent to OpenAI. If you send it, OpenAI simplifies it and explains phrases, and it counts against your plan’s usage limit.',
+    privacyWhere:
+      'The paragraphs ReadDial simplifies, and the words you ask about, go to OpenAI. ReadDial asks once per site before the first one is sent; after that, articles you open on that site while the panel is open can be sent by themselves. Text you paste while ChatGPT is chosen is sent without asking; a note above the paste box says so. Text you pasted before that is asked about first. OpenAI’s ',
+    privacyWhereEnd: ' and your data setting in ChatGPT say what happens there. ReadDial has no server of its own.',
+    privacyKept: 'Your ChatGPT sign-in key. It is sent only to OpenAI and never synced to your Google account.',
     finishing: 'Finishing the sign-in…',
     finished: 'Connected with ChatGPT. You can close this tab and open the ReadDial side panel.',
     failed: {
@@ -440,13 +485,13 @@ export const en = {
       'Your word notebook: every phrase you looked up, with its meaning, its sentences and the site each one was on (not the article’s address). It never leaves this computer. Delete one word in the notebook, or all of it here.',
     keptModels: (count: number, list: string) => `Local model${count === 1 ? '' : 's'}: ${list}. Remove them under Model.`,
     notSaved:
-      'Apart from the word notebook, ReadDial does not save the pages you read. The answers stay in memory only, never on disk, until Chrome closes: at most the last 200, each with its site, so the help on the page still shows them after the panel closes. Forget removes the ones the cloud made for that site. What you sent to OpenRouter or Google is kept by their own rules.',
+      'Apart from the word notebook, ReadDial does not save the pages you read. The answers stay in memory only, never on disk, until Chrome closes: at most the last 200, each with its site, so the help on the page still shows them after the panel closes. Forget removes the ones the cloud made for that site. What you sent to OpenRouter, OpenAI or Google is kept by their own rules.',
     deleteNotebook: 'Delete notebook',
     deleteNotebookAsk: (count: number) => `Delete all ${plural(count, 'word', 'words')} in the notebook? This cannot be undone.`,
     deleteNotebookYes: 'Yes, delete',
     cancel: 'Cancel',
     notebookEmpty: 'The notebook is empty.',
-    cloudSites: 'Sites allowed to send text to the cloud',
+    cloudSites: (cloud: string) => `Sites allowed to send text to ${cloud}`,
     none: 'None yet.',
     forget: 'Forget',
     forgetNote: 'Forget stops new requests at once, in every window. Text that was already sent cannot be taken back.',
@@ -567,6 +612,7 @@ export const en = {
 
   providers: {
     webllm: 'On this device (free, private)',
+    chatgpt: 'ChatGPT (cloud, your own plan)',
     openrouter: 'OpenRouter (cloud, your own key)',
   },
 

@@ -6,6 +6,7 @@
 
 import { browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
+import { updateSettings } from '../settings/storage';
 import { REDIRECT_URI, SIGN_IN_TTL_MS, SignInError, finishSignIn, startSignIn, type PendingSignIn, type SignInErrorKind } from './chatgpt-auth';
 import { keepSignIn, signInIds } from './chatgpt-session';
 
@@ -86,6 +87,8 @@ export async function completeSignIn(query: string): Promise<{ error: SignInErro
   try {
     const { clientId, tokens } = await finishSignIn(query, pending ?? null);
     await keepSignIn(clientId, tokens);
+    // Here, not in the panel: it may have been closed meanwhile.
+    await updateSettings({ provider: 'chatgpt' });
   } catch (cause) {
     error = cause instanceof SignInError ? cause.kind : 'bad-response';
   }

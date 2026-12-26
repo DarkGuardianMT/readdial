@@ -11,7 +11,9 @@ import {
   startSignIn,
   type PendingSignIn,
 } from '@/lib/providers/chatgpt-auth';
-import { accessToken, disconnectChatGpt, keepSignIn, loadChatGpt, signInIds } from '@/lib/providers/chatgpt-session';
+import { credentialOf, loadCredential, watchCredentials } from '@/lib/settings/credential';
+import { saveApiKey } from '@/lib/settings/storage';
+import { accessToken, disconnectChatGpt, keepSignIn, loadChatGpt, planNoteSeen, signInIds } from '@/lib/providers/chatgpt-session';
 
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const keys = [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1' }];
@@ -133,7 +135,11 @@ describe('the ChatGPT connection', () => {
     await connect(Date.now() + HOUR);
     expect(await signInIds()).toEqual({ clientId: 'client-1', hostId: first.hostId });
     const connection = await loadChatGpt();
-    expect(connection).toEqual({ id: expect.stringMatching(/^\d+$/), ended: false });
+    expect(connection).toEqual({ id: expect.stringMatching(/^\d+$/), ended: false, firstUse: true });
+    await planNoteSeen();
+    await connect(Date.now() + HOUR);
+    // Told once is enough, also after signing in again.
+    expect((await loadChatGpt()).firstUse).toBe(false);
   });
 
   it('uses a valid token, and renews one at a time when it runs out', async () => {
@@ -168,14 +174,14 @@ describe('the ChatGPT connection', () => {
 
     vi.stubGlobal('fetch', vi.fn(async () => json(400, { error: 'invalid_grant' })));
     await expect(accessToken()).rejects.toMatchObject({ kind: 'sign-in' });
-    expect(await loadChatGpt()).toEqual({ id: '', ended: true });
+    expect(await loadChatGpt()).toEqual({ id: '', ended: true, firstUse: false });
     expect((await signInIds()).clientId).toBe('client-1');
   });
 
   it('disconnects here first, then at OpenAI', async () => {
     await connect(Date.now() + HOUR);
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-      expect(await loadChatGpt()).toEqual({ id: '', ended: false });
+      expect(await loadChatGpt()).toEqual({ id: '', ended: false, firstUse: false });
       expect(field(init, 'token')).toBe('refresh-1');
       return new Response(null, { status: 200 });
     });
@@ -184,5 +190,24 @@ describe('the ChatGPT connection', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('https://auth.openai.com/api/accounts/oauth/revoke');
     await expect(accessToken()).rejects.toMatchObject({ kind: 'sign-in' });
     expect(JSON.stringify(await fakeBrowser.storage.local.get(null as never))).not.toMatch(/access-|refresh-/);
+  });
+
+  it('is the credential of ChatGPT only, and a renewed token is no other credential', async () => {
+    const changed = vi.fn();
+    const stop = watchCredentials(changed);
+    await saveApiKey('sk-or-1');
+    await connect(Date.now() - 1);
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
+    const { id } = await loadChatGpt();
+    expect(await loadCredential({ provider: 'chatgpt' })).toBe(id);
+    expect(await loadCredential({ provider: 'openrouter' })).toBe('sk-or-1');
+    expect(credentialOf({ provider: 'webllm' }, 'sk-or-1', id)).toBe('');
+
+    // Otherwise every hour the requests on their way would be stopped.
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { access_token: 'access-2', refresh_token: 'refresh-2', expires_in: 3600 })));
+    expect(await accessToken()).toBe('access-2');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(changed).toHaveBeenCalledTimes(2);
+    stop();
   });
 });

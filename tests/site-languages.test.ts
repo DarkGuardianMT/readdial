@@ -11,7 +11,7 @@ describe('the language of allowed sites', () => {
   });
 
   it('is remembered for an allowed site only', async () => {
-    await allowCloudSite('https://www.bbc.co.uk');
+    await allowCloudSite('openrouter', 'https://www.bbc.co.uk');
     await rememberSiteLanguage('https://www.bbc.co.uk', 'en');
     await rememberSiteLanguage('https://www.nos.nl', 'nl');
     expect(await siteLanguage('https://www.bbc.co.uk')).toBe('en');
@@ -27,9 +27,9 @@ describe('the language of allowed sites', () => {
   });
 
   it('goes with the site when it is forgotten', async () => {
-    await allowCloudSite('https://www.bbc.co.uk');
+    await allowCloudSite('openrouter', 'https://www.bbc.co.uk');
     await rememberSiteLanguage('https://www.bbc.co.uk', 'en');
-    await forgetCloudSite('https://www.bbc.co.uk');
+    await forgetCloudSite('openrouter', 'https://www.bbc.co.uk');
     expect(await siteLanguage('https://www.bbc.co.uk')).toBeNull();
     await pruneSiteLanguages();
     expect(await fakeBrowser.storage.local.get('siteLanguages')).toEqual({ siteLanguages: {} });

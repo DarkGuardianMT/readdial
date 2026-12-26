@@ -34,6 +34,12 @@ export interface ChatOptions {
    * answer requests side by side and ignore this. Default: "user".
    */
   priority?: ChatPriority;
+  /**
+   * Set by withSendGate. A provider that has to wait for something before its
+   * request (a new token) starts the request through this, so the reader's yes
+   * is read again at that moment. Rejects with an AbortError when it is gone.
+   */
+  leave?: <T>(request: () => Promise<T>) => Promise<T>;
 }
 
 /** "user": the reader is waiting for it (a click). "background": work done ahead of time. */
@@ -73,6 +79,8 @@ export interface ChatProvider {
   label: string;
   /** True when text leaves the user's device (cloud). Drives the privacy notice. */
   sendsTextOffDevice: boolean;
+  /** Requests count against a plan the reader pays for already: they cost no money, so no budget holds them back. */
+  paidByPlan?: boolean;
   chat(messages: ChatMessage[], options?: ChatOptions): Promise<ChatResult>;
 }
 
