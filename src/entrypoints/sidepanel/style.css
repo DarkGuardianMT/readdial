@@ -72,8 +72,15 @@
   box-sizing: border-box;
 }
 
+/*
+ * Chrome gives the body of extension pages a font of its own, at 75% of the
+ * size. Text without a size (buttons, notices, labels) would then be smaller
+ * than the 13px hints next to it.
+ */
 body {
   margin: 0;
+  font-family: inherit;
+  font-size: 14px;
   background: var(--bg);
   color: var(--fg);
 }
@@ -405,10 +412,9 @@ select:focus-visible {
   margin-bottom: 0;
 }
 
-/* The tab went to another page. With a size of its own: Chrome shrinks the text of extension pages to 75%. */
+/* The tab went to another page. */
 .other-page p:first-child {
   margin-bottom: 4px;
-  font-size: 15px;
 }
 
 a {
@@ -495,6 +501,11 @@ a {
 
 /* The level, small, in the panel's top row */
 /* Text size: each choice is an "A" at that size, centred in its pill. */
+/* The letter in each choice follows its choice: white when selected. */
+.text-sizes .segment > span span {
+  color: inherit;
+}
+
 .text-sizes .segment > span {
   display: flex;
   align-items: center;
