@@ -392,6 +392,18 @@ export const tr: UiText = {
     addCredit: 'OpenRouter’da kredi yükle',
   },
 
+  chatgpt: {
+    finishing: 'Giriş tamamlanıyor…',
+    finished: 'ChatGPT’ye bağlandı. Bu sekmeyi kapatıp ReadDial yan panelini açabilirsin.',
+    failed: {
+      denied: 'Bağlanmadı. ReadDial’a ChatGPT planını kullanma izni verilmedi. Yeniden dene ve OpenAI’ın sayfasında izin ver.',
+      expired: 'Bağlanmadı. Bu giriş artık geçerli değil. Yeniden dene.',
+      refused: 'Bağlanmadı. OpenAI girişi kabul etmedi. Yeniden dene.',
+      network: 'Bağlanmadı. OpenAI’a ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.',
+      'bad-response': 'Bağlanmadı. OpenAI, ReadDial’ın okuyamadığı bir cevap gönderdi. Yeniden dene.',
+    },
+  },
+
   test: {
     testing: 'Deneniyor…',
     test: 'Bağlantıyı dene',

@@ -395,6 +395,19 @@ export const en = {
     addCredit: 'Add credit on OpenRouter',
   },
 
+  /** The reader's own ChatGPT plan. */
+  chatgpt: {
+    finishing: 'Finishing the sign-in…',
+    finished: 'Connected with ChatGPT. You can close this tab and open the ReadDial side panel.',
+    failed: {
+      denied: 'Not connected. ReadDial was not allowed to use your ChatGPT plan. Try again and allow it on OpenAI’s page.',
+      expired: 'Not connected. This sign-in is no longer valid. Try again.',
+      refused: 'Not connected. OpenAI did not accept the sign-in. Try again.',
+      network: 'Not connected. OpenAI could not be reached. Check your internet connection and try again.',
+      'bad-response': 'Not connected. OpenAI sent an answer ReadDial could not read. Try again.',
+    },
+  },
+
   test: {
     testing: 'Testing…',
     test: 'Test connection',

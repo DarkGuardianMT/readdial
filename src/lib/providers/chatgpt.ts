@@ -30,8 +30,8 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 const CHARS_PER_TOKEN = 6;
 
 export interface ChatGptConfig {
-  /** A token that is still valid; `renew` asks for a new one because the last was refused. */
-  getToken: (renew?: boolean) => Promise<string>;
+  /** A token that is still valid. `refused`: the one OpenAI just refused, so another one is needed. */
+  getToken: (refused?: string) => Promise<string>;
   model?: string;
   timeoutMs?: number;
   /** Injected in tests; defaults to the global fetch. */
@@ -53,9 +53,8 @@ export function createChatGptProvider(config: ChatGptConfig): ChatProvider {
       const body = JSON.stringify(requestBody(model, messages, options));
       const maxChars = options.maxTokens === undefined ? Infinity : options.maxTokens * CHARS_PER_TOKEN;
 
-      const post = async (renew: boolean): Promise<Response> => {
-        const token = await config.getToken(renew);
-        // Signing in again can take a moment; the reader may have stopped meanwhile.
+      const post = async (token: string): Promise<Response> => {
+        // Renewing the token can take a moment; the reader may have stopped meanwhile.
         signal.throwIfAborted();
         return fetchFn(`${OPENAI_API_URL}/responses`, {
           method: 'POST',
@@ -68,9 +67,10 @@ export function createChatGptProvider(config: ChatGptConfig): ChatProvider {
       };
 
       try {
-        let response = await post(false);
+        const token = await config.getToken();
+        let response = await post(token);
         // The token can be withdrawn before its time is up: one try with a new one.
-        if (response.status === 401) response = await post(true);
+        if (response.status === 401) response = await post(await config.getToken(token));
         if (!response.ok) throw errorFrom(response.status, await response.json().catch(() => null));
         if (!response.body) throw new ProviderError('bad-response', uiText().details.unreadable);
         return await readAnswer(response.body, model, maxChars, options.onText);

@@ -14,6 +14,7 @@ import { closeOffscreen, ensureOffscreen, warmLocalModel } from '@/lib/local/off
 import { OFFSCREEN_IDLE, OFFSCREEN_OPEN, PANEL_USES_MODEL } from '@/lib/local/offscreen-protocol';
 import { LOCAL_READ, LOCAL_WARM, isLocalReadMessage } from '@/lib/page-cards/protocol';
 import { onlyTabPanels, openTabPanel } from '@/lib/panel-tab';
+import { onSignInTabRemoved } from '@/lib/providers/chatgpt-connect';
 import { watchCloudSites } from '@/lib/settings/cloud-sites';
 import { pruneSiteLanguages } from '@/lib/settings/site-languages';
 import { isSetupComplete, toolbarOpensWindow, usesBuiltInModel } from '@/lib/settings/schema';
@@ -96,7 +97,11 @@ export default defineBackground(() => {
   browser.tabs.onUpdated.addListener((tabId, change, tab) => {
     if (change.status === 'complete') void onTabLoaded(tabId, tab);
   });
-  browser.tabs.onRemoved.addListener((tabId) => void onTabRemoved(tabId));
+  browser.tabs.onRemoved.addListener((tabId) => {
+    void onTabRemoved(tabId);
+    // The ChatGPT sign-in tab was closed (src/lib/providers/chatgpt-connect.ts).
+    void onSignInTabRemoved(tabId);
+  });
 
   // The local model in the hidden page (src/lib/local/offscreen-client.ts).
   browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse: (answer: boolean) => void) => {

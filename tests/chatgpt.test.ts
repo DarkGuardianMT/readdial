@@ -31,7 +31,7 @@ function provider(...answers: (Response | Error)[]) {
     if (!next || next instanceof Error) throw next ?? new Error('no more answers');
     return next;
   });
-  const getToken = vi.fn(async (renew?: boolean) => (renew ? 'token-2' : 'token-1'));
+  const getToken = vi.fn(async (refused?: string) => (refused ? 'token-2' : 'token-1'));
   return { chat: createChatGptProvider({ getToken, fetch: fetchMock }).chat, fetchMock, getToken };
 }
 
@@ -88,7 +88,7 @@ describe('ChatGPT provider', () => {
   it('asks for a new token once when the old one is refused', async () => {
     const good = provider(refusal(401, 'x'), stream([delta('Goed.'), completed]));
     expect((await good.chat(question)).text).toBe('Goed.');
-    expect(good.getToken.mock.calls).toEqual([[false], [true]]);
+    expect(good.getToken.mock.calls).toEqual([[], ['token-1']]);
     expect((good.fetchMock.mock.calls[1]?.[1]?.headers as Record<string, string>).Authorization).toBe('Bearer token-2');
 
     const bad = provider(refusal(401, 'x'), refusal(401, 'x'));

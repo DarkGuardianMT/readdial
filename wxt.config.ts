@@ -32,19 +32,35 @@ export default defineConfig({
     // It does not give access to the reader's Google account.
     // offscreen: a hidden page that runs the local model while the side panel
     // is closed (src/entrypoints/offscreen); Chrome shows no warning for it.
+    // declarativeNetRequestWithHostAccess: "Continue with ChatGPT". While the
+    // reader signs in, and only in the sign-in tab, the 127.0.0.1 address
+    // OpenAI sends the browser back to opens ReadDial's own page instead
+    // (src/lib/providers/chatgpt-connect.ts). Chrome shows no warning for it,
+    // and it works only on addresses the reader gave access to.
     // (sidePanel is added automatically because a sidepanel entrypoint exists.)
-    permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'identity', 'offscreen'],
+    permissions: [
+      'storage',
+      'activeTab',
+      'scripting',
+      'unlimitedStorage',
+      'identity',
+      'offscreen',
+      'declarativeNetRequestWithHostAccess',
+    ],
+    // Chrome lets a page lead to an extension page only when it is listed here.
+    web_accessible_resources: [{ resources: ['chatgpt-callback.html'], matches: ['http://127.0.0.1/*'] }],
     // The local model runs as WebAssembly, which Chrome blocks by default.
     // Scripts and WebAssembly still only come from the extension itself.
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
     },
-    // The only site ReadDial talks to by itself: the cloud provider the user
-    // chose, with the user's own key.
+    // OpenRouter, with the user's own key. OpenAI's addresses are asked for
+    // when the reader connects ChatGPT (CHATGPT_ORIGINS).
     host_permissions: ['https://openrouter.ai/*'],
     // Nothing is asked at install time. Only when the user clicks
-    // "Always allow on this site" does Chrome ask for that one site
-    // (see src/lib/extract/site-access.ts).
+    // "Read … articles automatically" does Chrome ask for that one site
+    // (see src/lib/extract/site-access.ts), or for OpenAI's addresses after
+    // "Continue with ChatGPT".
     optional_host_permissions: ['https://*/*', 'http://*/*'],
     // An empty action gives the extension a toolbar button.
     // Clicking it opens the side panel and grants activeTab (see background.ts).

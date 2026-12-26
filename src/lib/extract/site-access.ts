@@ -5,6 +5,7 @@
 // nothing is asked at install time and each site is granted one by one.
 
 import { browser } from 'wxt/browser';
+import { CHATGPT_ORIGINS } from '../providers/chatgpt-connect';
 import { isRestrictedUrl } from './read-page';
 
 /** "https://www.nos.nl/artikel/1" → "https://www.nos.nl/*"; null for pages we cannot read. */
@@ -35,9 +36,10 @@ export async function requestSiteAccess(url: string): Promise<boolean> {
 
 /** Sites granted with "Read … articles automatically", as match patterns ("https://nos.nl/*"). */
 export async function listSiteAccess(): Promise<string[]> {
-  const required = new Set(browser.runtime.getManifest().host_permissions ?? []);
+  // Not sites to read: OpenRouter, and OpenAI's addresses once ChatGPT was connected.
+  const own = new Set([...(browser.runtime.getManifest().host_permissions ?? []), ...CHATGPT_ORIGINS]);
   const { origins = [] } = await browser.permissions.getAll();
-  return origins.filter((origin) => !required.has(origin)).sort();
+  return origins.filter((origin) => !own.has(origin)).sort();
 }
 
 export async function removeSitePattern(pattern: string): Promise<boolean> {
