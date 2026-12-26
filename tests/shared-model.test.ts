@@ -266,6 +266,27 @@ describe('the hidden page unloads the model when nobody needs it', () => {
     expect(page.onUnloaded).toHaveBeenCalledTimes(1);
   });
 
+  it('not when a request came in while it looked whether a side panel is in front', async () => {
+    vi.useFakeTimers();
+    let answerPanel: (inFront: boolean) => void = () => {};
+    const page = hiddenPage({ idleMs: IDLE, panelInFront: () => new Promise((resolve) => (answerPanel = resolve)) });
+    void page.host.answer({ target: OFFSCREEN_TARGET, type: 'warm', model: QWEN, language: 'tr' });
+    page.load();
+    await vi.advanceTimersByTimeAsync(IDLE + 10);
+    const answer = page.client().model.chat(QWEN, ask('Net op tijd.'));
+    await vi.advanceTimersByTimeAsync(0);
+    answerPanel(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.onUnloaded).not.toHaveBeenCalled();
+    page.worker().reply({ type: 'done', id: page.worker().chats()[0]!.id, text: 'Ja.', finishReason: 'stop' });
+    expect((await answer).text).toBe('Ja.');
+    // Unused again: it is unloaded after the next idle time.
+    await vi.advanceTimersByTimeAsync(IDLE + 10);
+    answerPanel(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.onUnloaded).toHaveBeenCalledTimes(1);
+  });
+
   it('not while an answer or a download is on its way', async () => {
     vi.useFakeTimers();
     const page = hiddenPage({ idleMs: IDLE });

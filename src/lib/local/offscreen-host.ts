@@ -54,6 +54,8 @@ export class ModelHost {
   private earlyAborts = new Set<string>();
   private watchedPanels = new Set<string>();
   private idle: ReturnType<typeof setTimeout> | undefined;
+  /** Goes up with every use, so checkIdle sees one that came while it waited. */
+  private uses = 0;
   private readonly idleMs: number;
 
   constructor(private readonly options: ModelHostOptions) {
@@ -64,6 +66,7 @@ export class ModelHost {
 
   /** Every use starts the idle time again; when it ends, the model is unloaded unless something still needs it. */
   private useNow(): void {
+    this.uses++;
     clearTimeout(this.idle);
     this.idle = setTimeout(() => void this.checkIdle(), this.idleMs);
   }
@@ -71,11 +74,14 @@ export class ModelHost {
   private async checkIdle(): Promise<void> {
     const kind = this.options.engine.getStatus().kind;
     const working = this.requests.size > 0 || kind === 'downloading' || kind === 'loading' || kind === 'preparing';
+    const uses = this.uses;
     // A side panel in front keeps the model: the reader is reading there.
     if (working || (await this.options.panelInFront().catch(() => false))) {
       this.useNow();
       return;
     }
+    // Used again while it asked about the panels: that use started the idle time again.
+    if (uses !== this.uses) return;
     this.options.engine.stop();
     this.options.onUnloaded();
   }

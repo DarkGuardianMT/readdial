@@ -13,11 +13,17 @@ import { SharedModel } from './shared-model';
 const PAGE = 'offscreen.html';
 
 let opening: Promise<void> | null = null;
+let closing: Promise<void> | null = null;
+
+async function isOpen(): Promise<boolean> {
+  // Being closed counts as closed: a request sent to it now would be lost.
+  await closing;
+  return (await browser.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length > 0;
+}
 
 /** Opens the hidden page if it is not open. Side panels ask for this too (OFFSCREEN_OPEN). */
 export async function ensureOffscreen(): Promise<void> {
-  const open = await browser.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
-  if (open.length > 0) return;
+  if (await isOpen()) return;
   // Two requests at once must not open it twice: Chrome allows only one.
   opening ??= browser.offscreen
     .createDocument({
@@ -31,9 +37,21 @@ export async function ensureOffscreen(): Promise<void> {
   await opening;
 }
 
+async function deliver(body: OffscreenBody): Promise<OffscreenAnswer | undefined> {
+  return (await browser.runtime.sendMessage({ target: OFFSCREEN_TARGET, ...body })) as OffscreenAnswer | undefined;
+}
+
 async function sendOpen(body: OffscreenBody): Promise<OffscreenAnswer | undefined> {
   await ensureOffscreen();
-  return (await browser.runtime.sendMessage({ target: OFFSCREEN_TARGET, ...body })) as OffscreenAnswer | undefined;
+  try {
+    const answer = await deliver(body);
+    if (answer !== undefined || (await isOpen())) return answer;
+  } catch (error) {
+    if (await isOpen()) throw error;
+  }
+  // The page closed under the request (its model was unused for long): it did nothing with it, so ask once more.
+  await ensureOffscreen();
+  return deliver(body);
 }
 
 async function send(body: OffscreenBody): Promise<OffscreenAnswer> {
@@ -46,7 +64,7 @@ async function send(body: OffscreenBody): Promise<OffscreenAnswer> {
 /** The hidden page's model, as the background script uses it. */
 const model = new SharedModel({
   send: (body, open) =>
-    open ? sendOpen(body) : (browser.runtime.sendMessage({ target: OFFSCREEN_TARGET, ...body }).catch(() => undefined) as Promise<OffscreenAnswer | undefined>),
+    open ? sendOpen(body) : deliver(body).catch(() => undefined),
 });
 
 /** Starts loading the model, if it is on this device, so the first request does not wait for it. */
@@ -82,8 +100,18 @@ export async function translateText(text: string, from: string, to: string): Pro
   return answer.text;
 }
 
-/** Closes the hidden page; its model is unloaded already (see OFFSCREEN_IDLE). */
+/**
+ * Closes the hidden page after it unloaded its model (see OFFSCREEN_IDLE),
+ * unless the model was asked for again since. Requests wait until this is done.
+ */
 export async function closeOffscreen(): Promise<void> {
-  const open = await browser.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
-  if (open.length > 0) await browser.offscreen.closeDocument().catch(() => {});
+  if (!(await isOpen())) return;
+  closing ??= (async () => {
+    const answer = await deliver({ type: 'status' }).catch(() => undefined);
+    if (answer?.ok && 'status' in answer && answer.status.kind !== 'idle') return;
+    await browser.offscreen.closeDocument().catch(() => {});
+  })().finally(() => {
+    closing = null;
+  });
+  await closing;
 }

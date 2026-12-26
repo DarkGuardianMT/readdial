@@ -117,8 +117,7 @@ export default defineBackground(() => {
       // The panel's paragraphs go first: the small window's work ahead stops (a click on the page still works).
       stopWorkingAhead();
     } else if (type === OFFSCREEN_IDLE) {
-      // Unused for 10 minutes with no side panel in front.
-      stopWorkingAhead();
+      // Unused for 10 minutes with no side panel in front, so no work ahead either.
       void closeOffscreen();
     } else if (isLocalReadMessage(message)) {
       // "Simplify this page": the whole article. Answered at once: the small window closes.
