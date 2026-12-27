@@ -22,8 +22,8 @@ plan or OpenRouter account.
 - **Simplifies it** to A2, B1 or B2, paragraph by paragraph. You read the
   original at once; each paragraph is replaced when its simplified version is
   ready, starting with the ones on screen. An **Original** button under each
-  paragraph shows what it really said, and a paragraph whose numbers changed
-  says so.
+  paragraph shows what it really said. An answer with a wrong number is asked
+  again, and not shown when it stays wrong.
 - **Helps on the page itself.** Click a paragraph, the title or other text on the
   page and its simplified version appears right under it. Once set up, the
   toolbar button opens a small window: **Simplify this page** does this
@@ -37,7 +37,7 @@ plan or OpenRouter account.
   notebook (the book icon) with its meaning and sentence. Search it, sort it by
   most looked up, and export it to Anki.
 - **Runs locally or in the cloud.** The local model is free and private but
-  makes more mistakes. A cloud model is better: with your ChatGPT plan it
+  makes more mistakes (see [below](#how-well-it-works)). A cloud model is better: with your ChatGPT plan it
   costs nothing extra and counts toward the plan’s usage limit; on your own
   OpenRouter account it costs about $0.0001 per paragraph.
 - **Protects your money and your text:** a monthly budget for OpenRouter, and in cloud mode
@@ -96,20 +96,26 @@ ReadDial has no server. What it keeps stays in your browser
 ReadDial reads a page when you click its toolbar button. While its panel stays
 open, it also reads the next articles you open in that tab on the same site, and
 on sites you allow permanently. Settings → Privacy shows all of this and lets you remove
-sites.
+sites. The full text is in the [privacy policy](docs/privacy-policy.md).
 
 ## How well it works
 
-On the 23 Dutch paragraphs used to choose the models (not a held-out test), the
-default OpenRouter model kept every number, negation and condition and explained 35
-of 36 phrase meanings correctly, but it still overstated the original in a few
-paragraphs ("can get" became "gets"). The default local model dropped or
-changed a condition or number in 2 to 3 paragraphs and got about half of the
-phrase meanings right. So read the simplified text as help, not as the source:
-that is why the **Original** button and the sentence translation are there.
+Measured on 23 Dutch paragraphs and 18 clicked phrases with help in Turkish:
 
-The scores come from an AI model, not from native speakers, on a small set.
-Method, examples and the limits of this evaluation:
+| | OpenRouter (Gemma 4 31B) | ChatGPT plan (GPT-6 Luna) | This device (Qwen3.5 4B) |
+| --- | --- | --- | --- |
+| Paragraphs that would teach the reader something wrong, B1 | 0 of 23 | 0 of 23 | 4 to 8 of 23 |
+| The same at A2 | 1 of 23 | 0 of 23 | 4 of 23 |
+| Points for the meaning of a clicked phrase | 36 of 36 | 35 of 36 | 27 to 30 of 36 |
+
+So with the local model about one paragraph in four can mislead you: a condition
+that disappears, or a plan that becomes a fact. Read the simplified text as help,
+not as the source, and check the **Original** when it matters.
+
+These numbers flatter: an AI model gave the scores, not native speakers, and the
+set is small and was also used to choose the models and improve their
+instructions. Expect more mistakes on other texts. B2 was not scored, and English
+less than Dutch. Method, examples and limits:
 [docs/evaluation.md](docs/evaluation.md).
 
 ## How it is built

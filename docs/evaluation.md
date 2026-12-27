@@ -37,6 +37,35 @@ outputs and counted two more changes as errors: "ter verantwoording roepen"
 Gemma 4 31B has 2 meaning errors, not 0. The checklist will get questions for
 these kinds of changes (who does what, can or must, certain or possible).
 
+**A stricter count (since 2026-12-16):** the table above misses many changes of
+meaning. Later outputs were read with one question: would someone who read only
+the simplified text now answer a question about it wrongly? If so, it is a
+**heavy error**. The README uses this count.
+
+| Heavy errors in 23 Dutch paragraphs | B1 | A2 |
+| --- | --- | --- |
+| Gemma 4 31B (OpenRouter, default) | 0 | 1 |
+| GPT-6 Luna (ChatGPT plan) | 0 | 0, and 1 on the edge |
+| Qwen3.5 4B (local, default) | 8, 6, 4 and 5 (four runs) | 4, and 1 on the edge |
+
+One run each unless it says otherwise. The local B1 runs are from before the
+reader asked again after a wrong number or a very short answer, which may
+prevent a few of these. Qwen3.5 2B was not read this way.
+
+**ChatGPT plan (2026-12-26):** GPT-6 Luna got its own instructions (simplifying
+prompt v7) and is asked only about the clicked word. Through a real ChatGPT
+account it marked all 18 clicked Dutch phrases whole and scored 35 of 36 for their
+meanings, in about 1.8 s; a paragraph took about 2.5 s. Gemma, asked with a
+click, marked 18 and scored 36. The new rules were written after seeing errors on
+these same paragraphs. On English pages, measured through OpenRouter, Luna
+explained 13 of 18 phrases (Gemma 16) and made 1 heavy error at A2.
+
+**Clicked words, local (2026-12-12):** the reader now asks Qwen3.5 4B only about
+the clicked word, in English, and Chrome translates the answer. Over four runs
+this scored 27 to 30 of 36 for Turkish meanings and marked 16 of 18 phrases whole
+in the last one, where the whole-paragraph question in the table above scored 14
+to 17.
+
 **Chrome's built-in translator** (on the device): translating the whole
 sentence gave 31 of 36 phrase meanings, in about 0.1 s. Translating the phrase
 on its own gave only 10, because the translator does not see the sentence
@@ -97,13 +126,15 @@ Ministral 3 3B (local, garbled output with WebLLM 0.2.89).
 - **Small:** 23 paragraphs and 15 sentences, mostly one run per model.
 - **Scored by AI:** Claude chose and scored the outputs; an outside AI review
   disagreed with some scores. No native speaker has scored them yet.
+- **Written on the same texts:** the instructions for the models were improved
+  after reading their errors on these paragraphs, so new texts will do worse.
 - **Not a clean test:** the 8 paragraphs of the test split are kept out of
   prompt work, but 6 of them come from the same articles as dev paragraphs
   (nl-004, nl-009, nl-012, nl-016, nl-023, nl-026). They share topic and
   words with the dev split, so a test result is weaker evidence than it looks.
   On the test split Gemma 4 31B also turned a possibility into a fact twice
   (nl-009, nl-026). A new test set split by article is planned.
-- **Mostly B1 and Turkish:** A2 was measured once for the cloud model (above).
+- **Mostly B1 and Turkish:** A2 was measured once per model (above).
   B2 has no scores; English help was scored once, on English pages only.
 - **Not the full product:** each paragraph and sentence was sent on its own,
   without the clicked position or the rest of the page.

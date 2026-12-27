@@ -17,7 +17,9 @@ export default defineConfig({
   imports: false,
   manifest: {
     name: 'ReadDial',
-    description: 'Read the web at your level.',
+    // The store's summary (docs/store-listing.md); at most 132 characters.
+    description:
+      'Read Dutch and English pages at your level, A2 to B2, and see what a phrase means in that sentence, in Turkish or English.',
     // Chrome's built-in Translator, used next to the local model, came in
     // Chrome 138 (README: Install). The store offers ReadDial only to that
     // version or newer.
