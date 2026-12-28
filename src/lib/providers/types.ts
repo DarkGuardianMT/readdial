@@ -92,6 +92,7 @@ export type ProviderErrorKind =
   | 'timeout'
   | 'unavailable' // model down or no provider available
   | 'bad-request' // usually an unknown model id
+  | 'data-policy' // only companies that may keep the text run this model
   | 'network' // no connection
   | 'aborted' // cancelled by the caller
   | 'bad-response' // the reply had an unexpected shape

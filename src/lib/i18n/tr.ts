@@ -525,6 +525,8 @@ export const tr: UiText = {
     timeout: 'Modelin cevabı çok uzun sürdü. Yeniden dene.',
     unavailable: 'Model şu an kullanılamıyor. Sonra yeniden dene ya da başka bir model seç.',
     'bad-request': 'İstek reddedildi. Model kimliğinin var olduğunu kontrol et.',
+    'data-policy':
+      'OpenRouter’da bu modeli sadece metnini saklayabilen veya eğitimde kullanabilen şirketler çalıştırıyor; ReadDial bu yüzden onu kullanmıyor. Ayarlar’da başka bir model seç.',
     network: 'Sağlayıcıya ulaşılamadı. İnternet bağlantını kontrol et.',
     aborted: 'İstek iptal edildi.',
     'bad-response': 'Model, ReadDial’ın okuyamadığı bir cevap gönderdi.',

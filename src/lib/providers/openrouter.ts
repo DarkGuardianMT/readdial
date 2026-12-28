@@ -2,7 +2,8 @@
 // https://openrouter.ai/docs/api-reference/overview
 
 import { createOpenAICompatibleProvider } from './openai-compatible';
-import type { ChatProvider } from './types';
+import { uiText } from '../i18n';
+import { ProviderError, type ChatProvider } from './types';
 
 export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 
@@ -13,12 +14,18 @@ const ATTRIBUTION_HEADERS = {
   'X-OpenRouter-Title': 'ReadDial',
 };
 
+// Only companies that do not collect the text may run the model. Without this,
+// OpenRouter may also pick one that keeps the text and trains on it, unless the
+// reader changed that in their account.
+// https://openrouter.ai/docs/guides/routing/provider-selection
+const NO_DATA_COLLECTION = { provider: { data_collection: 'deny' } };
+
 export function createOpenRouterProvider(options: {
   apiKey: string;
   model: string;
   fetch?: typeof fetch;
 }): ChatProvider {
-  return createOpenAICompatibleProvider({
+  const provider = createOpenAICompatibleProvider({
     id: 'openrouter',
     label: 'OpenRouter',
     baseUrl: OPENROUTER_BASE_URL,
@@ -26,8 +33,27 @@ export function createOpenRouterProvider(options: {
     model: options.model,
     sendsTextOffDevice: true,
     extraHeaders: ATTRIBUTION_HEADERS,
+    extraBody: NO_DATA_COLLECTION,
     fetch: options.fetch,
   });
+  return {
+    ...provider,
+    async chat(messages, chatOptions) {
+      try {
+        return await provider.chat(messages, chatOptions);
+      } catch (error) {
+        throw noCompanyLeft(error) ? new ProviderError('data-policy', uiText().errors['data-policy'], error.status) : error;
+      }
+    },
+  };
+}
+
+/**
+ * True when every company that runs this model collects data. OpenRouter's own
+ * words send the reader to their account settings, which would not help here.
+ */
+function noCompanyLeft(error: unknown): error is ProviderError {
+  return error instanceof ProviderError && error.status === 404 && /data policy/i.test(error.message);
 }
 
 export interface OpenRouterKeyInfo {

@@ -92,9 +92,10 @@ a company that runs the model you chose (by default Gemma 4 31B).
   [says](https://openrouter.ai/docs/guides/privacy/data-collection) it does not
   store prompts and answers unless you turn that on, with a few exceptions, and
   that it keeps facts about a request, such as its length. Companies that run
-  models have their own rules. Your OpenRouter account settings decide whether
-  companies that may train on your text can be used; ReadDial does not change
-  that setting.
+  models have their own rules. ReadDial asks OpenRouter with every request to use
+  only companies that do not collect user data (`data_collection: "deny"`). A
+  model that no such company runs does not work in ReadDial. Which companies
+  those are is OpenRouter's judgement; ReadDial cannot check it.
 - **Signing in** happens on OpenRouter's own page. ReadDial never sees your
   password and gets a key for your account.
 

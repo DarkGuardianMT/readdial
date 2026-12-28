@@ -23,6 +23,8 @@ export interface OpenAICompatibleConfig {
   model: string;
   sendsTextOffDevice: boolean;
   extraHeaders?: Record<string, string>;
+  /** Fields this service understands besides the usual ones. */
+  extraBody?: Record<string, unknown>;
   /** Give up after this long. Default: 60 seconds. */
   timeoutMs?: number;
   /** Injected in tests; defaults to the global fetch. */
@@ -43,7 +45,7 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
       const timeout = AbortSignal.timeout(config.timeoutMs ?? DEFAULT_TIMEOUT_MS);
       const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
 
-      const body: Record<string, unknown> = { model: config.model, messages };
+      const body: Record<string, unknown> = { model: config.model, messages, ...config.extraBody };
       if (options.maxTokens !== undefined) body.max_tokens = options.maxTokens;
       if (options.temperature !== undefined) body.temperature = options.temperature;
       // Models without JSON mode ignore this on OpenRouter; the answer is still checked.

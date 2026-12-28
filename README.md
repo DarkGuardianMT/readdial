@@ -84,7 +84,7 @@ ReadDial has no server. What it keeps stays in your browser
 | --- | --- |
 | Page text, local model | Nowhere: the model and Chrome's sentence translation run on your computer. |
 | Page text, ChatGPT | To OpenAI, only for sites you allowed for ChatGPT. OpenAI's rules and your data setting in ChatGPT apply there. |
-| Page text, OpenRouter | To OpenRouter and the model's provider, only for sites you allowed for OpenRouter. |
+| Page text, OpenRouter | To OpenRouter and the model's provider, only for sites you allowed for OpenRouter. ReadDial asks OpenRouter to use only providers that do not collect user data. |
 | A paragraph or sentence you open in Google Translate | To Google, only when you click that link. It is part of the address, so it can stay in your browser history. |
 | Your OpenRouter key | Kept in this browser, sent only to OpenRouter. |
 | Your ChatGPT sign-in key | Kept in this browser, sent only to OpenAI. ReadDial never sees your password. **Disconnect** in Settings deletes the key and withdraws it at OpenAI. |

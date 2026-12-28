@@ -529,6 +529,8 @@ export const en = {
     timeout: 'The model took too long to answer. Try again.',
     unavailable: 'The model is not available right now. Try again later or pick another model.',
     'bad-request': 'The request was rejected. Check that the model id exists.',
+    'data-policy':
+      'On OpenRouter, this model is only run by companies that may keep your text or train on it, so ReadDial does not use it. Choose another model in Settings.',
     network: 'Could not reach the provider. Check your internet connection.',
     aborted: 'The request was cancelled.',
     'bad-response': 'The model sent an answer ReadDial could not read.',

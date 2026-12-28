@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { createOpenAICompatibleProvider, errorKindForStatus } from '@/lib/providers/openai-compatible';
 import { createOpenRouterProvider, fetchOpenRouterKeyInfo } from '@/lib/providers/openrouter';
 import { ProviderError } from '@/lib/providers/types';
+import { describeProviderError } from '@/lib/providers/errors';
+import { describeSimplifyError } from '@/lib/simplify/queue';
+import { uiText } from '@/lib/i18n';
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -35,7 +38,25 @@ describe('OpenAI-compatible provider', () => {
       messages: [{ role: 'user', content: 'Hallo' }],
       max_tokens: 50,
       temperature: 0,
+      // Companies that collect the text are left out.
+      provider: { data_collection: 'deny' },
     });
+  });
+
+  it('says so when only companies that collect data run the model', async () => {
+    const message = 'No endpoints found matching your data policy (Free model training). Configure: https://openrouter.ai/settings/privacy';
+    const answer = (text: string) => async () => jsonResponse(404, { error: { code: 404, message: text } });
+    const ask = (text: string) =>
+      createOpenRouterProvider({ apiKey: 'k', model: 'm:free', fetch: answer(text) })
+        .chat([{ role: 'user', content: 'Hoi' }])
+        .catch((e: unknown) => e as ProviderError);
+
+    const error = (await ask(message)) as ProviderError;
+    expect(error.kind).toBe('data-policy');
+    // Not OpenRouter's advice to change the account: that would not help.
+    expect(describeProviderError(error)).toBe(uiText().errors['data-policy']);
+    expect(describeSimplifyError(error)?.stopAll).toBe(true);
+    expect(await ask('No endpoints found for m:free.')).toMatchObject({ kind: 'bad-request' });
   });
 
   it('reports why the model stopped', async () => {
