@@ -18,7 +18,8 @@ const RULE_ID = 1;
 
 /** A sign-in on its way, or how the last one failed. In memory only (storage.session): the secret is worthless afterwards. */
 interface SignIn {
-  pending?: PendingSignIn & { tabId: number; panelTabId: number | null };
+  /** reopened: see onSignInTabLoaded. */
+  pending?: PendingSignIn & { tabId: number; panelTabId: number | null; reopened?: boolean };
   error?: SignInErrorKind;
 }
 
@@ -96,6 +97,22 @@ export async function completeSignIn(query: string): Promise<{ error: SignInErro
   // sign-in that finished before is not turned into a failure by that.
   if (pending) await signInItem.setValue(error ? { error } : {});
   return { error, panelTabId: pending?.panelTabId ?? null };
+}
+
+/**
+ * Chrome opens an extension page only for the pages the manifest lists, and
+ * looks at the page the reader came from. That is OpenAI's, but it can also be
+ * the one of a company they sign in with, such as Google. Chrome then shows
+ * "blocked" with the callback page's address; opened by ReadDial itself, the
+ * same address works. Once: a page that stays blocked is left alone.
+ */
+export async function onSignInTabLoaded(tabId: number, url: string | undefined): Promise<void> {
+  // The page takes its query away as soon as it runs, so one that still has it did not run.
+  if (!url?.startsWith(`${browser.runtime.getURL(CALLBACK_PAGE)}?`)) return;
+  const { pending } = await signInItem.getValue();
+  if (pending?.tabId !== tabId || pending.reopened) return;
+  await signInItem.setValue({ pending: { ...pending, reopened: true } });
+  await browser.tabs.update(tabId, { url });
 }
 
 /** The reader closed the sign-in tab: the panel stops waiting and the rule goes. */

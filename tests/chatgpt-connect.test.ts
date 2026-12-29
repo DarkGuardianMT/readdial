@@ -6,6 +6,7 @@ import {
   clearSignIn,
   completeSignIn,
   loadSignInState,
+  onSignInTabLoaded,
   onSignInTabRemoved,
   openSignIn,
 } from '@/lib/providers/chatgpt-connect';
@@ -100,6 +101,25 @@ describe('Continue with ChatGPT', () => {
     expect(await loadSignInState()).toBe('denied');
     await clearSignIn();
     expect(await loadSignInState()).toBe('idle');
+  });
+
+  it('opens the callback page itself, once, when Chrome blocked it', async () => {
+    await openSignIn(7);
+    const signInPage = opened[0]?.url;
+    const callback = `${fakeBrowser.runtime.getURL('/chatgpt-callback.html' as never)}`;
+    // Pages on the way, a callback page that ran, and other tabs are left alone.
+    await onSignInTabLoaded(50, signInPage);
+    await onSignInTabLoaded(50, callback);
+    await onSignInTabLoaded(50, undefined);
+    await onSignInTabLoaded(12, `${callback}?code=a`);
+    expect(opened[0]?.url).toBe(signInPage);
+
+    await onSignInTabLoaded(50, `${callback}?code=a`);
+    expect(opened[0]?.url).toBe(`${callback}?code=a`);
+    vi.mocked(fakeBrowser.tabs.update).mockClear();
+    await onSignInTabLoaded(50, `${callback}?code=a`);
+    expect(fakeBrowser.tabs.update).not.toHaveBeenCalled();
+    expect(await loadSignInState()).toBe('waiting');
   });
 
   it('stops waiting when the reader closes the sign-in tab, and replaces an earlier try', async () => {

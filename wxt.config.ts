@@ -49,8 +49,12 @@ export default defineConfig({
       'offscreen',
       'declarativeNetRequestWithHostAccess',
     ],
-    // Chrome lets a page lead to an extension page only when it is listed here.
-    web_accessible_resources: [{ resources: ['chatgpt-callback.html'], matches: ['http://127.0.0.1/*'] }],
+    // Chrome lets a page lead to an extension page only when it is listed here:
+    // the page the reader came from, OpenAI's, and the address the rule replaces.
+    // Not every site, or each could find out that ReadDial is installed.
+    web_accessible_resources: [
+      { resources: ['chatgpt-callback.html'], matches: ['https://auth.openai.com/*', 'http://127.0.0.1/*'] },
+    ],
     // The local model runs as WebAssembly, which Chrome blocks by default.
     // Scripts and WebAssembly still only come from the extension itself.
     content_security_policy: {

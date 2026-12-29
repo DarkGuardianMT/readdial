@@ -14,7 +14,7 @@ import { closeOffscreen, ensureOffscreen, warmLocalModel } from '@/lib/local/off
 import { OFFSCREEN_IDLE, OFFSCREEN_OPEN, PANEL_USES_MODEL } from '@/lib/local/offscreen-protocol';
 import { LOCAL_READ, LOCAL_WARM, isLocalReadMessage } from '@/lib/page-cards/protocol';
 import { onlyTabPanels, openTabPanel } from '@/lib/panel-tab';
-import { onSignInTabRemoved } from '@/lib/providers/chatgpt-connect';
+import { onSignInTabLoaded, onSignInTabRemoved } from '@/lib/providers/chatgpt-connect';
 import { CLOUDS_WITH_SITES, watchCloudSites } from '@/lib/settings/cloud-sites';
 import { loadCredential, watchCredentials } from '@/lib/settings/credential';
 import { pruneSiteLanguages } from '@/lib/settings/site-languages';
@@ -96,7 +96,10 @@ export default defineBackground(() => {
   browser.permissions.onRemoved.addListener(() => void pruneSiteLanguages());
   browser.runtime.onConnect.addListener((port) => hostPageCards(port));
   browser.tabs.onUpdated.addListener((tabId, change, tab) => {
-    if (change.status === 'complete') void onTabLoaded(tabId, tab);
+    if (change.status !== 'complete') return;
+    void onTabLoaded(tabId, tab);
+    // Chrome blocked the way back from the ChatGPT sign-in (src/lib/providers/chatgpt-connect.ts).
+    void onSignInTabLoaded(tabId, tab.url);
   });
   browser.tabs.onRemoved.addListener((tabId) => {
     void onTabRemoved(tabId);
