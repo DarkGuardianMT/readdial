@@ -96,7 +96,7 @@ table errs on the side of telling more. It must match the privacy policy.
 
 | Category | Tick | Why |
 | --- | --- | --- |
-| Personally identifiable information | Yes | OpenAI's answer to a ChatGPT sign-in can contain a name and e-mail address. ReadDial checks the answer and does not save them. |
+| Personally identifiable information | Yes | OpenAI's answer to a ChatGPT sign-in contains an id for the account. ReadDial does not ask for a name or e-mail address, checks the answer and does not save the id. |
 | Health information | No | |
 | Financial and payment information | No | Payments happen at OpenRouter. The spending counter is an estimate. |
 | Authentication information | Yes | The reader's OpenRouter key or ChatGPT sign-in keys, kept on their computer and sent only to the company that gave them. |

@@ -25,7 +25,9 @@ export const REDIRECT_URI = 'http://127.0.0.1:14551/auth/callback';
 export const FIRST_CLIENT_ID = 'dynamic_agent_client';
 /** Lets ReadDial's requests count against the reader's plan. */
 export const PLAN_SCOPE = 'chatgpt.tokens.use.direct';
-const SCOPES = `openid profile email offline_access resource.invoke ${PLAN_SCOPE}`;
+// OpenAI's example also asks for `profile email`: the reader's name and e-mail
+// address, which ReadDial has no use for. Without `openid` the sign-in is refused.
+const SCOPES = `openid offline_access resource.invoke ${PLAN_SCOPE}`;
 
 /** A sign-in that takes longer is refused. */
 export const SIGN_IN_TTL_MS = 10 * 60_000;

@@ -70,7 +70,8 @@ describe('signing in with ChatGPT', () => {
       code_challenge_method: 'S256',
       code_challenge: createHash('sha256').update(pending.verifier).digest('base64url'),
     });
-    expect(params.scope).toContain(PLAN_SCOPE);
+    // Not the reader's name (profile) or e-mail address (email).
+    expect(params.scope).toBe(`openid offline_access resource.invoke ${PLAN_SCOPE}`);
     expect(url).not.toContain(pending.verifier);
 
     const again = new URL((await startSignIn('client-1', 'urn:uuid:1')).url).searchParams;

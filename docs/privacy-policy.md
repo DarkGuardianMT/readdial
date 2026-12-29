@@ -67,11 +67,11 @@ to OpenAI.
   settings of your ChatGPT account. ReadDial asks OpenAI not to store the answers
   (`store: false`), but cannot check or promise what OpenAI keeps.
 - **Signing in** happens on OpenAI's own page. ReadDial never sees your
-  password, and it cannot read your ChatGPT conversations. OpenAI's answer to
-  the sign-in can contain basic account details, such as your name and e-mail
-  address. ReadDial only checks that the answer is genuine; it does not use,
-  show or save those details. The sign-in keys it does save are made by OpenAI and
-  belong to your account.
+  password, and it cannot read your ChatGPT conversations. ReadDial does not ask
+  for your name or e-mail address. OpenAI's answer to the sign-in contains an id
+  for your account; ReadDial only checks that the answer is genuine and does not
+  use, show or save that id. The sign-in keys it does save are made by OpenAI
+  and belong to your account.
 - ReadDial makes a random number that names this installation to OpenAI. It says
   nothing about you or your computer.
 
