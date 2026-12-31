@@ -135,7 +135,7 @@ describe('asking Ollama', () => {
       truncate: false,
       shift: false,
       format: schema,
-      options: { num_ctx: 4096, num_predict: 50, temperature: 0 },
+      options: { num_ctx: 4096, num_predict: 4096, temperature: 0 },
     });
   });
 
@@ -145,21 +145,39 @@ describe('asking Ollama', () => {
     ['a model that is not there', 'qwen3.5:9b', [LOCAL]],
   ])('never sends text to %s', async (_name, model, models) => {
     const fetchFn = ollama(() => streamed(last()), models);
-    await expect(ask(fetchFn, {}, model)).rejects.toMatchObject({ kind: 'model-missing' });
+    await expect(ask(fetchFn, {}, model)).rejects.toMatchObject({ kind: 'ollama-model' });
     expect(chatCalls(fetchFn)).toHaveLength(0);
   });
 
   it.each([
-    [403, '', 'forbidden'],
-    [404, 'model not found', 'model-missing'],
-    [400, 'the input length exceeds the context length', 'bad-request'],
+    [403, '', 'ollama-blocked'],
+    [404, 'model not found', 'ollama-model'],
+    [400, 'the input length exceeds the context length', 'bad-response'],
     [500, 'model requires more system memory than is available', 'device'],
   ])('explains status %i (%s)', async (status, error, kind) => {
     await expect(ask(ollama(() => json({ error }, status)))).rejects.toMatchObject({ kind });
   });
 
+  it('stops an answer longer than asked for, and says it was cut off', async () => {
+    let signal: AbortSignal | null | undefined;
+    const fetchFn = ollama((init) => {
+      signal = init.signal;
+      return streamed(part('een '), part('twee '), part('drie '), part('vier '), last());
+    });
+    expect(await ask(fetchFn, { maxTokens: 2 })).toMatchObject({ finishReason: 'length' });
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it.each([
+    ['apart from the answer', [1, 2, 3, 4].map(() => `${JSON.stringify({ message: { content: '', thinking: 'hm ' }, done: false })}\n`)],
+    ['in the answer', [part('<think>'), part('hm '), part('hm '), part('</think>')]],
+  ])('does not cut off a model that thinks although it is told not to (%s)', async (_name, thinking) => {
+    const fetchFn = ollama(() => streamed(...thinking, part('De '), part('wet.'), last()));
+    expect(await ask(fetchFn, { maxTokens: 2 })).toMatchObject({ text: 'De wet.', finishReason: 'stop' });
+  });
+
   it('does not take half an answer for a whole one', async () => {
-    await expect(ask(ollama(() => streamed(part('De wet'))))).rejects.toMatchObject({ kind: 'network' });
+    await expect(ask(ollama(() => streamed(part('De wet'))))).rejects.toMatchObject({ kind: 'ollama-off' });
     const broken = `${part('De wet')}${JSON.stringify({ error: 'out of memory' })}\n`;
     await expect(ask(ollama(() => streamed(broken)))).rejects.toMatchObject({ kind: 'device' });
   });

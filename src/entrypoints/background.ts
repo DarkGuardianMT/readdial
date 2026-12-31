@@ -6,11 +6,13 @@ import {
   onCloudSitesChanged,
   readArticle,
   stopWorkingAhead,
+  warmOllama,
   onTabLoaded,
   onTabRemoved,
   watchForPageCards,
 } from '@/lib/page-cards/background-cards';
 import { closeOffscreen, ensureOffscreen, warmLocalModel } from '@/lib/local/offscreen-client';
+import { stopBuiltInModel, unloadUsedOllamaModel } from '@/lib/local/one-model';
 import { OFFSCREEN_IDLE, OFFSCREEN_OPEN, PANEL_USES_MODEL } from '@/lib/local/offscreen-protocol';
 import { LOCAL_READ, LOCAL_WARM, isLocalReadMessage } from '@/lib/page-cards/protocol';
 import { onlyTabPanels, openTabPanel } from '@/lib/panel-tab';
@@ -69,6 +71,9 @@ export default defineBackground(() => {
   toolbar();
   watchSettings(toolbar);
   watchCredentials(toolbar);
+  // Ollama's model and the one in Chrome do not fit on the graphics card together:
+  // the one no longer chosen leaves at once, not when the other is first asked.
+  watchSettings((settings) => void (settings.provider === 'ollama' ? stopBuiltInModel() : unloadUsedOllamaModel()));
   watchLocalModels(toolbar);
 
   // Only when the toolbar button has no small window.
@@ -112,9 +117,11 @@ export default defineBackground(() => {
     const type = (message as { type?: unknown } | null)?.type;
     if (type === LOCAL_WARM) {
       // The small window opened: start loading the model while the reader looks at it.
-      void loadSettings().then((settings) =>
-        usesBuiltInModel(settings) ? warmLocalModel(settings.localModel, settings.helpLanguage).catch(() => {}) : undefined,
-      );
+      void loadSettings().then((settings) => {
+        if (usesBuiltInModel(settings)) return warmLocalModel(settings.localModel, settings.helpLanguage).catch(() => {});
+        if (settings.provider === 'ollama') return warmOllama(settings);
+        return undefined;
+      });
     } else if (type === OFFSCREEN_OPEN) {
       // A side panel wants the model, which lives in the hidden page.
       ensureOffscreen().then(

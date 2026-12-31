@@ -32,7 +32,7 @@ import { analyzePhrases, type LocatedPhrase } from '../phrases/analyze';
 import { explainClicked, type ClickedOptions, type TranslateText } from '../phrases/clicked';
 import { mergePhrases, sentenceSpanAt, wordAt } from '../phrases/locate';
 import { clickedRequestFor, phrasePromptVersionFor } from '../phrases/prompts';
-import { createGuardedProvider } from '../providers/guarded-provider';
+import { createGuardedProvider, type GuardedProviderOptions } from '../providers/guarded-provider';
 import { tabPanelOpen } from '../panel-tab';
 import { atomically } from '../settings/atomic';
 import { cloudSource, loadCloudSites } from '../settings/cloud-sites';
@@ -40,6 +40,7 @@ import { loadCredential, watchCredentials } from '../settings/credential';
 import {
   activeModelKey,
   cloudModelName,
+  hasModelOnDevice,
   readingSettings,
   PROVIDERS,
   isCloud,
@@ -472,6 +473,13 @@ async function runAhead(tabId: number, options: HostOptions): Promise<void> {
 /** Simplifications on their way, by answerKey: a click on a paragraph being done ahead waits for it. */
 const answering = new Map<string, Promise<string>>();
 
+/** The chosen model, as the background script asks it: the one in Chrome through the hidden page. */
+function providerFor(settings: Settings, credential: string, gate: GuardedProviderOptions, options: HostOptions): ChatProvider {
+  return usesBuiltInModel(settings)
+    ? (options.createLocalProvider ?? createOffscreenProvider)(settings.localModel, settings.helpLanguage)
+    : (options.createProvider ?? createGuardedProvider)(settings, credential, gate);
+}
+
 /**
  * The simplified text: from the answers kept, from a request already on its
  * way, or from a new one. The caller has checked consent and the model.
@@ -491,10 +499,7 @@ async function answerText(
   if (known) return known[1];
   const running = answering.get(key);
   if (running) return running;
-  const provider: ChatProvider =
-    usesBuiltInModel(settings)
-      ? (options.createLocalProvider ?? createOffscreenProvider)(settings.localModel, settings.helpLanguage)
-      : (options.createProvider ?? createGuardedProvider)(settings, credential, { site, mayStillSend });
+  const provider = providerFor(settings, credential, { site, mayStillSend }, options);
   const work = (async () => {
     const result = await (options.simplify ?? simplifyParagraph)(provider, text, {
       level: settings.level,
@@ -547,6 +552,16 @@ function whileBusy<T>(work: Promise<T>): Promise<T> {
     busy--;
     if (busy === 0) clearInterval(keepAlive);
   });
+}
+
+/** The small window opened: has Ollama load its model while the reader looks at it. One word is asked, and not used. */
+export function warmOllama(settings: Settings): Promise<void> {
+  return whileBusy(
+    createGuardedProvider(settings, '')
+      .chat([{ role: 'user', content: 'Reply with the single word OK.' }], { maxTokens: 1, temperature: 0 })
+      // What is wrong, if anything, the small window says itself.
+      .then(() => {}, () => {}),
+  );
 }
 
 export interface HostOptions {
@@ -657,7 +672,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
       return;
     }
     if (local) {
-      if (!(await loadLocalModels()).includes(settings.localModel)) {
+      if (!hasModelOnDevice(settings, await loadLocalModels())) {
         card({ kind: 'not-simplified', reason: t.card.localMissing });
         return;
       }
@@ -735,7 +750,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
     const { state, text: source, settings, credential, sites } = now;
     const local = runsOnDevice(settings);
     if (local) {
-      if (!(await loadLocalModels()).includes(settings.localModel)) return;
+      if (!hasModelOnDevice(settings, await loadLocalModels())) return;
     } else if (credential === '' || cloudModelName(settings) === '' || !sites.includes(state.site)) return;
     const answer = (await answersItem.getValue()).find(([entry]) => entry === answerKey(settings, state.site, source));
     if (!answer) return;
@@ -831,9 +846,11 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
       signal: controller.signal,
       priority: 'user',
     };
+    const gate = { site: state.site, mayStillSend: () => !controller.signal.aborted && settingsVersion === version };
+    const provider = providerFor(settings, credential, gate, options);
     const lookup: Promise<LocatedPhrase[]> = local
       ? (options.explainLocal ?? explainLocalWord)(
-          (options.createLocalProvider ?? createOffscreenProvider)(settings.localModel, settings.helpLanguage),
+          provider,
           translate,
           text,
           word.start,
@@ -841,10 +858,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
           known,
         )
       : (options.analyze ?? analyzePhrases)(
-          (options.createProvider ?? createGuardedProvider)(settings, credential, {
-            site: state.site,
-            mayStillSend: () => !controller.signal.aborted && settingsVersion === version,
-          }),
+          provider,
           text,
           { ...asking, focus: word.start, ...clickedRequestFor(settings.provider) },
           known,

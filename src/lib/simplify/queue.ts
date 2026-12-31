@@ -48,7 +48,7 @@ export type ParagraphState =
   | { status: 'working'; text?: string }
   | { status: 'done'; text: string }
   /** link: where the reader can do something about it. */
-  | { status: 'error'; message: string; link?: ErrorLink };
+  | { status: 'error'; message: string; link?: ErrorLink; sayOnce?: true };
 
 export interface QueueError {
   message: string;
@@ -56,6 +56,8 @@ export interface QueueError {
   stopAll: boolean;
   /** The cloud account has no credit left (HTTP 402). */
   link?: ErrorLink;
+  /** Every paragraph has this same problem, so the panel says it once, above them all. */
+  sayOnce?: true;
 }
 
 /** Plain-language message for a failed paragraph; null when it was cancelled. */
@@ -81,11 +83,15 @@ export function describeSimplifyError(error: unknown): QueueError | null {
       error.kind === 'device' ||
       error.kind === 'elsewhere' ||
       error.kind === 'model-missing' ||
+      error.kind === 'ollama-off' ||
+      error.kind === 'ollama-blocked' ||
+      error.kind === 'ollama-model' ||
       error.kind === 'plan-limit' ||
       error.kind === 'plan-refused' ||
       error.kind === 'sign-in';
     const link = errorLink(error);
-    return { message: describeProviderError(error), stopAll, ...(link && { link }) };
+    const sayOnce = error.kind.startsWith('ollama-');
+    return { message: describeProviderError(error), stopAll, ...(link && { link }), ...(sayOnce && { sayOnce }) };
   }
   if (error instanceof DOMException && error.name === 'AbortError') return null;
   const detail = error instanceof Error ? error.message : String(error);
@@ -221,10 +227,10 @@ export function startSimplifyQueue(options: SimplifyQueueOptions): SimplifyQueue
     report(index, { status: 'waiting' });
   }
 
-  function fail(index: number, { message, link }: QueueError) {
+  function fail(index: number, { message, link, sayOnce }: QueueError) {
     busy.delete(index);
     failed.add(index);
-    report(index, { status: 'error', message, ...(link && { link }) });
+    report(index, { status: 'error', message, ...(link && { link }), ...(sayOnce && { sayOnce }) });
   }
 
   // The reader's own requests get one place more, so a click does not wait for

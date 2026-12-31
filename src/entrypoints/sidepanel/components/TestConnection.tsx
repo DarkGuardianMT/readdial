@@ -5,7 +5,7 @@ import { describeProviderError, errorLink, type ErrorLink } from '@/lib/provider
 import { createGuardedProvider } from '@/lib/providers/guarded-provider';
 import { fetchOpenRouterKeyInfo, type OpenRouterKeyInfo } from '@/lib/providers/openrouter';
 import { ProviderError, type ProviderErrorKind } from '@/lib/providers/types';
-import type { Settings } from '@/lib/settings/schema';
+import { runsOnDevice, type Settings } from '@/lib/settings/schema';
 import { useUiText } from '../ui-text';
 import { ErrorHelpLink } from './ErrorHelpLink';
 
@@ -35,7 +35,7 @@ export async function testConnection(settings: Settings, credential: string): Pr
     });
     const seconds = (performance.now() - started) / 1000;
     const keyInfo = settings.provider === 'openrouter' ? await fetchOpenRouterKeyInfo(credential.trim()) : null;
-    return { kind: 'ok', model: result.model, seconds, costUsd: result.usage?.costUsd, keyInfo };
+    return { kind: 'ok', model: result.model, seconds, costUsd: runsOnDevice(settings) ? undefined : result.usage?.costUsd, keyInfo };
   } catch (error) {
     return {
       kind: 'error',

@@ -6,9 +6,10 @@
 
 import { browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
-import { updateSettings } from '../settings/storage';
+import { loadSettings, updateSettings } from '../settings/storage';
 import { REDIRECT_URI, SIGN_IN_TTL_MS, SignInError, finishSignIn, startSignIn, type PendingSignIn, type SignInErrorKind } from './chatgpt-auth';
 import { keepSignIn, signInIds } from './chatgpt-session';
+import { OLLAMA_PERMISSION } from './ollama';
 
 /** Asked for with Chrome's own prompt when the reader connects; not at install time. */
 export const CHATGPT_ORIGINS = ['https://auth.openai.com/*', 'https://api.openai.com/*', 'http://127.0.0.1/*'];
@@ -123,7 +124,9 @@ export async function onSignInTabRemoved(tabId: number): Promise<void> {
   await signInItem.removeValue();
 }
 
-/** Takes back the access to OpenAI's addresses, after disconnecting. */
+/** Takes back the access to OpenAI's addresses, after disconnecting. A reader with a model in Ollama keeps 127.0.0.1. */
 export async function dropChatGptAccess(): Promise<void> {
-  await browser.permissions.remove({ origins: CHATGPT_ORIGINS }).catch(() => false);
+  const { ollamaModel } = await loadSettings();
+  const origins = CHATGPT_ORIGINS.filter((origin) => ollamaModel === '' || origin !== OLLAMA_PERMISSION);
+  await browser.permissions.remove({ origins }).catch(() => false);
 }

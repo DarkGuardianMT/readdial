@@ -1,18 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import { downloadMinutes, LOCAL_MODELS } from '@/lib/local/models';
+import { phrasePromptVersionFor } from '@/lib/phrases/prompts';
 import {
   readingSettings,
+  activeModelKey,
   DEFAULT_SETTINGS,
   hasErrors,
   helpLanguageFor,
   isCloud,
   isSetupComplete,
+  PROVIDERS,
   runsOnDevice,
   usesBuiltInModel,
   validateSettings,
   withDefaults,
   type Settings,
 } from '@/lib/settings/schema';
+import { promptVersionFor } from '@/lib/simplify/prompts';
 
 function settingsWith(patch: Partial<Settings>): Settings {
   return { ...DEFAULT_SETTINGS, ...patch };
@@ -67,6 +71,26 @@ describe('where a model runs', () => {
     expect(runsOnDevice(settingsWith({ provider: 'openrouter' }))).toBe(false);
     expect(usesBuiltInModel(settingsWith({ provider: 'webllm' }))).toBe(true);
     expect(usesBuiltInModel(settingsWith({ provider: 'openrouter' }))).toBe(false);
+  });
+
+  it('takes Ollama for a model on this device, but not for the one in Chrome', () => {
+    const ollama = settingsWith({ provider: 'ollama', ollamaModel: 'qwen3.5:4b' });
+    expect(isCloud('ollama')).toBe(false);
+    expect(runsOnDevice(ollama)).toBe(true);
+    expect(usesBuiltInModel(ollama)).toBe(false);
+    // The prompts measured with local models, not the cloud's.
+    expect(promptVersionFor('ollama')).toBe(promptVersionFor('webllm'));
+    expect(phrasePromptVersionFor('ollama')).toBe(phrasePromptVersionFor('webllm'));
+    expect(promptVersionFor('ollama')).not.toBe(promptVersionFor('openrouter'));
+    expect(activeModelKey(ollama)).toBe('ollama:qwen3.5:4b');
+    // Only these leave the computer: another one has to be added here on purpose.
+    expect(PROVIDERS.map(({ id }) => id).filter(isCloud)).toEqual(['chatgpt', 'openrouter']);
+  });
+
+  it('needs a model picked from Ollama, not a key or a download', () => {
+    expect(isSetupComplete(settingsWith({ provider: 'ollama' }), 'sk-or-1', [LOCAL_MODELS[0].id])).toBe(false);
+    expect(isSetupComplete(settingsWith({ provider: 'ollama', ollamaModel: 'qwen3.5:4b' }), '', [])).toBe(true);
+    expect(withDefaults({ level: 'B1' }).ollamaModel).toBe('');
   });
 
   it('treats an unknown provider as cloud, so the stricter rules apply', () => {

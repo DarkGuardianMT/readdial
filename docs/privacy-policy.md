@@ -1,16 +1,16 @@
 # ReadDial privacy policy
 
-Last updated: 27 December 2026
+Last updated: 1 January 2027
 
 ReadDial is an open-source Chrome extension that rewrites a web page at your
 reading level and explains phrases in your own language. This page says what
 data it handles, where that data goes and how to remove it.
 
 **In short:** ReadDial has no server. The people who make it never receive your
-text, your keys or anything about you. With the model on your computer, the
-text is simplified and explained there. With a cloud model you choose, ChatGPT
-or OpenRouter, the text goes to that company, and page text only from sites you
-allowed for it.
+text, your keys or anything about you. With a model on your computer,
+ReadDial's own or one in Ollama, the text is simplified and explained there.
+With a cloud model you choose, ChatGPT or OpenRouter, the text goes to that
+company, and page text only from sites you allowed for it.
 
 ## Who is responsible
 
@@ -52,6 +52,22 @@ The model is downloaded once (1.1 to 2.4 GB) from
 [Hugging Face](https://huggingface.co/privacy), and Chrome may download language
 files from Google for its translator. These downloads contain none of your text,
 but like any download they show your IP address and what was downloaded.
+
+### With Ollama on your computer
+
+Only if you choose Ollama, a separate program that you install yourself, and
+allow ReadDial to reach it. Requests go to Ollama on this computer
+(`127.0.0.1`), never to another computer.
+
+- **What is sent to it:** the paragraphs to simplify; for a word you click, the
+  paragraph it is in and that word; and the instructions for the model, with
+  your reading level and help language.
+- Ollama also offers cloud models, which send text to other computers. ReadDial
+  does not list them and checks before every request that the model is one on
+  this computer, as Ollama reports it.
+- What Ollama itself keeps, such as its logs, is up to Ollama and its settings.
+- As with ReadDial's own model, Chrome's built-in translator may translate a
+  sentence you click, on your computer.
 
 ### With your ChatGPT plan
 
@@ -130,7 +146,7 @@ to read it.
 
 | What | Why | How to remove it |
 | --- | --- | --- |
-| Your settings, and which notices you have seen | So you set them up once | Uninstall |
+| Your settings, including the name of the Ollama model you chose, and which notices you have seen | So you set them up once | Uninstall |
 | Your OpenRouter key | Sent only to OpenRouter, with your requests and to read the key's credit limit | Settings |
 | Your ChatGPT sign-in keys, and the numbers that name this installation | Sent only to OpenAI, with your requests and to renew the sign-in | **Disconnect** in Settings removes the keys here and asks OpenAI to end them; the numbers stay until you uninstall |
 | This month's counter: requests, tokens and estimated cost | To stop at your monthly budget | Uninstall |

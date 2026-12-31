@@ -8,6 +8,8 @@ import type { EngineStatus } from '@/lib/local/engine';
 import { getLocalModel } from '@/lib/local/models';
 import { watchedModel } from '@/lib/local/panel-model';
 import { ERROR_LINKS, describeProviderError } from '@/lib/providers/errors';
+import { checkOllama } from '@/lib/providers/ollama';
+import { hasOllamaAccess } from '@/lib/providers/ollama-access';
 import { pageCardsOn, siteOf, startPageCards, stopPageCards } from '@/lib/page-cards/background-cards';
 import { LOCAL_READ, LOCAL_WARM, type LocalReadMessage } from '@/lib/page-cards/protocol';
 import { openTabPanel } from '@/lib/panel-tab';
@@ -56,8 +58,8 @@ function LauncherBody({ settings }: { settings: Settings }) {
 
   // A local model starts loading now, while the reader looks at this window (a few seconds).
   useEffect(() => {
-    if (builtIn) void browser.runtime.sendMessage({ type: LOCAL_WARM }).catch(() => {});
-  }, [builtIn]);
+    if (local) void browser.runtime.sendMessage({ type: LOCAL_WARM }).catch(() => {});
+  }, [local]);
 
   useEffect(() => {
     // Once, when the window opens, with the reading languages of that moment.
@@ -169,6 +171,7 @@ function LauncherBody({ settings }: { settings: Settings }) {
         </p>
       )}
       {builtIn && <ModelProblem />}
+      {settings.provider === 'ollama' && <OllamaProblem model={settings.ollamaModel} />}
       <Footer settings={settings} onOpenPanel={openPanel} />
     </main>
   );
@@ -261,6 +264,30 @@ function ModelProblem() {
   );
 }
 
+/** Why Ollama would not answer, before the first click on the page fails. */
+function OllamaProblem({ model }: { model: string }) {
+  const t = useUiText();
+  const [problem, setProblem] = useState<'ollama-off' | 'ollama-blocked' | 'ollama-model' | null>(null);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const state = (await hasOllamaAccess()) ? await checkOllama() : { kind: 'blocked' as const };
+      if (!active) return;
+      if (state.kind === 'connected') setProblem(state.models.some(({ name }) => name === model) ? null : 'ollama-model');
+      else setProblem(state.kind === 'blocked' ? 'ollama-blocked' : 'ollama-off');
+    })().catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [model]);
+  if (problem === null) return null;
+  return (
+    <p className="error" role="alert">
+      {t.errors[problem]}
+    </p>
+  );
+}
+
 /** The side panel, as a link: the one big button is for this page. And what was spent this month. */
 function Footer({ settings, onOpenPanel }: { settings: Settings; onOpenPanel: () => void }) {
   const t = useUiText();
@@ -275,6 +302,16 @@ function Footer({ settings, onOpenPanel }: { settings: Settings; onOpenPanel: ()
           <p className="hint">{t.launcher.local(getLocalModel(settings.localModel).label)}</p>
           <ModelState />
         </div>
+      </div>
+    );
+  }
+  if (settings.provider === 'ollama') {
+    return (
+      <div className="launcher-footer">
+        <button type="button" className="link-button" onClick={onOpenPanel}>
+          {t.launcher.openPanel}
+        </button>
+        <p className="hint">Ollama · {settings.ollamaModel}</p>
       </div>
     );
   }

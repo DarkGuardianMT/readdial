@@ -411,6 +411,50 @@ export const en = {
   },
 
   /** The reader's own ChatGPT plan. */
+  ollama: {
+    row: 'I use Ollama',
+    rowText: 'Works with a model in Ollama. Free; the text stays on your computer.',
+    opening: (model: string) => `Opening ${model}. The first time can take a few minutes; after that it is much faster.`,
+    notOpened: (model: string) => `${model} could not be opened. It may not fit in memory: choose a smaller model in Settings.`,
+    connectTitle: 'Connect Ollama',
+    chooseTitle: 'Choose a model',
+    /** After a finished setup, when Ollama was chosen in Settings and no model yet. */
+    missing: 'You chose Ollama, and no model is picked yet. Until then you read the original text.',
+    checking: 'Looking for Ollama…',
+    intro: 'Have Ollama open. Chrome will ask whether ReadDial may reach Ollama on this computer.',
+    connect: 'Connect Ollama',
+    /** Around a link to ollama.com. */
+    none: 'No Ollama? Install it from ',
+    noneEnd: ', or choose ReadDial’s own model.',
+    off: 'Ollama was not found.',
+    offHow: ' Open Ollama, then try again.',
+    blocked: 'Ollama is open, but does not let ReadDial in.',
+    blockedHow: ' You have to allow it once:',
+    run: (program: string) => `Open ${program} and run:`,
+    restartWindows: 'Right-click the Ollama icon next to the clock, choose “Quit Ollama”, then open Ollama again.',
+    restartMac: 'Click the Ollama icon in the menu bar, choose “Quit Ollama”, then open Ollama again.',
+    /** Linux: Ollama has its own way to change a setting; followed by a link. */
+    setting: 'Add this setting to Ollama and restart it. ',
+    settingHow: 'How to do that',
+    commandNote:
+      'This lets in ReadDial only. If you set OLLAMA_ORIGINS before, it replaces what was there; then write both addresses, with a comma between them.',
+    copy: 'Copy',
+    copied: 'Copied',
+    again: 'Try again',
+    connected: 'Connected to Ollama',
+    noModels: (size: string) => `Ollama has no model that can be used yet. Download one with this command (${size}):`,
+    model: 'Ollama model',
+    choose: 'Choose a model',
+    use: 'Use this model',
+    modelsNote: (tried: string) =>
+      `ReadDial was only tried with ${tried}. A model that does not fit in the memory of your graphics card is very slow. Ollama’s cloud models are not shown here, because with those the text leaves your computer.`,
+    caution: 'Local models sometimes change the meaning: for anything important (a rule, a right, a payment), check the original.',
+    free: 'The text stays on your computer, and it is free.',
+    testHint: 'Asks the model one very short question. The first time it opens can take a few minutes.',
+    privacyWhere: (translator: boolean) =>
+      `To Ollama on this computer (127.0.0.1). ReadDial does not send it to the internet and does not use Ollama’s cloud models.${translator ? ' Chrome’s translation of a sentence you click also runs on this computer.' : ''} ReadDial has no server of its own.`,
+  },
+
   chatgpt: {
     intro:
       'Sign in on OpenAI’s page and allow ReadDial to use your ChatGPT plan. ReadDial never sees your password; the sign-in key stays in this browser only.',
@@ -552,6 +596,9 @@ export const en = {
       'The local model is running in another ReadDial window. Two copies do not fit in graphics memory, so only one window can use it at a time.',
     'model-missing':
       'The local model is not complete on this device. Download it again; parts that are still here are kept.',
+    'ollama-off': 'Could not reach Ollama. Open Ollama, then try again.',
+    'ollama-blocked': 'Ollama does not let ReadDial in. Settings → Model shows how to allow it.',
+    'ollama-model': 'The chosen model is not in Ollama any more. Choose another one in Settings.',
     'plan-limit': 'You reached your ChatGPT usage limit.',
     'plan-refused':
       'OpenAI does not allow this with your ChatGPT account. Your plan, region or workspace settings may not include it. Choose another way in Settings.',
@@ -624,6 +671,7 @@ export const en = {
   },
 
   providers: {
+    ollama: 'Ollama (on this device, free)',
     webllm: 'On this device (free, private)',
     chatgpt: 'ChatGPT (cloud, your own plan)',
     openrouter: 'OpenRouter (cloud, your own key)',

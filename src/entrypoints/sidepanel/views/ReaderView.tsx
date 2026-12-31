@@ -986,6 +986,8 @@ interface StateCounts {
   pending: number;
   /** Where the reader can do something about a failure: no credit, or the plan's limit. */
   link?: ErrorLink;
+  /** What stopped every paragraph at once, such as an Ollama that is closed. */
+  stopped?: string;
 }
 
 function countStates({ states, indices }: Simplification): StateCounts {
@@ -996,6 +998,7 @@ function countStates({ states, indices }: Simplification): StateCounts {
     else if (state?.status === 'error') {
       counts.error++;
       if (state.link) counts.link = state.link;
+      if (state.sayOnce) counts.stopped = state.message;
     } else counts.pending++;
   }
   return counts;
@@ -1043,6 +1046,17 @@ function SimplifyProblems({
             </button>
           )}
         </div>
+      </div>
+    );
+  }
+
+  if (counts.stopped) {
+    return (
+      <div className="notice error-notice" role="alert">
+        <p>{counts.stopped}</p>
+        <button type="button" className="button secondary" onClick={retryFailed}>
+          {t.article.tryAgain}
+        </button>
       </div>
     );
   }
@@ -1182,8 +1196,8 @@ export function SimplifiedParagraph({
     case 'error':
       return (
         <div className="paragraph-error">
-          {state.link === 'usage' ? (
-            // The plan's limit stops every paragraph at once: one notice above them all says it.
+          {state.link === 'usage' || state.sayOnce ? (
+            // The plan's limit, or a closed Ollama, stops every paragraph at once: one notice above them all says it.
             <p className="original-label">{t.paragraph.original}</p>
           ) : (
             <div className="notice error-notice">

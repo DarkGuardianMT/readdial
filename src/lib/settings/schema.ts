@@ -60,13 +60,19 @@ function browserLanguage(): string | undefined {
 
 export const PROVIDERS = [
   { id: 'webllm', label: 'On this device (free, private)' },
+  { id: 'ollama', label: 'Ollama (on this device, free)' },
   { id: 'chatgpt', label: 'ChatGPT (cloud, your own plan)' },
   { id: 'openrouter', label: 'OpenRouter (cloud, your own key)' },
 ] as const;
 export type ProviderId = (typeof PROVIDERS)[number]['id'];
 
 /** Whether the text leaves this computer. Every provider has to say so here. */
-const SENDS_TEXT_AWAY: Record<ProviderId, boolean> = { webllm: false, chatgpt: true, openrouter: true };
+const SENDS_TEXT_AWAY: Record<ProviderId, boolean> = {
+  webllm: false,
+  ollama: false, // Its cloud models are never used (see providers/ollama.ts).
+  chatgpt: true,
+  openrouter: true,
+};
 
 /** Whether this provider is a cloud. An unknown one counts as cloud: the stricter rules then apply. */
 export function isCloud(providerId: string): boolean {
@@ -134,6 +140,8 @@ export interface Settings {
   provider: ProviderId;
   /** The model used when the provider is "webllm". */
   localModel: LocalModelId;
+  /** The model used when the provider is "ollama", as Ollama names it ("qwen3.5:4b"); '' when none was chosen. */
+  ollamaModel: string;
   /** The OpenRouter model, as OpenRouter names it, for example "vendor/model-name". */
   model: string;
   /** Size of the text being read (not of the buttons around it). */
@@ -168,6 +176,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // Local first: free, no account, and the text stays on the device.
   provider: 'webllm',
   localModel: LOCAL_MODELS[0].id,
+  ollamaModel: '',
   model: '',
   textSize: 'normal',
   theme: 'auto',
@@ -217,6 +226,17 @@ export function hasErrors(errors: SettingsErrors): boolean {
   return Object.keys(errors).length > 0;
 }
 
+/**
+ * Whether the chosen model on this computer is there: downloaded into Chrome,
+ * or picked from Ollama's list. Whether Ollama runs now shows when it is asked.
+ */
+export function hasModelOnDevice(
+  settings: Pick<Settings, 'provider' | 'localModel' | 'ollamaModel'>,
+  downloadedModels: readonly LocalModelId[],
+): boolean {
+  return usesBuiltInModel(settings) ? downloadedModels.includes(settings.localModel) : settings.ollamaModel !== '';
+}
+
 /** True when the extension has what it needs to call a model. */
 export function isSetupComplete(
   settings: Settings,
@@ -224,14 +244,15 @@ export function isSetupComplete(
   credential: string,
   downloadedModels: readonly LocalModelId[],
 ): boolean {
-  if (usesBuiltInModel(settings)) return downloadedModels.includes(settings.localModel);
+  if (runsOnDevice(settings)) return hasModelOnDevice(settings, downloadedModels);
   return credential.trim() !== '' && cloudModelName(settings) !== '';
 }
 
 /**
  * Whether the reader already chose a model, so an incomplete setup goes on at
  * the step for that model instead of from the start: setup was finished
- * before, a model, a key or a ChatGPT connection is here, or a cloud was chosen. A model picked in
+ * before, a model, a key or a ChatGPT connection is here, or another way than
+ * the model in Chrome was chosen. A model picked in
  * Settings that is not downloaded yet, say, only needs its download.
  */
 export function setupGoesOn(
@@ -240,7 +261,7 @@ export function setupGoesOn(
   cloudReady: boolean,
   downloadedModels: readonly LocalModelId[],
 ): boolean {
-  return settings.readerTipSeen || downloadedModels.length > 0 || cloudReady || !runsOnDevice(settings);
+  return settings.readerTipSeen || downloadedModels.length > 0 || cloudReady || !usesBuiltInModel(settings);
 }
 
 /** OpenRouter, with the default model unless the reader picked one. */
@@ -250,11 +271,13 @@ export function withCloudDefaults(settings: Settings): Settings {
 
 /** Names the provider and model in use; results from different ones never mix. */
 export function activeModelKey(settings: Settings): string {
-  const model = usesBuiltInModel(settings)
-    ? settings.localModel
-    : settings.provider === 'chatgpt'
-      ? CHATGPT_MODEL
-      : settings.model;
+  const models: Record<ProviderId, string> = {
+    webllm: settings.localModel,
+    ollama: settings.ollamaModel,
+    chatgpt: CHATGPT_MODEL,
+    openrouter: settings.model,
+  };
+  const model = models[settings.provider];
   return `${settings.provider}:${model}`;
 }
 
@@ -324,6 +347,7 @@ export function withDefaults(stored: (Partial<Settings> & OldSettings) | null | 
         : helpLanguageFor(browserLanguage()),
     // A model that a later version no longer offers.
     localModel: isLocalModelId(stored?.localModel) ? stored.localModel : DEFAULT_SETTINGS.localModel,
+    ollamaModel: typeof stored?.ollamaModel === 'string' ? stored.ollamaModel : DEFAULT_SETTINGS.ollamaModel,
     textSize: TEXT_SIZES.includes(stored?.textSize as TextSize) ? (stored?.textSize as TextSize) : DEFAULT_SETTINGS.textSize,
     theme: THEMES.includes(stored?.theme as Theme) ? (stored?.theme as Theme) : DEFAULT_SETTINGS.theme,
     toolbarOpens: TOOLBAR_OPENS.includes(stored?.toolbarOpens as ToolbarOpens)

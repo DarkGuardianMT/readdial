@@ -27,23 +27,24 @@ The package comes from `npm run release`.
 > • Puts every phrase you look up in a word notebook, which you can export to Anki.
 > • Also simplifies text you paste.
 >
-> THREE WAYS TO USE IT
+> FOUR WAYS TO USE IT
 > • On your own computer: free, no account. One download of 2.4 GB (1.1 GB for a smaller, weaker model), then it works offline. It needs a graphics card with about 6 GB of its own memory.
+> • With a model in Ollama, if you already use that program: free, on your own computer.
 > • With your ChatGPT plan: no extra cost. Requests count toward your plan's usage limit. OpenAI decides which plans and regions can do this.
 > • With your own OpenRouter account: you pay OpenRouter for what you use, usually less than one US cent per article. You set a monthly budget in ReadDial.
 >
 > YOUR TEXT
 > • ReadDial has no server, no account, no ads and no tracking.
-> • With the model on your computer, simplifying and explaining send your text nowhere.
+> • With a model on your computer, simplifying and explaining send your text nowhere. ReadDial does not use Ollama's cloud models.
 > • With ChatGPT or OpenRouter, text from a website is sent only after you allow that site.
 >
 > GOOD TO KNOW
-> • AI makes mistakes. A simplified text can change the meaning, and the model on your computer does this more often than the cloud models. For anything important, such as a rule, a right or a payment, read the original.
+> • AI makes mistakes. A simplified text can change the meaning, and a model on your computer does this more often than the cloud models. For anything important, such as a rule, a right or a payment, read the original.
 > • ReadDial does not find the article on every page. You can then click the text on the page or paste it.
 > • For Chrome 138 or newer on a desktop computer.
 >
 > ReadDial is open source (MIT): https://github.com/DarkGuardianMT/readdial
-> ReadDial is an independent project. It is not made or endorsed by OpenAI, OpenRouter or Google.
+> ReadDial is an independent project. It is not made or endorsed by OpenAI, OpenRouter, Ollama or Google.
 
 ## Privacy practices
 
@@ -81,7 +82,7 @@ The package comes from `npm run release`.
 > Sends the reader's requests to OpenRouter with their own key, exchanges the sign-in code for that key and reads its credit limit. Used only if the reader chooses OpenRouter.
 
 **Optional host permissions `https://*/*` and `http://*/*`**
-> Nothing is granted at install. ReadDial asks for one site when the reader chooses to have its articles read automatically, because that can be any site they read. It asks for auth.openai.com, api.openai.com and 127.0.0.1 when the reader clicks "Continue with ChatGPT", and gives these back when they disconnect.
+> Nothing is granted at install. ReadDial asks for one site when the reader chooses to have its articles read automatically, because that can be any site they read. It asks for auth.openai.com, api.openai.com and 127.0.0.1 when the reader clicks "Continue with ChatGPT", and gives these back when they disconnect. It asks for 127.0.0.1 when the reader clicks "Connect Ollama", to send requests to the Ollama program on the reader's own computer (http://127.0.0.1:11434); disconnecting ChatGPT then leaves this one address.
 
 ### Remote code
 
@@ -117,7 +118,7 @@ creditworthiness or lending.
 
 > ReadDial needs a model before it can simplify text. Without an account: install, open the side panel from the welcome tab, choose a level, then "On this device". This downloads 2.4 GB and needs a graphics card with WebGPU; Settings offers a 1.1 GB model. Then open a Dutch or English news article, click the toolbar button and choose "Simplify this page".
 >
-> ChatGPT and OpenRouter use the reviewer's own account. Reading the original text in the side panel works without any model.
+> ChatGPT and OpenRouter use the reviewer's own account. Ollama is a separate program that the reviewer would have to install. Reading the original text in the side panel works without any model.
 
 ## Images
 
@@ -127,7 +128,7 @@ creditworthiness or lending.
   1. An article with the side panel open, simplified at B1.
   2. A clicked split verb with its explanation in Turkish.
   3. The card under a paragraph on the page itself.
-  4. The three ways to use ReadDial, during setup.
+  4. The ways to use ReadDial, during setup.
   5. The word notebook.
 - **Small promo tile:** 440×280, optional. Without one the store shows an
   extension lower.

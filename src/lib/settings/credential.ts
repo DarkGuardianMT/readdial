@@ -15,6 +15,7 @@ export function credentialOf(settings: Pick<Settings, 'provider'>, apiKey: strin
     case 'chatgpt':
       return chatGptId;
     case 'webllm':
+    case 'ollama':
       return '';
   }
 }

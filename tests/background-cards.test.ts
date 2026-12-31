@@ -71,6 +71,16 @@ describe('cloud or this computer, in what is kept', () => {
     }
   });
 
+  it('never takes an answer from Ollama for a cloud one, nor the other way round', () => {
+    const ollama = { ...cloud, provider: 'ollama' as const, ollamaModel: 'qwen3.5:4b' };
+    const site = 'https://www.nos.nl';
+    for (const key of [answerKey, phrasesKey]) {
+      for (const provider of ['openrouter', 'chatgpt'] as const) expect(isKeyOf(provider, key(ollama, site, 'x'))).toBe(false);
+      expect(isKeyOf('ollama', key(cloud, site, 'x'))).toBe(false);
+      expect(key(ollama, site, 'x')).not.toBe(key({ ...ollama, ollamaModel: 'qwen3.5:9b' }, site, 'x'));
+    }
+  });
+
   it('takes a tab without a provider for the cloud', () => {
     expect(providerOf({})).toBe('openrouter');
     expect(providerOf({ provider: 'webllm' })).toBe('webllm');
@@ -565,6 +575,26 @@ describe('the local model ahead of the reader', () => {
     expect(createLocalProvider).toHaveBeenCalledWith(DEFAULT_SETTINGS.localModel, 'tr');
     expect(createProvider).not.toHaveBeenCalled();
     expect((simplify.mock.calls[0] as unknown[])[2]).toMatchObject({ priority: 'user', promptVersion: LOCAL_PROMPT_VERSION });
+  });
+
+  it('asks Ollama for a clicked paragraph itself: no download, consent or hidden page needed', async () => {
+    fakeBrowser.reset();
+    const page = 'https://www.ad.nl/nieuws/1';
+    await updateSettings({ provider: 'ollama', ollamaModel: 'qwen3.5:4b' });
+    await fakeBrowser.storage.session.set({
+      pageCards: { 7: { url: page, site: 'https://www.ad.nl', picks: [], blocks: [DUTCH], provider: 'ollama', auto: 'first' } },
+    });
+    const simplify = vi.fn(async () => ({ text: 'Sade tekst.', model: 'm', promptVersion: 'v6' }));
+    const createLocalProvider = vi.fn(() => ({}));
+    const createProvider = vi.fn(() => ({}));
+    const { port, sent, send } = fakePort(page);
+    hostPageCards(port, { simplify: simplify as never, createLocalProvider: createLocalProvider as never, createProvider: createProvider as never });
+    send({ type: 'open', index: 0 });
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'done', text: 'Sade tekst.' } }));
+    expect(sent.at(-1)).toMatchObject({ label: 'ReadDial · B1 · bu bilgisayarda' });
+    expect(createLocalProvider).not.toHaveBeenCalled();
+    expect(createProvider).toHaveBeenCalled();
+    expect((simplify.mock.calls[0] as unknown[])[2]).toMatchObject({ promptVersion: LOCAL_PROMPT_VERSION });
   });
 
   it('explains a word clicked in the card with the local model, and shows the sentence Chrome translated', async () => {

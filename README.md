@@ -7,8 +7,9 @@ explains what the phrase means **in that sentence**, in your own language,
 including Dutch separable verbs such as "hangt … af".
 
 By default it runs on a model inside your browser, so simplifying and explaining
-send your text nowhere. You can also use a cloud model, with your own ChatGPT
-plan or OpenRouter account.
+send your text nowhere. You can also use a model in your own
+[Ollama](https://ollama.com), or a cloud model with your ChatGPT plan or
+OpenRouter account.
 
 > **Status:** early. Reads Dutch and English, with help in Turkish or English.
 > Not in the Chrome Web Store yet: you build it and load it yourself.
@@ -72,6 +73,9 @@ and how to simplify text, then shows how to read:
   has smaller models.
 - **With your ChatGPT plan:** click **Continue with ChatGPT**, sign in on
   OpenAI's page and allow ReadDial. OpenAI decides which plans can do this.
+- **I use Ollama**, for readers who have it already: click **Connect Ollama** and
+  pick one of your models. Ollama refuses browser extensions until you allow this
+  one; ReadDial shows the command to run once. Only `qwen3.5:4b` was tried.
 - **With OpenRouter:** click **Connect OpenRouter**, sign in or create an account,
   and allow ReadDial. Paid models need credit on your OpenRouter account.
 
@@ -83,6 +87,7 @@ ReadDial has no server. What it keeps stays in your browser
 | What | Where it goes |
 | --- | --- |
 | Page text, local model | Nowhere: the model and Chrome's sentence translation run on your computer. |
+| Page text, Ollama | To Ollama on your own computer (`127.0.0.1`), and nowhere else: ReadDial does not use Ollama's cloud models. |
 | Page text, ChatGPT | To OpenAI, only for sites you allowed for ChatGPT. OpenAI's rules and your data setting in ChatGPT apply there. |
 | Page text, OpenRouter | To OpenRouter and the model's provider, only for sites you allowed for OpenRouter. ReadDial asks OpenRouter to use only providers that do not collect user data. |
 | A paragraph or sentence you open in Google Translate | To Google, only when you click that link. It is part of the address, so it can stay in your browser history. |
@@ -135,6 +140,7 @@ flowchart LR
   iface --> cloud[OpenRouter client<br/>fetch, your key]
   iface --> chatgpt[ChatGPT client<br/>fetch, your plan]
   iface --> local[WebLLM in a worker<br/>WebGPU]
+  iface --> ollama[Ollama client<br/>fetch, 127.0.0.1]
   cloud -. "only allowed sites" .-> openrouter[(openrouter.ai)]
   chatgpt -. "only allowed sites" .-> openai[(api.openai.com)]
   local -. "model files, once" .-> hf[(Hugging Face)]
@@ -165,6 +171,8 @@ The evaluation scripts and how to run them are described in
 - Local models sometimes change the meaning. Check the original when it matters:
   most wrong numbers are caught and such an answer is not shown, but a changed negation or
   condition is not noticed.
+- With Ollama, simplified text was not measured. A model that does not fit in your
+  graphics card's memory is very slow.
 - Readability does not find the text on every page; you can click the text on the
   page instead, and pasting always works.
 - Chrome on desktop only; the sentence translation needs Chrome 138 or newer.

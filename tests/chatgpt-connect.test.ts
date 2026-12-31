@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { dropChatGptAccess } from '@/lib/providers/chatgpt-connect';
+import { updateSettings } from '@/lib/settings/storage';
 import { SignInError, finishSignIn } from '@/lib/providers/chatgpt-auth';
 import {
   CHATGPT_ORIGINS,
@@ -133,5 +135,17 @@ describe('Continue with ChatGPT', () => {
     await onSignInTabRemoved(51);
     expect(await loadSignInState()).toBe('idle');
     expect(rules).toEqual([]);
+  });
+});
+
+describe('taking back the access after disconnecting', () => {
+  it('leaves 127.0.0.1 to a reader who has a model in Ollama', async () => {
+    await dropChatGptAccess();
+    expect(fakeBrowser.permissions.remove).toHaveBeenLastCalledWith({ origins: CHATGPT_ORIGINS });
+    await updateSettings({ ollamaModel: 'qwen3.5:4b' });
+    await dropChatGptAccess();
+    expect(fakeBrowser.permissions.remove).toHaveBeenLastCalledWith({
+      origins: ['https://auth.openai.com/*', 'https://api.openai.com/*'],
+    });
   });
 });

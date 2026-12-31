@@ -38,7 +38,9 @@ export function PrivacySection({ settings, hasKey, hasChatGpt, localModels }: Pr
 
       <div className="field">
         <span className="field-label">{t.privacy.where}</span>
-        {local ? (
+        {settings.provider === 'ollama' ? (
+          <p className="hint">{t.ollama.privacyWhere(chromeTranslatorApi() !== null)}</p>
+        ) : local ? (
           <p className="hint">{t.privacy.local(chromeTranslatorApi() !== null)}</p>
         ) : settings.provider === 'chatgpt' ? (
           <p className="hint">

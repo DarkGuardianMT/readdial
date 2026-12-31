@@ -8,9 +8,9 @@
 // Text sent to those leaves the computer, so they are never listed here, and
 // every request first checks that its model is a local one.
 //
-// Errors carry a kind but no words of their own: "network" means Ollama is not
-// running, "forbidden" that it refuses this extension (see ollamaAllowCommand),
-// "model-missing" that the model is not on this computer.
+// Errors with a kind of their own: "ollama-off" (it is not running),
+// "ollama-blocked" (it refuses this extension, see ollamaAllowCommand) and
+// "ollama-model" (the model is not on this computer).
 
 import { stripThinking } from '../local/text';
 import { createTurns, type Turns } from './turns';
@@ -58,7 +58,7 @@ export async function listOllamaModels(fetchFn: Fetch = browserFetch, signal?: A
     });
     json = parseJson(await response.text());
   } catch {
-    throw new ProviderError(signal?.aborted ? 'aborted' : 'network', '');
+    throw new ProviderError(signal?.aborted ? 'aborted' : 'ollama-off', '');
   }
   if (!response.ok) throw errorFrom(response.status, json);
   if (!isRecord(json) || !Array.isArray(json.models)) throw new ProviderError('bad-response', '');
@@ -101,7 +101,7 @@ export async function checkOllama(fetchFn: Fetch = browserFetch): Promise<Ollama
     });
     return probe.status === 403 ? { kind: 'blocked' } : { kind: 'connected', models };
   } catch (error) {
-    return { kind: error instanceof ProviderError && error.kind === 'forbidden' ? 'blocked' : 'not-running' };
+    return { kind: error instanceof ProviderError && error.kind === 'ollama-blocked' ? 'blocked' : 'not-running' };
   }
 }
 
@@ -118,10 +118,43 @@ export function ollamaAllowCommand(os: string, extensionUrl: string): string | n
   return null;
 }
 
+/**
+ * Takes a model out of memory and waits until it is gone. Without this, Ollama
+ * keeps it for some minutes after an answer. Does nothing when Ollama is closed.
+ */
+export async function unloadOllamaModel(model: string, fetchFn: Fetch = browserFetch): Promise<void> {
+  try {
+    await fetchFn(`${OLLAMA_URL}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, keep_alive: 0 }),
+      signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
+    });
+    for (let round = 0; round < 20; round++) {
+      const response = await fetchFn(`${OLLAMA_URL}/api/ps`, { signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
+      const json = parseJson(await response.text());
+      const loaded: unknown[] = isRecord(json) && Array.isArray(json.models) ? json.models : [];
+      if (!loaded.some((entry) => isRecord(entry) && entry.name === model)) return;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  } catch {
+    // Ollama is closed, so nothing of it is in memory.
+  }
+}
+
 /** Shared by every provider in this window: Ollama answers one request at a time on most computers. */
 const sharedTurns = createTurns();
 
-export function createOllamaProvider(options: { model: string; fetch?: Fetch; turns?: Turns }): ChatProvider {
+export interface OllamaOptions {
+  model: string;
+  fetch?: Fetch;
+  turns?: Turns;
+  /** Runs a request once the model in Chrome is off the graphics card (local/one-model.ts). */
+  holdCard?: <T>(signal: AbortSignal, work: () => Promise<T>) => Promise<T>;
+}
+
+export function createOllamaProvider(options: OllamaOptions): ChatProvider {
+  const holdCard = options.holdCard ?? ((_signal, work) => work());
   const fetchFn = options.fetch ?? browserFetch;
   const turns = options.turns ?? sharedTurns;
   return {
@@ -130,7 +163,7 @@ export function createOllamaProvider(options: { model: string; fetch?: Fetch; tu
     sendsTextOffDevice: false,
     chat: (messages, chatOptions = {}) =>
       turns.run(chatOptions.priority ?? 'user', chatOptions.signal, (signal) =>
-        ask(options.model, messages, chatOptions, signal, fetchFn),
+        holdCard(signal, () => ask(options.model, messages, chatOptions, signal, fetchFn)),
       ),
   };
 }
@@ -144,7 +177,7 @@ async function ask(
 ): Promise<ChatResult> {
   // Asked every time: the same name can become a cloud model, or be removed, at any moment.
   const known = await listOllamaModels(fetchFn, signal);
-  if (!known.some(({ name }) => name === model)) throw new ProviderError('model-missing', '');
+  if (!known.some(({ name }) => name === model)) throw new ProviderError('ollama-model', '');
 
   const silence = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -156,7 +189,7 @@ async function ask(
   const stopped = (): ProviderError => {
     if (signal.aborted) return new ProviderError('aborted', uiText().details.cancelled);
     if (silence.signal.aborted) return new ProviderError('timeout', uiText().details.tookTooLong);
-    return new ProviderError('network', '');
+    return new ProviderError('ollama-off', '');
   };
 
   wait(FIRST_SILENCE_MS);
@@ -181,7 +214,9 @@ async function ask(
               : {}),
           options: {
             num_ctx: CONTEXT_TOKENS,
-            ...(options.maxTokens !== undefined && { num_predict: options.maxTokens }),
+            // Not the caller's limit: a model that thinks although it is told not to
+            // would spend it before its answer. That one is counted below.
+            num_predict: CONTEXT_TOKENS,
             ...(options.temperature !== undefined && { temperature: options.temperature }),
           },
         }),
@@ -200,6 +235,8 @@ async function ask(
     if (!response.body) throw new ProviderError('bad-response', '');
 
     let text = '';
+    /** Pieces of the answer itself, without thinking; Ollama sends about one per token. */
+    let answered = 0;
     const lines = readLines(response.body);
     while (true) {
       let next: IteratorResult<string>;
@@ -217,7 +254,13 @@ async function ask(
       if (isRecord(part.message) && typeof part.message.content === 'string' && part.message.content !== '') {
         text += part.message.content;
         const shown = stripThinking(text);
-        if (shown) options.onText?.(shown);
+        if (shown) {
+          answered++;
+          if (options.maxTokens !== undefined && answered > options.maxTokens) {
+            return result(model, text, { eval_count: answered, done_reason: 'length' });
+          }
+          options.onText?.(shown);
+        }
       }
       if (part.done === true) return result(model, text, part);
     }
@@ -264,9 +307,11 @@ async function* readLines(body: ReadableStream<Uint8Array>): AsyncGenerator<stri
 
 function errorFrom(status: number, json: unknown): ProviderError {
   const words = isRecord(json) && typeof json.error === 'string' ? json.error : '';
-  if (status === 404) return new ProviderError('model-missing', '', status);
+  if (status === 403) return new ProviderError('ollama-blocked', '', status);
+  if (status === 404) return new ProviderError('ollama-model', '', status);
   if (/context (length|size|window)/i.test(words)) {
-    return new ProviderError('bad-request', uiText().details.tooLongLocal, status);
+    // Only this text: the next paragraph may fit, so not "bad-request", which stops them all.
+    return new ProviderError('bad-response', uiText().details.tooLongLocal, status);
   }
   if (/memory/i.test(words)) return new ProviderError('device', words, status);
   return new ProviderError(errorKindForStatus(status), words, status);

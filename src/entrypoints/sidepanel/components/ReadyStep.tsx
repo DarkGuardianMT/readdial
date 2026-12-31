@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { planNoteSeen } from '@/lib/providers/chatgpt-session';
 import { getLocalModel } from '@/lib/local/models';
-import { runsOnDevice, type Settings } from '@/lib/settings/schema';
+import { runsOnDevice, usesBuiltInModel, type Settings } from '@/lib/settings/schema';
 import { updateSettings } from '@/lib/settings/storage';
 import { useUiText } from '../ui-text';
 import { PlanNote } from './ConnectChatGpt';
@@ -56,7 +56,8 @@ export function ReadyStep({ settings, credential, afterSetup, step, onChooseOthe
       {afterSetup && <p className="setup-step">{t.setup.step(step.n, step.total)}</p>}
       <h2 id="ready-title">{afterSetup ? t.ready.title : t.ready.titleLater}</h2>
 
-      {!cloud && (
+      {settings.provider === 'ollama' && <OllamaCheck settings={settings} />}
+      {usesBuiltInModel(settings) && (
         <div className="notice" role="status">
           <p>{t.ready.local(getLocalModel(settings.localModel).label)}</p>
         </div>
@@ -105,6 +106,45 @@ export function ReadyStep({ settings, credential, afterSetup, step, onChooseOthe
 }
 
 type CheckState = { kind: 'testing' } | TestResult;
+
+/**
+ * Opens the model in Ollama while the reader reads this step: the first time
+ * takes long, and a model that does not fit shows up here. Nothing leaves the
+ * computer, and "Start reading" does not wait for it.
+ */
+function OllamaCheck({ settings }: { settings: Settings }) {
+  const t = useUiText();
+  const model = settings.ollamaModel;
+  const [state, setState] = useState<CheckState>({ kind: 'testing' });
+  const [round, setRound] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setState({ kind: 'testing' });
+    void testConnection(settings, '').then((result) => active && setState(result));
+    return () => {
+      active = false;
+    };
+  }, [round, model]);
+
+  if (state.kind !== 'error') {
+    return (
+      <div className="notice" role="status">
+        <p>{state.kind === 'ok' ? t.ready.local(model) : t.ollama.opening(model)}</p>
+      </div>
+    );
+  }
+  // Not closed or blocked, which its own words explain: then most likely too big.
+  const known = state.reason === 'ollama-off' || state.reason === 'ollama-blocked' || state.reason === 'ollama-model';
+  return (
+    <div className="notice error-notice" role="alert">
+      <p>{known ? state.message : t.ollama.notOpened(model)}</p>
+      <button type="button" className="button secondary" onClick={() => setRound((n) => n + 1)}>
+        {t.ready.testAgain}
+      </button>
+    </div>
+  );
+}
 
 /**
  * Right after connecting: one very short request, so an account without credit,

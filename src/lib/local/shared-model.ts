@@ -24,6 +24,8 @@ export interface ModelTransport {
    * hidden page then stops its requests when it closes. Missing for the background script.
    */
   owner?: () => Promise<string>;
+  /** Awaited before anything that loads the model: makes room for it on the graphics card (one-model.ts). */
+  makeRoom?: () => Promise<void>;
   /** Called before the first answer is asked for. */
   firstUse?: () => void;
 }
@@ -104,6 +106,7 @@ export class SharedModel {
   /** Downloads the model if needed and loads it, in the hidden page. Resolves when it is ready. */
   async download(model: LocalModelId, { takeOver = false }: { takeOver?: boolean } = {}): Promise<void> {
     this.follow();
+    await this.transport.makeRoom?.();
     await this.request({ type: 'download', model, takeOver, language: uiLanguage() }, true);
   }
 
@@ -129,6 +132,7 @@ export class SharedModel {
       this.used = true;
       this.transport.firstUse?.();
     }
+    if (this.transport.makeRoom) await untilAborted(this.transport.makeRoom(), signal);
     const owner = this.transport.owner ? await untilAborted(this.transport.owner(), signal) : undefined;
     const id = crypto.randomUUID();
     const onAbort = () => void this.transport.send({ type: 'abort', id }, false).catch(() => {});

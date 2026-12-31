@@ -188,6 +188,13 @@ describe('describeSimplifyError', () => {
     expect(describeSimplifyError(new ProviderError('aborted', 'x'))).toBeNull();
   });
 
+  it('stops for an Ollama that cannot answer, which the panel says once', () => {
+    for (const kind of ['ollama-off', 'ollama-blocked', 'ollama-model'] as const) {
+      expect(describeSimplifyError(new ProviderError(kind, ''))).toMatchObject({ stopAll: true, sayOnce: true });
+    }
+    expect(describeSimplifyError(new ProviderError('auth', 'x'))).not.toHaveProperty('sayOnce');
+  });
+
   it('marks a lack of credit, so the panel can link to where to add some', () => {
     expect(describeSimplifyError(new ProviderError('credits', 'x'))).toMatchObject({ stopAll: true, link: 'credits' });
     expect(describeSimplifyError(new ProviderError('auth', 'x'))).not.toHaveProperty('link');

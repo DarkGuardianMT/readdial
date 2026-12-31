@@ -6,6 +6,7 @@
 
 import { browser } from 'wxt/browser';
 import { CHATGPT_ORIGINS } from '../providers/chatgpt-connect';
+import { OLLAMA_PERMISSION } from '../providers/ollama';
 import { isRestrictedUrl } from './read-page';
 
 /** "https://www.nos.nl/artikel/1" → "https://www.nos.nl/*"; null for pages we cannot read. */
@@ -36,8 +37,8 @@ export async function requestSiteAccess(url: string): Promise<boolean> {
 
 /** Sites granted with "Read … articles automatically", as match patterns ("https://nos.nl/*"). */
 export async function listSiteAccess(): Promise<string[]> {
-  // Not sites to read: OpenRouter, and OpenAI's addresses once ChatGPT was connected.
-  const own = new Set([...(browser.runtime.getManifest().host_permissions ?? []), ...CHATGPT_ORIGINS]);
+  // Not sites to read: OpenRouter, OpenAI's addresses once ChatGPT was connected, and Ollama's.
+  const own = new Set([...(browser.runtime.getManifest().host_permissions ?? []), ...CHATGPT_ORIGINS, OLLAMA_PERMISSION]);
   const { origins = [] } = await browser.permissions.getAll();
   return origins.filter((origin) => !own.has(origin)).sort();
 }

@@ -15,6 +15,7 @@ import type { ChatGptConnection } from '@/lib/providers/chatgpt-session';
 import { uiText as uiTextIn } from '@/lib/i18n';
 import { useEngineStatus, useLocalSupport, useSetupAdvice } from '../hooks/useLocalModel';
 import { ConnectChatGpt } from './ConnectChatGpt';
+import { ChooseOllamaModel, ConnectOllama } from './ConnectOllama';
 import { ConnectOpenRouter } from './ConnectOpenRouter';
 import { LocalModelDownload } from './LocalModelDownload';
 import { SmallerModelOffer } from './SmallerModelOffer';
@@ -40,11 +41,12 @@ export const SETUP_STEPS = 4;
 
 /**
  * Shown until there is a model to work with, in three short steps: the
- * reader's language and level, which of the three ways, then the download or
- * the sign-in. The local model is offered first: no account, no key, no cost.
+ * reader's language and level, which of the ways, then the download or the
+ * sign-in. The local model is offered first: no account, no key, no cost.
  * Then ChatGPT, whose plan many readers have already, and last OpenRouter,
  * which needs an account and credit of its own. Both clouds are the way out for
  * computers that cannot run a local model and for readers who want better quality.
+ * Ollama is a quiet line below them: only for readers who have it already.
  *
  * A reader who chose a model before (see setupGoesOn) lands on the step for
  * the one that is missing. After a finished setup that is no numbered step of
@@ -69,6 +71,7 @@ export function SetupChoice({ settings, cloudReady, chatGpt, localModels, onOpen
     chooseAgain ? { n: 2 } : busy ? { n: 3, path: 'webllm' } : setupGoesOn(settings, cloudReady, localModels) ? modelStep(settings.provider) : { n: 1 },
   );
   const finishedBefore = settings.readerTipSeen;
+  const [ollamaConnected, setOllamaConnected] = useState(false);
   // Another provider picked in Settings meanwhile: its own step.
   const { provider } = settings;
   const shownProvider = useRef(provider);
@@ -202,6 +205,11 @@ export function SetupChoice({ settings, cloudReady, chatGpt, localModels, onOpen
             <span className="choice-note">{t.setup.openrouterWhat}</span>
           </button>
 
+          <button type="button" className="ollama-row" onClick={() => setStep({ n: 3, path: 'ollama' })}>
+            <strong>{t.ollama.row}</strong>
+            <span className="hint">{t.ollama.rowText}</span>
+          </button>
+
           <p className="hint">{t.setup.later}</p>
         </>
       )}
@@ -257,6 +265,25 @@ export function SetupChoice({ settings, cloudReady, chatGpt, localModels, onOpen
               />
             </div>
           )}
+        </>
+      )}
+
+      {step.n === 3 && step.path === 'ollama' && (
+        <>
+          {back({ n: 2 })}
+          <h2 id="setup-title">{ollamaConnected ? t.ollama.chooseTitle : t.ollama.connectTitle}</h2>
+          {finishedBefore && provider === 'ollama' && <p>{t.ollama.missing}</p>}
+          {goOn}
+          <ConnectOllama onConnected={setOllamaConnected}>
+            {(models) => (
+              <ChooseOllamaModel
+                models={models}
+                current={settings.ollamaModel}
+                // Only now: until a model is picked, the one from before stays in use.
+                onUse={(ollamaModel) => void updateSettings({ provider: 'ollama', ollamaModel })}
+              />
+            )}
+          </ConnectOllama>
         </>
       )}
 

@@ -407,6 +407,47 @@ export const tr: UiText = {
     addCredit: 'OpenRouter’da kredi yükle',
   },
 
+  ollama: {
+    row: 'Ollama kullanıyorum',
+    rowText: 'Ollama’daki bir modelle çalışır. Ücretsiz; metin bilgisayarında kalır.',
+    opening: (model) => `${model} açılıyor. İlk açılış birkaç dakika sürebilir; sonrakiler çok daha hızlıdır.`,
+    notOpened: (model) => `${model} açılamadı. Belleğe sığmıyor olabilir: Ayarlar’da daha küçük bir model seç.`,
+    connectTitle: 'Ollama’ya bağlan',
+    chooseTitle: 'Model seç',
+    missing: 'Ollama’yı seçtin ama henüz model seçmedin. O zamana kadar orijinal metni okursun.',
+    checking: 'Ollama aranıyor…',
+    intro: 'Ollama açık olsun. Chrome, ReadDial’ın bu bilgisayardaki Ollama’ya erişmesi için izin soracak.',
+    connect: 'Ollama’ya bağlan',
+    none: 'Ollama yok mu? ',
+    noneEnd: ' adresinden kur ya da ReadDial’ın kendi modelini seç.',
+    off: 'Ollama bulunamadı.',
+    offHow: ' Ollama’yı aç, sonra yeniden dene.',
+    blocked: 'Ollama açık, ama ReadDial’a izin vermiyor.',
+    blockedHow: ' Bunu bir kez ayarlaman gerekiyor:',
+    run: (program) => `${program} uygulamasını aç ve şunu çalıştır:`,
+    restartWindows: 'Saatin yanındaki Ollama simgesine sağ tıkla, “Quit Ollama”ya bas, sonra Ollama’yı yeniden aç.',
+    restartMac: 'Menü çubuğundaki Ollama simgesine tıkla, “Quit Ollama”ya bas, sonra Ollama’yı yeniden aç.',
+    setting: 'Ollama’ya bu ayarı ekle ve onu yeniden başlat. ',
+    settingHow: 'Nasıl yapılır',
+    commandNote:
+      'Bu sadece ReadDial’a izin verir. OLLAMA_ORIGINS’i daha önce ayarladıysan eskisinin yerine geçer; o zaman iki adresi virgülle birlikte yaz.',
+    copy: 'Kopyala',
+    copied: 'Kopyalandı',
+    again: 'Yeniden dene',
+    connected: 'Ollama’ya bağlandı',
+    noModels: (size) => `Ollama’da henüz kullanılabilecek bir model yok. Şu komutla indir (${size}):`,
+    model: 'Ollama modeli',
+    choose: 'Model seç',
+    use: 'Bu modeli kullan',
+    modelsNote: (tried) =>
+      `ReadDial sadece ${tried} ile denendi. Ekran kartının belleğine sığmayan bir model çok yavaş çalışır. Ollama’nın bulut modelleri burada görünmez, çünkü onlarda metin bilgisayarından çıkar.`,
+    caution: 'Yerel modeller bazen anlamı değiştirir: önemli bir şeyde (bir kural, bir hak, bir ödeme) orijinale bak.',
+    free: 'Metin bilgisayarında kalır ve ücretsizdir.',
+    testHint: 'Modele çok kısa bir soru sorar. İlk açılış birkaç dakika sürebilir.',
+    privacyWhere: (translator) =>
+      `Bu bilgisayardaki Ollama’ya (127.0.0.1). ReadDial onu internete göndermez ve Ollama’nın bulut modellerini kullanmaz.${translator ? ' Tıkladığın cümlenin Chrome çevirisi de bu bilgisayarda yapılır.' : ''} ReadDial’ın kendi sunucusu yoktur.`,
+  },
+
   chatgpt: {
     intro:
       'OpenAI’ın sayfasında giriş yap ve ReadDial’ın ChatGPT planını kullanmasına izin ver. ReadDial şifreni görmez; giriş anahtarı sadece bu tarayıcıda durur.',
@@ -548,6 +589,9 @@ export const tr: UiText = {
       'Yerel model başka bir ReadDial penceresinde çalışıyor. İki kopya ekran kartı belleğine sığmıyor, bu yüzden aynı anda sadece bir pencere kullanabilir.',
     'model-missing':
       'Yerel model bu cihazda eksik. Yeniden indir; burada kalan parçalar saklanır.',
+    'ollama-off': 'Ollama’ya ulaşılamıyor. Ollama’yı aç, sonra yeniden dene.',
+    'ollama-blocked': 'Ollama, ReadDial’a izin vermiyor. Nasıl izin verileceği Ayarlar → Model bölümünde yazıyor.',
+    'ollama-model': 'Seçtiğin model artık Ollama’da yok. Ayarlar’da başka bir model seç.',
     'plan-limit': 'ChatGPT kullanım sınırına ulaştın.',
     'plan-refused':
       'OpenAI bu ChatGPT hesabıyla kullanıma izin vermiyor. Planın, bölgen ya da iş hesabının ayarı buna kapalı olabilir. Ayarlar’da başka bir yol seç.',
@@ -617,6 +661,7 @@ export const tr: UiText = {
   },
 
   providers: {
+    ollama: 'Ollama (bu bilgisayarda, ücretsiz)',
     webllm: 'Bu bilgisayarda (ücretsiz, gizli)',
     chatgpt: 'ChatGPT (bulut, kendi aboneliğin)',
     openrouter: 'OpenRouter (bulut, kendi anahtarın)',

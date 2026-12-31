@@ -21,6 +21,7 @@ import { formatUsd } from '@/lib/budget/format';
 import type { ChatGptConnection } from '@/lib/providers/chatgpt-session';
 import { ChatGptSettings } from '../components/ChatGptSettings';
 import { LocalModelDownload } from '../components/LocalModelDownload';
+import { OllamaSettings } from '../components/OllamaSettings';
 import { ConnectOpenRouter } from '../components/ConnectOpenRouter';
 import { PrivacySection } from '../components/PrivacySection';
 import { TestConnection } from '../components/TestConnection';
@@ -115,6 +116,7 @@ export function SettingsView({ settings, apiKey, chatGpt, localModels }: Setting
   }, [apiKey]);
 
   const errors = validateSettings(draft);
+  const noCost = draft.provider === 'chatgpt' || draft.provider === 'ollama';
 
   // "Saved" goes away by itself after a moment.
   useEffect(() => {
@@ -331,6 +333,8 @@ export function SettingsView({ settings, apiKey, chatGpt, localModels }: Setting
               <LocalModelDownload model={draft.localModel} downloaded={localModels.includes(draft.localModel)} />
             )}
           </>
+        ) : draft.provider === 'ollama' ? (
+          <OllamaSettings settings={settings} onChange={(ollamaModel) => update({ ollamaModel })} />
         ) : draft.provider === 'chatgpt' ? (
           <ChatGptSettings settings={settings} chatGpt={chatGpt} />
         ) : (
@@ -402,9 +406,9 @@ export function SettingsView({ settings, apiKey, chatGpt, localModels }: Setting
 
       <fieldset>
         <legend>{t.settings.limits}</legend>
-        {/* A ChatGPT plan costs nothing per request; its own limit is on OpenAI's page. */}
-        {draft.provider !== 'chatgpt' && <SpendSummary budgetUsd={settings.limits.monthlyBudgetUsd} />}
-        {LIMIT_FIELDS.filter(({ key }) => draft.provider !== 'chatgpt' || key !== 'monthlyBudgetUsd').map(({ key, label, hint }) => {
+        {/* A ChatGPT plan costs nothing per request; its own limit is on OpenAI's page. Ollama is free. */}
+        {!noCost && <SpendSummary budgetUsd={settings.limits.monthlyBudgetUsd} />}
+        {LIMIT_FIELDS.filter(({ key }) => !noCost || key !== 'monthlyBudgetUsd').map(({ key, label, hint }) => {
           const range = LIMIT_RANGES[key];
           const value = draft.limits[key];
           return (
