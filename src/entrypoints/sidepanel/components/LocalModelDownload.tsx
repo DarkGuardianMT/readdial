@@ -73,7 +73,12 @@ export function LocalModelDownload({ model, downloaded, onStart }: LocalModelDow
   return (
     <div className="local-download">
       {mine?.kind === 'error' &&
-          (mine.error.kind === 'elsewhere' ? <ElsewhereNotice model={model} /> : <LocalError message={describeProviderError(mine.error)} />)}
+        (mine.error.kind === 'elsewhere' ? (
+          <ElsewhereNotice model={model} />
+        ) : (
+          // The general text for "network" is about a model in the cloud.
+          <LocalError message={mine.error.kind === 'network' ? t.download.failed : describeProviderError(mine.error)} />
+        ))}
       <div>
         <button
           type="button"

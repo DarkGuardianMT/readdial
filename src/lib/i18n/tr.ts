@@ -31,7 +31,16 @@ export const tr: UiText = {
     reading: 'Okunuyor…',
     pressButton: 'araç çubuğundaki ReadDial düğmesine bas',
     pressButtonAndPanel: 'araç çubuğundaki ReadDial düğmesine, sonra “Yan paneli aç”a bas',
-    idle: (press) => `Bir haber aç. Sayfa yüklenince ${press}. Haberin metni burada, menü ve reklam olmadan görünür.`,
+    startTitle: 'Bir haber aç ve başla',
+    startOpen: (site) => `Okumak istediğin haberi aç, örneğin ${site} sitesinde.`,
+    startPress: 'Araç çubuğundaki ReadDial düğmesine bas.',
+    startPressWindow: 'Araç çubuğundaki ReadDial düğmesine, sonra ',
+    startPressWindowEnd: '’e bas.',
+    startClick: 'Sayfada bir paragrafa tıkla: sade hali hemen altında açılır.',
+    startPanel: 'Haber burada sade haliyle görünür.',
+    startPanelOriginal: 'Haber burada, menü ve reklam olmadan görünür.',
+    startPanelCards: 'Sayfadaki bir paragrafa da tıklayabilirsin.',
+    startWholeArticle: 'Bütün haberi burada okumak istersen küçük pencerede “Yan paneli aç”a bas.',
     otherPage: 'Bu sekmede başka bir sayfa açıldı. Aşağıdaki haber ',
     otherPageEnd: ' sitesinden.',
     otherPageHow: (press) => `Yeni sayfayı okumak için ${press}.`,
@@ -247,6 +256,7 @@ export const tr: UiText = {
     suggested: 'Önerilen',
     probablyBest: 'Büyük ihtimalle en iyisi',
     useInstead: (model, current) => `${current} yerine ${model} kullan`,
+    smallerNote: 'Daha hızlıdır ama metinde ve kelime yardımında daha çok hata yapar.',
     guess: 'Bu bir tahmin. Model çalışmaya başlayınca okuma yavaşsa ReadDial söyler.',
     chatgpt: 'ChatGPT aboneliğinle',
     chatgptText: 'ChatGPT aboneliğin varsa ek ücret ödemezsin. Yerel modelden daha iyi sonuç verir.',
@@ -329,6 +339,7 @@ export const tr: UiText = {
     leftover: (size) =>
       `Yarım kalan bir indirmenin ${size ?? 'bir parçası'} bu cihazda; yeniden indirince oradan devam eder.`,
     deleteIt: 'Sil',
+    failed: 'Model indirilemedi. İnternet bağlantını kontrol et ve yeniden dene. İnen parçalar saklanır.',
   },
 
   settings: {

@@ -37,6 +37,7 @@ import { ReadyStep } from '../components/ReadyStep';
 import { SETUP_STEPS, SetupChoice } from '../components/SetupChoice';
 import { SlowNotice } from '../components/SlowNotice';
 import { SmallerModelOffer } from '../components/SmallerModelOffer';
+import { StartSteps } from '../components/StartSteps';
 import { ElsewhereNotice } from '../components/ElsewhereNotice';
 import { useCloudSites } from '../hooks/useCloudSites';
 import { useEngineStatus } from '../hooks/useLocalModel';
@@ -445,7 +446,7 @@ export function ReaderView({
       {showReader && !pasteOpen && state.status === 'reading' && <p className="placeholder">{t.reader.reading}</p>}
 
       {showReader && !pasteOpen && state.status === 'idle' && (
-        <p className="placeholder">{t.reader.idle(press)}</p>
+        <StartSteps settings={settings} setupComplete={setupComplete} />
       )}
 
       {showReader && !pasteOpen && state.status === 'list' && (

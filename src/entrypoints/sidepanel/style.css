@@ -167,6 +167,49 @@ body {
   color: var(--muted);
 }
 
+/* The panel without an article: how to start */
+
+.start {
+  margin-bottom: 14px;
+  font-size: 15px;
+}
+
+.start h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.start-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.start-steps li {
+  position: relative;
+  padding-left: 34px;
+  counter-increment: step;
+}
+
+.start-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
 /* Notices and buttons */
 
 .notice {
@@ -1191,6 +1234,12 @@ a {
 
 .device-advice p {
   margin: 0 0 6px;
+}
+
+.device-advice .link-button {
+  display: block;
+  margin-bottom: 6px;
+  text-align: left;
 }
 
 .device-line {

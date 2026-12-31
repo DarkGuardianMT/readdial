@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { describeGpu } from '@/lib/local/device';
+import { describeGpu, modelToOffer, SMALL } from '@/lib/local/device';
 import { downloadMinutes, formatGigabytes, getLocalModel, type LocalModelId } from '@/lib/local/models';
 import {
   HELP_LANGUAGES,
@@ -59,6 +59,7 @@ export function SetupChoice({ settings, cloudReady, chatGpt, localModels, onOpen
   // No way is suggested when this computer cannot run a local model, or is unlikely to
   // run one well: ReadDial cannot know whether the reader has a ChatGPT plan.
   const notLocal = support?.ok === false || advice?.choice === 'cloud';
+  const other = advice ? modelToOffer(advice, settings.localModel) : null;
   // A download that is already running (the panel was closed meanwhile) goes straight to its step.
   // Not with the cloud chosen: then the local model may still be loading from before, and what is missing is the key.
   const busy =
@@ -232,13 +233,13 @@ export function SetupChoice({ settings, cloudReady, chatGpt, localModels, onOpen
                   </p>
                 )
               )}
-              {advice && advice.model !== settings.localModel && advice.choice === 'local' && (
+              {other && (
                 <button
                   type="button"
                   className="link-button"
-                  onClick={() => void updateSettings({ localModel: advice.model })}
+                  onClick={() => void updateSettings({ localModel: other })}
                 >
-                  {t.setup.useInstead(getLocalModel(advice.model).label, getLocalModel(settings.localModel).label)}
+                  {t.setup.useInstead(getLocalModel(other).label, getLocalModel(settings.localModel).label)}
                 </button>
               )}
               <p className="hint">{t.setup.guess}</p>
@@ -248,6 +249,7 @@ export function SetupChoice({ settings, cloudReady, chatGpt, localModels, onOpen
             <div className="setup-model">
               {!busy && <strong>{getLocalModel(settings.localModel).label}</strong>}
               {!busy && <ModelFacts model={settings.localModel} />}
+              {!busy && settings.localModel === SMALL && <span className="hint">{t.setup.smallerNote}</span>}
               <LocalModelDownload
                 model={settings.localModel}
                 downloaded={localModels.includes(settings.localModel)}

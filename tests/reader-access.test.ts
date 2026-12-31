@@ -70,14 +70,14 @@ describe('a page ReadDial may not read', () => {
     answer = refused;
     const page = await show();
     expect(buttons(page)).toEqual(['Paste text']);
-    expect(text(page)).toContain('click the ReadDial button in the toolbar, then “Open side panel”');
+    expect(text(page)).toContain('Click the ReadDial button in the toolbar, then Simplify this page.');
     await page.unmount();
   });
 
   it('names only the toolbar button when that opens the side panel itself', async () => {
     answer = refused;
     const page = await show({ toolbarOpens: 'panel' });
-    expect(text(page)).toContain('click the ReadDial button in the toolbar. ');
+    expect(text(page)).toContain('Click the ReadDial button in the toolbar.');
     expect(text(page)).not.toContain('Open side panel');
     await page.unmount();
   });

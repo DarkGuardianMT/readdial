@@ -27,8 +27,17 @@ export const en = {
     /** How to let ReadDial read the page; used inside the texts below. */
     pressButton: 'click the ReadDial button in the toolbar',
     pressButtonAndPanel: 'click the ReadDial button in the toolbar, then “Open side panel”',
-    idle: (press: string) =>
-      `Open an article. When it has loaded, ${press}. Its main text appears here, without menus or ads.`,
+    /** The empty panel: how to start reading. The words between the two parts are the button's own. */
+    startTitle: 'Open an article to start',
+    startOpen: (site: string) => `Open an article you want to read, for example on ${site}.`,
+    startPress: 'Click the ReadDial button in the toolbar.',
+    startPressWindow: 'Click the ReadDial button in the toolbar, then ',
+    startPressWindowEnd: '.',
+    startClick: 'Click a paragraph on the page: its simpler version opens right below it.',
+    startPanel: 'The article appears here in simpler words.',
+    startPanelOriginal: 'The article appears here, without menus or ads.',
+    startPanelCards: 'You can also click a paragraph on the page.',
+    startWholeArticle: 'To read the whole article here, click “Open side panel” in the small window.',
     otherPage: 'Another page opened in this tab. The article below is from ',
     otherPageEnd: '.',
     otherPageHow: (press: string) => `To read the new page, ${press}.`,
@@ -246,6 +255,7 @@ export const en = {
     suggested: 'Suggested',
     probablyBest: 'Probably best',
     useInstead: (model: string, current: string) => `Use ${model} instead of ${current}`,
+    smallerNote: 'Faster, but it makes more mistakes in the text and in word help.',
     guess: 'This is a guess. Once it runs, ReadDial tells you if reading is slow.',
     chatgpt: 'With your ChatGPT plan',
     chatgptText: 'No extra cost if you have a ChatGPT plan. Better results than the local model.',
@@ -331,6 +341,7 @@ export const en = {
     leftover: (size: string | null) =>
       `${size ?? 'Part'} of an unfinished download is on this device; downloading again goes on from there.`,
     deleteIt: 'Delete it',
+    failed: 'The model could not be downloaded. Check your internet connection and try again. Parts that are already here are kept.',
   },
 
   settings: {

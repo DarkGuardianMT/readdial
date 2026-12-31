@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adviseSetup, describeGpu, gpuKind, readDeviceSignals, smallerModelAfter, type DeviceSignals } from '@/lib/local/device';
+import { adviseSetup, describeGpu, gpuKind, modelToOffer, readDeviceSignals, smallerModelAfter, type DeviceSignals } from '@/lib/local/device';
 import { ProviderError } from '@/lib/providers/types';
 import { paragraphSeconds, speedAdvice, SpeedLog, type SpeedSample } from '@/lib/local/speed';
 
@@ -48,6 +48,24 @@ describe('adviseSetup', () => {
 
   it('falls back to the small model when only it fits on disk', () => {
     expect(adviseSetup(device({ freeBytes: 2e9 }))).toMatchObject({ choice: 'local', model: SMALL });
+  });
+});
+
+describe('modelToOffer', () => {
+  it('lets the reader take the smaller model when the larger is suggested, and go back', () => {
+    const advice = adviseSetup(device({}));
+    expect(modelToOffer(advice, LARGE)).toBe(SMALL);
+    expect(modelToOffer(advice, SMALL)).toBe(LARGE);
+  });
+
+  it('offers the suggested smaller model, but nothing larger once it is chosen', () => {
+    const advice = adviseSetup(device({ memoryGb: 4 }));
+    expect(modelToOffer(advice, LARGE)).toBe(SMALL);
+    expect(modelToOffer(advice, SMALL)).toBeNull();
+  });
+
+  it('offers no local model where the cloud is suggested', () => {
+    expect(modelToOffer(adviseSetup(device({ memoryGb: 2 })), LARGE)).toBeNull();
   });
 });
 

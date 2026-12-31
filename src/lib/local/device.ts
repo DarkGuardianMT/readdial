@@ -38,7 +38,7 @@ export interface SetupAdvice {
 }
 
 const LARGE = LOCAL_MODELS[0].id;
-const SMALL: LocalModelId = 'Qwen3.5-2B-q4f16_1-MLC';
+export const SMALL: LocalModelId = 'Qwen3.5-2B-q4f16_1-MLC';
 // Room left on disk next to the model, for the browser's own cache.
 const DISK_MARGIN_BYTES = 500_000_000;
 
@@ -124,6 +124,17 @@ export function adviseSetup(signals: DeviceSignals): SetupAdvice {
     }
   }
   return { choice: 'local', model, confidence, reasons };
+}
+
+/**
+ * The other model to offer next to the advice, or null: the suggested one when
+ * the reader picked another, and the smaller one next to the larger, because
+ * only the reader can know that the card has too little memory for it. Pure.
+ */
+export function modelToOffer(advice: SetupAdvice, current: LocalModelId): LocalModelId | null {
+  if (advice.choice !== 'local') return null;
+  if (advice.model !== current) return advice.model;
+  return current === LARGE ? SMALL : null;
 }
 
 /**
