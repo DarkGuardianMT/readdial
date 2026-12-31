@@ -51,7 +51,8 @@ describe('runLocalEval', () => {
     const provider = fakeProvider(async (messages, chatOptions) => {
       if (++call === 1) throw new ProviderError('device', 'lost');
       const result = await good.chat(messages, chatOptions);
-      return call === 2 ? { ...result, finishReason: 'length' } : result;
+      // Cut off twice: the paragraph is asked once more before it counts as failed.
+      return call === 2 || call === 3 ? { ...result, finishReason: 'length' } : result;
     });
     const { simplify, phrases } = await runLocalEval(provider, { paragraphs, sentences }, options);
     expect(simplify[0]).toMatchObject({ error: expect.stringContaining('lost') });

@@ -26,7 +26,7 @@ export interface SimplifyResult {
   promptVersion: PromptVersion;
   /** Of both requests, when the model was asked again. */
   usage?: Usage;
-  /** The first answer left out most of the paragraph or got a number wrong; this is the second one. */
+  /** The first answer was cut off, left out most of the paragraph or got a number wrong; this is the second one. */
   askedAgain?: true;
 }
 
@@ -34,6 +34,14 @@ export interface SimplifyResult {
 // original, but models that "think" first spend tokens before answering, and
 // running out cuts the answer off. Only the tokens actually used are billed.
 const MAX_OUTPUT_TOKENS = 4096;
+/**
+ * A model on this device never thinks first, and a small one sometimes repeats
+ * itself until it is stopped, while every other paragraph waits (55 seconds,
+ * Qwen3.5 2B on an RTX 4050). So it gets room for the longest answer that would
+ * be shown, and no more. In 321 recorded local answers a token was 2.4
+ * characters or more.
+ */
+const MIN_CHARS_PER_TOKEN = 2;
 // Low but not zero: stable answers that still read naturally.
 const TEMPERATURE = 0.2;
 
@@ -80,13 +88,21 @@ export async function simplifyParagraph(
 ): Promise<SimplifyResult> {
   const promptVersion = options.promptVersion ?? LATEST_PROMPT_VERSION;
   const messages = buildSimplifyMessages(text, { ...options, promptVersion });
-  const first = await askForAnswer(provider, messages, options);
+  const maxTokens = maxOutputTokens(provider, text);
+  const first = await askForAnswer(provider, messages, maxTokens, options);
+  if (first.cutOff && provider.sendsTextOffDevice) throw cutOffError();
   // A model sometimes drops most of a paragraph instead of simplifying it, above
   // all at A2, or changes a number. It gets one more try; when that goes wrong
-  // too, it is an error below and the reader sees the original.
-  const note = secondTryNote(text, first.text, options.language);
-  const askAgain = note !== null;
-  const result = askAgain ? await askForAnswer(provider, withNote(messages, note), options) : first;
+  // too, it is an error below and the reader sees the original. A model on this
+  // device that was cut off most likely got stuck: it is asked the same once more.
+  const note = first.cutOff ? null : secondTryNote(text, first.text, options.language);
+  const askAgain = first.cutOff || note !== null;
+  const result = askAgain
+    ? await askForAnswer(provider, note === null ? messages : withNote(messages, note), maxTokens, options)
+    : first;
+  // A cut-off answer looks like a normal one but leaves out the rest of the
+  // paragraph, so it must never be shown as the simplified text.
+  if (result.cutOff) throw cutOffError();
   const problem = answerProblem(text, result.text, options.language);
   if (problem) throw new ProviderError('bad-response', problem);
   return {
@@ -98,29 +114,36 @@ export async function simplifyParagraph(
   };
 }
 
-/** One request; resolves to a complete, cleaned answer that is not empty. */
+/** How long the answer for this paragraph may get before the model is stopped. */
+function maxOutputTokens(provider: ChatProvider, original: string): number {
+  if (provider.sendsTextOffDevice) return MAX_OUTPUT_TOKENS;
+  return Math.min(Math.ceil(maxAnswerLength(original) / MIN_CHARS_PER_TOKEN), MAX_OUTPUT_TOKENS);
+}
+
+function cutOffError(): ProviderError {
+  return new ProviderError('bad-response', uiText().details.cutOff);
+}
+
+/** One request; resolves to a cleaned answer that is not empty, or to one that was cut off. */
 async function askForAnswer(
   provider: ChatProvider,
   messages: ChatMessage[],
+  maxTokens: number,
   options: SimplifyOptions,
-): Promise<{ text: string; model: string; usage?: Usage }> {
+): Promise<{ text: string; model: string; usage?: Usage; cutOff: boolean }> {
   const result = await provider.chat(messages, {
-    maxTokens: MAX_OUTPUT_TOKENS,
+    maxTokens,
     temperature: TEMPERATURE,
     onText: options.onText,
     signal: options.signal,
     priority: options.priority,
   });
-  // A cut-off answer looks like a normal one but leaves out the rest of the
-  // paragraph, so it must never be shown as the simplified text.
-  if (result.finishReason === 'length') {
-    throw new ProviderError('bad-response', uiText().details.cutOff);
-  }
+  const cutOff = result.finishReason === 'length';
   const simplified = cleanModelOutput(result.text);
-  if (simplified === '') {
+  if (simplified === '' && !cutOff) {
     throw new ProviderError('bad-response', uiText().details.emptyAnswer);
   }
-  return { text: simplified, model: result.model, usage: result.usage };
+  return { text: simplified, model: result.model, usage: result.usage, cutOff };
 }
 
 const COMPLETENESS_NOTE =
@@ -170,6 +193,12 @@ export function leavesOutMost(original: string, simplified: string): boolean {
 /** Far longer than this is not a simplified paragraph. */
 const MAX_LENGTH_FACTOR = 2;
 const LENGTH_ALLOWANCE = 200;
+
+/** The longest answer, in characters, that is shown for this paragraph. */
+function maxAnswerLength(original: string): number {
+  return original.length * MAX_LENGTH_FACTOR + LENGTH_ALLOWANCE;
+}
+
 const WEB_ADDRESS = /\bhttps?:\/\/\S+|\bwww\.\S+/gi;
 
 /**
@@ -184,7 +213,7 @@ export function answerProblem(original: string, simplified: string, language: Pa
   if (from && to && from.language !== to.language) {
     return uiText().details.answerLanguage;
   }
-  if (simplified.length > original.length * MAX_LENGTH_FACTOR + LENGTH_ALLOWANCE) {
+  if (simplified.length > maxAnswerLength(original)) {
     return uiText().details.answerLonger;
   }
   if (leavesOutMost(original, simplified)) {

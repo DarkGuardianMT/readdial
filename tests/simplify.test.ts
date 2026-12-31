@@ -5,20 +5,22 @@ import { LATEST_PROMPT_VERSION, LOCAL_PROMPT_VERSION, promptVersionFor, SIMPLIFY
 import { buildSimplifyMessages, cleanModelOutput, simplifyParagraph, answerProblem, leavesOutMost } from '@/lib/simplify/simplify';
 
 /** Several replies are given one after the other; the last one repeats. */
-function fakeProvider(reply: string | string[], finishReason?: string) {
+function fakeProvider(reply: string | string[], finishReason?: string | string[], sendsTextOffDevice = false) {
   const replies = [reply].flat();
+  const reasons = [finishReason ?? []].flat();
   const calls: { messages: ChatMessage[]; options?: ChatOptions }[] = [];
   const provider: ChatProvider = {
     id: 'fake',
     label: 'Fake',
-    sendsTextOffDevice: false,
+    sendsTextOffDevice,
     async chat(messages, options) {
       calls.push({ messages, options });
+      const reason = reasons[Math.min(calls.length, reasons.length) - 1];
       return {
         text: replies[Math.min(calls.length, replies.length) - 1] ?? '',
         model: 'fake-model',
         usage: { inputTokens: 10, outputTokens: 5 },
-        ...(finishReason ? { finishReason } : {}),
+        ...(reason ? { finishReason: reason } : {}),
       };
     },
   };
@@ -128,6 +130,51 @@ describe('simplifyParagraph', () => {
     await expect(simplifyParagraph(provider, 'Origineel.', { level: 'B1', language: 'nl' })).rejects.toBeInstanceOf(
       ProviderError,
     );
+  });
+});
+
+describe('a model that is stopped before the end of its answer', () => {
+  // The paragraph Qwen3.5 2B got stuck on at level A2 (2026-12-31).
+  const original =
+    'Automobilisten moeten tijdens de werkzaamheden rekening houden met een omleiding, die ongeveer tien minuten extra reistijd oplevert.';
+  const stuck = 'Automobilisten moeten rekening houden met een omleiding. Een omleiding. Een omleiding. Een omleiding.';
+  const good = 'Automobilisten moeten rekening houden met een omleiding. Die geeft ongeveer tien minuten extra reistijd.';
+  const options = { level: 'A2', language: 'nl', promptVersion: 'v6' } as const;
+
+  it('is asked the same once more on this device', async () => {
+    const { provider, calls } = fakeProvider([stuck, good], ['length', 'stop']);
+    expect(await simplifyParagraph(provider, original, options)).toMatchObject({ text: good, askedAgain: true, usage: { inputTokens: 20, outputTokens: 10 } });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.messages).toEqual(calls[0]?.messages);
+  });
+
+  it('is asked again too when nothing readable was written', async () => {
+    const { provider } = fakeProvider(['', good], ['length', 'stop']);
+    expect((await simplifyParagraph(provider, original, options)).text).toBe(good);
+  });
+
+  it('is not asked a third time', async () => {
+    const cut = fakeProvider(stuck, 'length');
+    await expect(simplifyParagraph(cut.provider, original, options)).rejects.toThrow(/cut off/);
+    expect(cut.calls).toHaveLength(2);
+    const wrong = fakeProvider([stuck, `${good} In 2031.`], ['length', 'stop']);
+    await expect(simplifyParagraph(wrong.provider, original, options)).rejects.toThrow(/got a number wrong/);
+    expect(wrong.calls).toHaveLength(2);
+  });
+
+  it('is not asked again in the cloud, where every request costs money', async () => {
+    const { provider, calls } = fakeProvider([stuck, good], ['length', 'stop'], true);
+    await expect(simplifyParagraph(provider, original, options)).rejects.toThrow(/cut off/);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('gets room for the longest answer that is shown on this device, and room to think in the cloud', async () => {
+    const local = fakeProvider(good);
+    await simplifyParagraph(local.provider, original, options);
+    expect(local.calls[0]?.options?.maxTokens).toBe(original.length + 100);
+    const cloud = fakeProvider(good, undefined, true);
+    await simplifyParagraph(cloud.provider, original, options);
+    expect(cloud.calls[0]?.options?.maxTokens).toBe(4096);
   });
 });
 
