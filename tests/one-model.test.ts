@@ -4,8 +4,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { claimGpu } from '@/lib/local/gpu-lock';
-import { unloadUsedOllamaModel, whileBuiltInModelIsOff } from '@/lib/local/one-model';
+import { emptyOllama, unloadUsedOllamaModels, whileBuiltInModelIsOff } from '@/lib/local/one-model';
 import type { GpuClaim } from '@/lib/local/engine';
+import { updateSettings } from '@/lib/settings/storage';
 
 const signal = () => new AbortController().signal;
 let sendMessage: ReturnType<typeof vi.fn>;
@@ -65,20 +66,44 @@ describe('one model in graphics memory', () => {
   });
 
   it('unloads the model used in Ollama, once, and waits until it is gone', async () => {
-    await unloadUsedOllamaModel();
+    await unloadUsedOllamaModels();
     expect(log).toEqual([]); // Never used: Ollama is left alone.
     await whileBuiltInModelIsOff('qwen3.5:4b', signal(), async () => {});
     stillThere = 1;
-    await unloadUsedOllamaModel();
-    await unloadUsedOllamaModel();
+    await unloadUsedOllamaModels();
+    await unloadUsedOllamaModels();
     expect(log).toEqual(['/api/generate {"model":"qwen3.5:4b","keep_alive":0}', '/api/ps', '/api/ps']);
+  });
+
+  it('ends a request to Ollama when another provider is chosen', async () => {
+    let until: AbortSignal | undefined;
+    const answer = whileBuiltInModelIsOff('qwen3.5:4b', signal(), (given) => {
+      until = given;
+      return new Promise<void>((_, reject) => given.addEventListener('abort', () => reject(new Error('ended'))));
+    });
+    answer.catch(() => {});
+    await vi.waitFor(() => expect(until).toBeDefined());
+    await updateSettings({ provider: 'ollama', ollamaModel: 'qwen3.5:4b' });
+    expect(until?.aborted).toBe(false);
+    await updateSettings({ provider: 'webllm' });
+    await expect(answer).rejects.toThrow('ended');
+  });
+
+  it('says so when Ollama does not tell whether the model is gone', async () => {
+    await whileBuiltInModelIsOff('qwen3.5:4b', signal(), async () => {});
+    vi.stubGlobal('fetch', async () => new Response('', { status: 403 }));
+    await expect(emptyOllama()).rejects.toMatchObject({ kind: 'device' });
+    vi.stubGlobal('fetch', async () => {
+      throw new DOMException('slow', 'TimeoutError');
+    });
+    await expect(emptyOllama()).rejects.toMatchObject({ kind: 'device' });
   });
 
   it('does not unload it while an answer is on its way', async () => {
     let finish = () => {};
     const answer = whileBuiltInModelIsOff('qwen3.5:4b', signal(), () => new Promise<void>((resolve) => (finish = resolve)));
     await vi.waitFor(async () => expect((await navigator.locks.query()).held).toHaveLength(1));
-    const unloading = unloadUsedOllamaModel();
+    const unloading = unloadUsedOllamaModels();
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(log).toEqual([]);
     finish();

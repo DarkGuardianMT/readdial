@@ -12,8 +12,8 @@ import {
   watchForPageCards,
 } from '@/lib/page-cards/background-cards';
 import { closeOffscreen, ensureOffscreen, warmLocalModel } from '@/lib/local/offscreen-client';
-import { stopBuiltInModel, unloadUsedOllamaModel } from '@/lib/local/one-model';
-import { OFFSCREEN_IDLE, OFFSCREEN_OPEN, PANEL_USES_MODEL } from '@/lib/local/offscreen-protocol';
+import { emptyOllama, stopBuiltInModel, unloadUsedOllamaModels } from '@/lib/local/one-model';
+import { MAKE_ROOM, OFFSCREEN_IDLE, OFFSCREEN_OPEN, PANEL_USES_MODEL } from '@/lib/local/offscreen-protocol';
 import { LOCAL_READ, LOCAL_WARM, isLocalReadMessage } from '@/lib/page-cards/protocol';
 import { onlyTabPanels, openTabPanel } from '@/lib/panel-tab';
 import { onSignInTabLoaded, onSignInTabRemoved } from '@/lib/providers/chatgpt-connect';
@@ -73,7 +73,7 @@ export default defineBackground(() => {
   watchCredentials(toolbar);
   // Ollama's model and the one in Chrome do not fit on the graphics card together:
   // the one no longer chosen leaves at once, not when the other is first asked.
-  watchSettings((settings) => void (settings.provider === 'ollama' ? stopBuiltInModel() : unloadUsedOllamaModel()));
+  watchSettings((settings) => void (settings.provider === 'ollama' ? stopBuiltInModel() : unloadUsedOllamaModels()));
   watchLocalModels(toolbar);
 
   // Only when the toolbar button has no small window.
@@ -125,6 +125,13 @@ export default defineBackground(() => {
     } else if (type === OFFSCREEN_OPEN) {
       // A side panel wants the model, which lives in the hidden page.
       ensureOffscreen().then(
+        () => sendResponse(true),
+        () => sendResponse(false),
+      );
+      return true; // The answer comes later.
+    } else if (type === MAKE_ROOM) {
+      // The hidden page holds the graphics card now, so no request to Ollama can start.
+      emptyOllama().then(
         () => sendResponse(true),
         () => sendResponse(false),
       );

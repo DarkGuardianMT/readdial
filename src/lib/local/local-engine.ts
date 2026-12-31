@@ -7,6 +7,7 @@ import { claimGpu, smallWindowHasGpu } from './gpu-lock';
 import type { GpuClaim } from './engine';
 import { isLocalModelId, type LocalModelId } from './models';
 import { removeModelFiles } from './model-files';
+import { emptyOllama } from './one-model';
 
 export const localEngine = new LocalEngine({
   createWorker: () =>
@@ -14,6 +15,7 @@ export const localEngine = new LocalEngine({
   onLoaded: (model) => void markLocalModel(model, true),
   onMissing: (model) => void markLocalModel(model, false),
   claimGpu: claimGpuHere,
+  makeRoom: emptyOllama,
 });
 
 // A model removed elsewhere must not keep running here; a side panel that

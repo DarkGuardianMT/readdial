@@ -120,9 +120,10 @@ export function ollamaAllowCommand(os: string, extensionUrl: string): string | n
 
 /**
  * Takes a model out of memory and waits until it is gone. Without this, Ollama
- * keeps it for some minutes after an answer. Does nothing when Ollama is closed.
+ * keeps it for some minutes after an answer. False when the model is still there,
+ * or when Ollama does not say; a closed Ollama has nothing in memory.
  */
-export async function unloadOllamaModel(model: string, fetchFn: Fetch = browserFetch): Promise<void> {
+export async function unloadOllamaModel(model: string, fetchFn: Fetch = browserFetch): Promise<boolean> {
   try {
     await fetchFn(`${OLLAMA_URL}/api/generate`, {
       method: 'POST',
@@ -133,12 +134,14 @@ export async function unloadOllamaModel(model: string, fetchFn: Fetch = browserF
     for (let round = 0; round < 20; round++) {
       const response = await fetchFn(`${OLLAMA_URL}/api/ps`, { signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
       const json = parseJson(await response.text());
-      const loaded: unknown[] = isRecord(json) && Array.isArray(json.models) ? json.models : [];
-      if (!loaded.some((entry) => isRecord(entry) && entry.name === model)) return;
+      if (!response.ok || !isRecord(json) || !Array.isArray(json.models)) return false;
+      if (!json.models.some((entry: unknown) => isRecord(entry) && entry.name === model)) return true;
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
-  } catch {
-    // Ollama is closed, so nothing of it is in memory.
+    return false;
+  } catch (error) {
+    // No connection: Ollama is closed. Too slow to answer: it runs, and may still have the model.
+    return !(error instanceof DOMException && error.name === 'TimeoutError');
   }
 }
 
@@ -150,11 +153,11 @@ export interface OllamaOptions {
   fetch?: Fetch;
   turns?: Turns;
   /** Runs a request once the model in Chrome is off the graphics card (local/one-model.ts). */
-  holdCard?: <T>(signal: AbortSignal, work: () => Promise<T>) => Promise<T>;
+  holdCard?: <T>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>) => Promise<T>;
 }
 
 export function createOllamaProvider(options: OllamaOptions): ChatProvider {
-  const holdCard = options.holdCard ?? ((_signal, work) => work());
+  const holdCard = options.holdCard ?? ((signal, work) => work(signal));
   const fetchFn = options.fetch ?? browserFetch;
   const turns = options.turns ?? sharedTurns;
   return {
@@ -163,7 +166,7 @@ export function createOllamaProvider(options: OllamaOptions): ChatProvider {
     sendsTextOffDevice: false,
     chat: (messages, chatOptions = {}) =>
       turns.run(chatOptions.priority ?? 'user', chatOptions.signal, (signal) =>
-        holdCard(signal, () => ask(options.model, messages, chatOptions, signal, fetchFn)),
+        holdCard(signal, (until) => ask(options.model, messages, chatOptions, until, fetchFn)),
       ),
   };
 }

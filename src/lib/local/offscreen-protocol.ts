@@ -20,6 +20,13 @@ export const OFFSCREEN_IDLE = 'readdial/offscreen-idle';
 export const OFFSCREEN_OPEN = 'readdial/offscreen-open';
 
 /**
+ * The hidden page has the graphics card and is about to load the model: the
+ * background script first empties Ollama (one-model.ts), which needs
+ * chrome.storage. Answered with true once nothing of it is in memory.
+ */
+export const MAKE_ROOM = 'readdial/make-room';
+
+/**
  * A side panel started using the model: the small window's work ahead of the
  * reader stops, so the panel's paragraphs do not wait behind it.
  */

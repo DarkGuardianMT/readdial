@@ -628,6 +628,7 @@ export const en = {
     localNotLoading: 'The local model stopped responding while it was loading.',
     otherDownload: 'Another model is being downloaded. Try again when it is done.',
     gpuNotClaimed: 'The graphics card could not be claimed.',
+    ollamaKeepsModel: 'Ollama still has its model in memory. Close Ollama or wait a few minutes.',
     noDiskSpace: 'There is not enough free disk space.',
     tooLongLocal: 'This text is too long for the local model.',
     downloadInterrupted: 'The download was interrupted.',

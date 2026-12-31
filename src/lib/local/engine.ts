@@ -43,6 +43,11 @@ export interface LocalEngineOptions {
    * place in line). Without it, nothing is claimed.
    */
   claimGpu?: (wait: boolean, signal: AbortSignal) => Promise<GpuClaim | null>;
+  /**
+   * Awaited with the card claimed, right before the model loads: takes the model
+   * ReadDial used in Ollama off it (one-model.ts). When it rejects, nothing loads.
+   */
+  makeRoom?: () => Promise<void>;
 }
 
 export interface GpuClaim {
@@ -456,7 +461,15 @@ export class LocalEngine {
           return;
         }
         session.releaseGpu = release;
-        load();
+        (this.options.makeRoom?.() ?? Promise.resolve()).then(
+          () => {
+            if (this.session === session) load();
+          },
+          (error: unknown) => {
+            if (this.session !== session) return;
+            this.fail(model, error instanceof ProviderError ? error : new ProviderError('device', uiText().details.gpuNotClaimed));
+          },
+        );
       },
       () => {
         over();

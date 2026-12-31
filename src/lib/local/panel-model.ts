@@ -9,7 +9,7 @@ import { panelInFront } from '../panel-tab';
 import { markLocalModel } from '../settings/storage';
 import { removeModelFiles } from './model-files';
 import type { LocalModelId } from './models';
-import { unloadUsedOllamaModel } from './one-model';
+import { unloadUsedOllamaModels } from './one-model';
 import {
   MODEL_STATUS_CHANNEL,
   OFFSCREEN_OPEN,
@@ -90,7 +90,7 @@ const transport: ModelTransport = {
   },
   listen: listenToStatus,
   owner: holdPanelLock,
-  makeRoom: unloadUsedOllamaModel,
+  makeRoom: unloadUsedOllamaModels,
   firstUse: () => void browser.runtime.sendMessage({ type: PANEL_USES_MODEL }).catch(() => {}),
 };
 

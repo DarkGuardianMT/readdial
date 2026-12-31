@@ -620,6 +620,7 @@ export const tr: UiText = {
     localNotLoading: 'Yerel model yüklenirken cevap vermeyi bıraktı.',
     otherDownload: 'Başka bir model indiriliyor. O bitince yeniden dene.',
     gpuNotClaimed: 'Ekran kartı kullanılamadı.',
+    ollamaKeepsModel: 'Ollama’nın modeli hâlâ bellekte. Ollama’yı kapat veya birkaç dakika bekle.',
     noDiskSpace: 'Yeterli boş disk alanı yok.',
     tooLongLocal: 'Bu metin yerel model için çok uzun.',
     downloadInterrupted: 'İndirme yarıda kesildi.',

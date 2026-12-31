@@ -16,6 +16,7 @@ import { claimGpuForSmallWindow } from './gpu-lock';
 import { isLocalModelId } from './models';
 import {
   LOCAL_IDLE_MS,
+  MAKE_ROOM,
   MODEL_STATUS_CHANNEL,
   OFFSCREEN_IDLE,
   PANEL_FRONT_LOCK_PREFIX,
@@ -170,6 +171,11 @@ export function hostOffscreen(): void {
       new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'readdial-local-model' }) as WorkerLike,
     // The eval page has its own engine: one model on the graphics card at a time.
     claimGpu: claimGpuForSmallWindow,
+    makeRoom: async () => {
+      // No answer counts as no: two models on the card can freeze the computer.
+      const empty: unknown = await browser.runtime.sendMessage({ type: MAKE_ROOM }).catch(() => false);
+      if (empty !== true) throw new ProviderError('device', uiText().details.ollamaKeepsModel);
+    },
   });
   const status = new BroadcastChannel(MODEL_STATUS_CHANNEL);
   const locks = navigator.locks;

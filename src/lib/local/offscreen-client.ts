@@ -7,7 +7,7 @@ import type { Block } from '../extract/paragraphs';
 import { ProviderError, type ChatProvider } from '../providers/types';
 import type { HelpLanguage } from '../settings/schema';
 import { getLocalModel, type LocalModelId } from './models';
-import { unloadUsedOllamaModel } from './one-model';
+import { unloadUsedOllamaModels } from './one-model';
 import { OFFSCREEN_TARGET, type OffscreenAnswer, type OffscreenBody } from './offscreen-protocol';
 import { SharedModel } from './shared-model';
 
@@ -66,12 +66,12 @@ async function send(body: OffscreenBody): Promise<OffscreenAnswer> {
 const model = new SharedModel({
   send: (body, open) =>
     open ? sendOpen(body) : deliver(body).catch(() => undefined),
-  makeRoom: unloadUsedOllamaModel,
+  makeRoom: unloadUsedOllamaModels,
 });
 
 /** Starts loading the model, if it is on this device, so the first request does not wait for it. */
 export async function warmLocalModel(id: LocalModelId, language: HelpLanguage): Promise<void> {
-  await unloadUsedOllamaModel();
+  await unloadUsedOllamaModels();
   await send({ type: 'warm', model: id, language });
 }
 
