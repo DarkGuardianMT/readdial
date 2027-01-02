@@ -665,6 +665,12 @@ describe('the local model ahead of the reader', () => {
     expect(phrases.map((phrase) => phrase.meaning)).toEqual(['bicycle']);
     expect(translate).not.toHaveBeenCalled();
     expect(provider.chat).toHaveBeenCalledTimes(1);
+
+    // A word that is there twice: not pointed out to a local model, where that is not measured.
+    const twice = 'Hij gaat met de fiets en zij gaat met de trein.';
+    await explainLocalWord(provider as never, translate, twice, twice.lastIndexOf('met'), { level: 'B1', language: 'nl', helpLanguage: 'en' }, []);
+    expect(provider.chat.mock.calls[1]?.[0][1].content).toContain('Clicked word: "met"');
+    expect(provider.chat.mock.calls[1]?.[0][1].content).not.toContain('square brackets');
   });
 });
 

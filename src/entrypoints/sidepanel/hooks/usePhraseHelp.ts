@@ -84,7 +84,7 @@ export function usePhraseHelp(
     priority: 'user' | 'background',
     focus?: number,
   ): Promise<LocatedPhrase[]> => {
-    const options = { level, language, helpLanguage, focus, signal, priority, promptVersion };
+    const options = { level, language, helpLanguage, focus, signal, priority, promptVersion, showPlace: clickedRequest.showPlace };
     if (sentences && viaChrome) {
       let translatorFailed = false;
       const translate: TranslateText = (input, from, to) =>

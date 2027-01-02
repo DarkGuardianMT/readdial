@@ -69,6 +69,13 @@ clicks, written before any answer to it was seen, went from 28 and 30 to 32, 33 
 34; 12 of those are words that should stay alone. It uses the same English paragraphs, so it
 is a check on the rules, not on new texts. Dutch stayed at 18 of 18.
 
+**A word that is in its sentence twice, OpenRouter (2027-01-02):** the question to
+Gemma did not say which one was clicked either. Of 25 such clicks in Dutch and
+English dev paragraphs, 6 got no help at all, in both of two runs. The question
+now shows the clicked place: 24, 25 and 24 of 25 get help, and the whole expected
+phrase went from 16 and 16 to 21, 21 and 20. The local models are still asked
+without it, because that was not measured.
+
 **Clicked words, local (2026-12-12):** the reader now asks Qwen3.5 4B only about
 the clicked word, in English, and Chrome translates the answer. Over four runs
 this scored 27 to 30 of 36 for Turkish meanings and marked 16 of 18 phrases whole

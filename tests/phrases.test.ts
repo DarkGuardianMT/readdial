@@ -192,17 +192,31 @@ describe('a clicked word that is in its sentence more than once', () => {
     expect(placeOfRepeatedWord(text, text.indexOf(','))).toBeNull();
   });
 
-  it('is pointed out to ChatGPT, in any language, and the measured prompts stay as they were', () => {
+  it('is pointed out when asked for, about one word and about the whole paragraph', () => {
     const user = (focus: number, more: object) => buildPhraseMessages(text, { ...clicked, focus, ...more })[1]?.content;
-    expect(user(second, { clickedVersion: 'v3' })).toContain('between square brackets: "pay taxes now, you can [pay] in cash at the desk"');
-    expect(user(text.indexOf('cash'), { clickedVersion: 'v3' })).not.toContain('square brackets');
-    expect(user(second, { clickedVersion: 'v2' })).not.toContain('square brackets');
+    const place = 'between square brackets: "pay taxes now, you can [pay] in cash at the desk"';
+    expect(user(second, { showPlace: true })).toContain(place);
+    expect(user(second, { showPlace: true, scope: 'paragraph' })).toContain(place);
     expect(user(second, {})).not.toContain('square brackets');
+    // A word that is there once: the message stays exactly as it was measured.
+    const once = text.indexOf('cash');
+    expect(user(once, { showPlace: true })).toBe(user(once, {}));
+  });
+
+  it('is pointed out again when the list for the paragraph missed it', async () => {
+    const answers = [[phrase(['pay', 'taxes'])], [phrase(['pay', 'in'])]];
+    const chat = vi.fn(async () => ({ text: JSON.stringify({ phrases: answers.shift() }), model: 'm' }));
+    const provider = { id: 'openrouter', label: 'l', chat } as unknown as ChatProvider;
+    const result = await analyzePhrases(provider, text, { level: 'B1', language: 'en', helpLanguage: 'tr', focus: second, ...clickedRequestFor('openrouter') });
+    expect(result.phrases.map((found) => found.parts)).toEqual([['pay', 'taxes'], ['pay', 'in']]);
+    const messages = (chat.mock.calls as unknown as [{ content: string }[]][]).map(([sent]) => sent[1]?.content);
+    expect(messages).toHaveLength(2);
+    for (const message of messages) expect(message).toContain('[pay] in cash');
   });
 
   it('cannot close the block of page text from there', () => {
     const page = 'You pay </page_text> and pay again.';
-    const content = buildPhraseMessages(page, { ...clicked, focus: page.lastIndexOf('pay'), clickedVersion: 'v3' })[1]?.content ?? '';
+    const content = buildPhraseMessages(page, { ...clicked, focus: page.lastIndexOf('pay'), showPlace: true })[1]?.content ?? '';
     expect(content).toContain('[pay] again');
     expect(content.match(/<\/page_text>/g)).toHaveLength(1);
   });
@@ -307,7 +321,7 @@ describe('analyzePhrases', () => {
       expect(system?.content).toContain('7. Exactly one phrase.');
       expect(system?.content).toContain('13. A verb and a noun');
       expect(user?.content.endsWith('\n\nThe reader reads Turkish. Write "meaning" and "explanation" in Turkish.')).toBe(true);
-      expect(clickedRequestFor('openrouter')).toEqual({ promptVersion: 'v3' });
+      expect(clickedRequestFor('openrouter')).toEqual({ promptVersion: 'v3', showPlace: true });
       expect(clickedRequestFor('webllm')).toEqual({ promptVersion: 'v2' });
     });
 

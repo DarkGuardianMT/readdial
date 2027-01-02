@@ -307,9 +307,11 @@ export function clickedRequestFor(providerId: string): {
   promptVersion: PhrasePromptVersion;
   scope?: 'clicked';
   clickedVersion?: ClickedPromptVersion;
+  showPlace?: true;
 } {
   const promptVersion = phrasePromptVersionFor(providerId);
-  return providerId === 'chatgpt' ? { promptVersion, scope: 'clicked', clickedVersion: 'v3' } : { promptVersion };
+  if (!isCloud(providerId)) return { promptVersion };
+  return { promptVersion, showPlace: true, ...(providerId === 'chatgpt' && { scope: 'clicked', clickedVersion: 'v3' }) };
 }
 
 export function isPhrasePromptVersion(value: string): value is PhrasePromptVersion {

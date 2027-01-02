@@ -23,6 +23,7 @@ const settings = readingSettings({ ...DEFAULT_SETTINGS, provider: 'openrouter', 
 /** A request the panel sent, answered by the test. */
 interface Sent {
   key: string;
+  body: string;
   signal: AbortSignal;
   answer: (content: string) => Promise<void>;
 }
@@ -38,6 +39,7 @@ beforeEach(async () => {
       signal.addEventListener('abort', () => reject(signal.reason));
       sent.push({
         key: (init.headers as Record<string, string>).Authorization ?? '',
+        body: String(init.body),
         signal,
         answer: (content) =>
           act(async () => {
@@ -103,6 +105,17 @@ describe('another API key while requests are on their way', () => {
     await wait();
     expect(sent[1]?.signal.aborted).toBe(true);
     expect(panel.current().phraseHelp.get(TEXT)).toBeUndefined();
+    await panel.unmount();
+  });
+});
+
+describe('a click in the side panel on a word that is in its sentence more than once', () => {
+  it('says which one was clicked', async () => {
+    const panel = await renderPanel({ settings, apiKey: 'key' });
+    await wait();
+    act(() => panel.current().phraseHelp.analyze(TEXT, TEXT.indexOf('de zomer')));
+    await wait();
+    expect(sent[1]?.body).toContain('sluit de weg in [de] zomer af');
     await panel.unmount();
   });
 });

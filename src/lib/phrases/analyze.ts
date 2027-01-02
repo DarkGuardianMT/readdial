@@ -54,6 +54,11 @@ export interface PhraseOptions {
   promptVersion?: PhrasePromptVersion;
   /** The prompt of scope "clicked"; v2 and v3 are for GPT models. Default: v1. */
   clickedVersion?: ClickedPromptVersion;
+  /**
+   * Say which one was clicked when the word is in its sentence more than once.
+   * Clouds only (clickedRequestFor): not measured with a local model yet.
+   */
+  showPlace?: boolean;
   signal?: AbortSignal;
   /** See ChatOptions: "background" for a lookup the reader did not ask for. */
   priority?: ChatPriority;
@@ -106,7 +111,7 @@ const PHRASE_SCHEMA = {
 
 export function buildPhraseMessages(
   text: string,
-  options: Pick<PhraseOptions, 'level' | 'language' | 'helpLanguage' | 'focus' | 'scope' | 'sentenceTranslation' | 'promptVersion' | 'clickedVersion'>,
+  options: Pick<PhraseOptions, 'level' | 'language' | 'helpLanguage' | 'focus' | 'scope' | 'sentenceTranslation' | 'promptVersion' | 'clickedVersion' | 'showPlace'>,
 ): ChatMessage[] {
   const clicked = options.scope === 'clicked' && options.focus !== undefined;
   const version = options.promptVersion ?? LATEST_PHRASE_PROMPT_VERSION;
@@ -119,7 +124,7 @@ export function buildPhraseMessages(
   const word = options.focus !== undefined ? wordAt(text, options.focus) : undefined;
   if (word && options.focus !== undefined) {
     after += `\n\n${CLICKED_WORD_MARKER} "${word.word}" in "${sentenceAt(text, options.focus)}"`;
-    const place = clicked && options.clickedVersion === 'v3' ? placeOfRepeatedWord(text, options.focus) : null;
+    const place = options.showPlace ? placeOfRepeatedWord(text, options.focus) : null;
     if (place) after += `\nThat word is in the sentence more than once. The reader clicked the one between square brackets: "${place}"`;
   }
   const withTranslation = clicked && word !== undefined && Boolean(options.sentenceTranslation);
