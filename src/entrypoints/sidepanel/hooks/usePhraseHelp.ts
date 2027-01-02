@@ -161,7 +161,7 @@ export function usePhraseHelp(
       // Before any await: Chrome opens a translator only right after a click.
       if (viaChrome) sentences?.prepare([{ from: language, to: helpLanguage }, { from: 'en', to: helpLanguage }]);
       set(key, { status: 'loading', phrases: already });
-      const options = { level, language, helpLanguage, signal, priority: 'user' as const };
+      const options = { level, language, helpLanguage, signal, priority: 'user' as const, showPlace: clickedRequest.showPlace };
       let lookup: Promise<LocatedPhrase[]>;
       if (clickedOnly && viaChrome && sentences) {
         // Measured best: English meaning through Chrome, checked against the

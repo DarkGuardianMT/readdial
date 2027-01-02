@@ -32,6 +32,8 @@ export interface ClickedOptions {
   level: Level;
   language: TargetLanguage;
   helpLanguage: HelpLanguage;
+  /** See PhraseOptions. */
+  showPlace?: boolean;
   signal?: AbortSignal;
   priority?: ChatPriority;
 }
@@ -102,8 +104,8 @@ async function explainWith(
   way: ClickedWay,
   options: ClickedOptions,
 ): Promise<ClickedResult> {
-  const { level, language, helpLanguage, signal, priority } = options;
-  const base = { level, language, helpLanguage, focus, scope: 'clicked' as const, signal, priority };
+  const { level, language, helpLanguage, showPlace, signal, priority } = options;
+  const base = { level, language, helpLanguage, focus, scope: 'clicked' as const, showPlace, signal, priority };
   const sentence = sentenceAt(text, focus);
   // English help needs no translation at all.
   if (way === 'model' || helpLanguage === 'en') {

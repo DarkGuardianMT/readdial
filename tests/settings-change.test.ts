@@ -118,6 +118,17 @@ describe('a click in the side panel on a word that is in its sentence more than 
     expect(sent[1]?.body).toContain('sluit de weg in [de] zomer af');
     await panel.unmount();
   });
+
+  it.each([['ollama', true], ['webllm', false]] as const)('asks a model on this computer: %s', async (id, shown) => {
+    const chat = vi.fn(async (_messages: { content: string }[]) => ({ text: '{"phrases":[]}', model: 'm' }));
+    const provider = { id, label: 'l', sendsTextOffDevice: false, chat } as never;
+    const local = readingSettings({ ...DEFAULT_SETTINGS, provider: id, ollamaModel: 'qwen3.5:4b' }, 'nl');
+    const panel = await renderHook(() => usePhraseHelp(provider, local, article, ''), undefined);
+    act(() => panel.current().analyze(TEXT, TEXT.indexOf('de zomer')));
+    await wait();
+    expect(chat.mock.calls[0]?.[0][1]?.content.includes('[de] zomer')).toBe(shown);
+    await panel.unmount();
+  });
 });
 
 describe('other settings while requests are on their way', () => {

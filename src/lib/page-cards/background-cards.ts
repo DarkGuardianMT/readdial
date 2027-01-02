@@ -843,6 +843,7 @@ export function hostPageCards(port: Browser.runtime.Port, options: HostOptions =
       level: settings.level,
       language: settings.language,
       helpLanguage: settings.helpLanguage,
+      showPlace: clickedRequestFor(settings.provider).showPlace,
       signal: controller.signal,
       priority: 'user',
     };

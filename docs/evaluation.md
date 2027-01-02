@@ -73,8 +73,16 @@ is a check on the rules, not on new texts. Dutch stayed at 18 of 18.
 Gemma did not say which one was clicked either. Of 25 such clicks in Dutch and
 English dev paragraphs, 6 got no help at all, in both of two runs. The question
 now shows the clicked place: 24, 25 and 24 of 25 get help, and the whole expected
-phrase went from 16 and 16 to 21, 21 and 20. The local models are still asked
-without it, because that was not measured.
+phrase went from 16 and 16 to 21, 21 and 20.
+
+**The same with Ollama (2027-01-02, qwen3.5:4b, answers in English):** shown the
+place, the small model got more phrases whole but sometimes took the words next
+to the click ("at work" for the second "at" in "at work or at school"). So when
+its answer is not about the clicked word, it is asked once more without the
+place. On these 25 clicks and 28 new ones it marked the whole phrase 38 and 39
+times instead of 32 and 33, in two runs each; 3 to 5 of the 53 clicks needed the second
+question, about a second more. The model in Chrome is still asked without the
+place, because that was not measured.
 
 **Clicked words, local (2026-12-12):** the reader now asks Qwen3.5 4B only about
 the clicked word, in English, and Chrome translates the answer. Over four runs

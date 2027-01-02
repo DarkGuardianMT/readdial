@@ -310,7 +310,8 @@ export function clickedRequestFor(providerId: string): {
   showPlace?: true;
 } {
   const promptVersion = phrasePromptVersionFor(providerId);
-  if (!isCloud(providerId)) return { promptVersion };
+  // The model in Chrome is asked without the place: not measured there yet.
+  if (!isCloud(providerId)) return { promptVersion, ...(providerId === 'ollama' && { showPlace: true }) };
   return { promptVersion, showPlace: true, ...(providerId === 'chatgpt' && { scope: 'clicked', clickedVersion: 'v3' }) };
 }
 

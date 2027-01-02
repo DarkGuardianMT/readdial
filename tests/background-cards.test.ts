@@ -633,7 +633,7 @@ describe('the local model ahead of the reader', () => {
       }),
     );
     expect(explainLocal.mock.calls[0]?.[3]).toBe(simple.indexOf('fiets'));
-    expect(explainLocal.mock.calls[0]?.[4]).toMatchObject({ helpLanguage: 'tr', priority: 'user' });
+    expect(explainLocal.mock.calls[0]?.[4]).toMatchObject({ helpLanguage: 'tr', priority: 'user', showPlace: undefined });
     // Only the clicked sentence goes to Chrome's Translator.
     expect(translate).toHaveBeenCalledWith('Mensen gaan met de fiets naar het werk.', 'nl', 'tr');
     expect(createProvider).not.toHaveBeenCalled();
@@ -666,11 +666,16 @@ describe('the local model ahead of the reader', () => {
     expect(translate).not.toHaveBeenCalled();
     expect(provider.chat).toHaveBeenCalledTimes(1);
 
-    // A word that is there twice: not pointed out to a local model, where that is not measured.
+    // A word that is there twice is pointed out when asked for, also when Chrome translates the answer.
     const twice = 'Hij gaat met de fiets en zij gaat met de trein.';
-    await explainLocalWord(provider as never, translate, twice, twice.lastIndexOf('met'), { level: 'B1', language: 'nl', helpLanguage: 'en' }, []);
-    expect(provider.chat.mock.calls[1]?.[0][1].content).toContain('Clicked word: "met"');
-    expect(provider.chat.mock.calls[1]?.[0][1].content).not.toContain('square brackets');
+    for (const [helpLanguage, showPlace] of [['en', undefined], ['en', true], ['tr', true]] as const) {
+      provider.chat.mockClear();
+      translate.mockResolvedValue('tren');
+      await explainLocalWord(provider as never, translate, twice, twice.lastIndexOf('met'), { level: 'B1', language: 'nl', helpLanguage, showPlace }, []);
+      const content: string = provider.chat.mock.calls[0]?.[0][1].content;
+      expect(content).toContain('Clicked word: "met"');
+      expect(content.includes('zij gaat [met] de trein')).toBe(showPlace === true);
+    }
   });
 });
 

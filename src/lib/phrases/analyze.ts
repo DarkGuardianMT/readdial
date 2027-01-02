@@ -56,7 +56,8 @@ export interface PhraseOptions {
   clickedVersion?: ClickedPromptVersion;
   /**
    * Say which one was clicked when the word is in its sentence more than once.
-   * Clouds only (clickedRequestFor): not measured with a local model yet.
+   * With scope "clicked", an answer about other words is asked again without it.
+   * clickedRequestFor says which providers this was measured with.
    */
   showPlace?: boolean;
   signal?: AbortSignal;
@@ -229,7 +230,42 @@ export async function analyzePhrases(
     usage,
     requests,
   };
-  return clicked ? checkSplitVerb(provider, text, options, answer, already) : askForClicked(provider, text, options, answer, already);
+  if (!clicked) return askForClicked(provider, text, options, answer, already);
+  if (options.showPlace && missesClick(text, answer, options.focus)) return askWithoutPlace(provider, text, options, answer, already);
+  return checkSplitVerb(provider, text, options, answer, already);
+}
+
+/** The word is in its sentence more than once, and no phrase of the answer covers the clicked one. */
+function missesClick(text: string, answer: PhraseResult, focus: number | undefined): boolean {
+  if (focus === undefined || !placeOfRepeatedWord(text, focus)) return false;
+  const clicked = tokenize(text).findIndex((token) => focus >= token.start && focus < token.end);
+  return !answer.phrases.some((phrase) => phrase.tokens.includes(clicked));
+}
+
+/**
+ * Shown where the reader clicked, a small model sometimes takes the words next
+ * to it: "at work" for the second "at" in "at work or at school". Asked about
+ * the word alone it then stays on the word. When that fails or finds nothing,
+ * the first answer is kept.
+ */
+async function askWithoutPlace(
+  provider: ChatProvider,
+  text: string,
+  options: PhraseOptions,
+  answer: PhraseResult,
+  already: LocatedPhrase[],
+): Promise<PhraseResult> {
+  try {
+    const plain = await analyzePhrases(provider, text, { ...options, showPlace: false }, already);
+    return {
+      ...(plain.phrases.length > 0 ? plain : answer),
+      usage: addUsage(answer.usage, plain.usage),
+      requests: answer.requests + plain.requests,
+    };
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    return answer;
+  }
 }
 
 /** One request and its phrase list. */
