@@ -58,7 +58,16 @@ account it marked all 18 clicked Dutch phrases whole and scored 35 of 36 for the
 meanings, in about 1.8 s; a paragraph took about 2.5 s. Gemma, asked with a
 click, marked 18 and scored 36. The new rules were written after seeing errors on
 these same paragraphs. On English pages, measured through OpenRouter, Luna
-explained 13 of 18 phrases (Gemma 16) and made 1 heavy error at A2.
+made 1 heavy error at A2.
+
+**English phrases with a ChatGPT plan (2027-01-02), through OpenRouter:** Luna
+marked only 13 to 15 of the 18 English phrases whole (Gemma 16). When a word was
+in its sentence twice, the question did not say which one was clicked, and it
+often took a piece of a phrase ("help" for "help towards"). Both are changed
+(clicked-word prompt v3), and it now marks 16 of 18 in each of three runs. A second list of 37
+clicks, written before any answer to it was seen, went from 28 and 30 to 32, 33 and
+34; 12 of those are words that should stay alone. It uses the same English paragraphs, so it
+is a check on the rules, not on new texts. Dutch stayed at 18 of 18.
 
 **Clicked words, local (2026-12-12):** the reader now asks Qwen3.5 4B only about
 the clicked word, in English, and Chrome translates the answer. Over four runs

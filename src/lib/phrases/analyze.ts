@@ -4,7 +4,7 @@
 
 import { ProviderError, type ChatMessage, type ChatOptions, type ChatPriority, type ChatProvider, type ChatResult, type Usage } from '../providers/types';
 import type { HelpLanguage, Level, PageLanguage } from '../settings/schema';
-import { findParts, locatePhrases, sentenceAt, tokenize, wordAt, type Located } from './locate';
+import { findParts, locatePhrases, placeOfRepeatedWord, sentenceAt, tokenize, wordAt, type Located } from './locate';
 import { inOtherLanguage } from './help-language';
 import { completePhrase, findSplitParticle, splitVerbParticle, withTokens } from './split-verbs';
 import { asPageText, stripPageTextMarkers } from '../untrusted';
@@ -17,6 +17,7 @@ import {
   LATEST_PHRASE_PROMPT_VERSION,
   PHRASE_PROMPTS,
   helpLanguageLine,
+  isGptClickedPrompt,
   withSameLanguageRule,
   type ClickedPromptVersion,
   type PhrasePromptVersion,
@@ -51,7 +52,7 @@ export interface PhraseOptions {
   /** With scope "clicked": a machine translation of the clicked sentence, as a hint. */
   sentenceTranslation?: string;
   promptVersion?: PhrasePromptVersion;
-  /** The prompt of scope "clicked"; v2 is for GPT models. Default: v1. */
+  /** The prompt of scope "clicked"; v2 and v3 are for GPT models. Default: v1. */
   clickedVersion?: ClickedPromptVersion;
   signal?: AbortSignal;
   /** See ChatOptions: "background" for a lookup the reader did not ask for. */
@@ -118,12 +119,14 @@ export function buildPhraseMessages(
   const word = options.focus !== undefined ? wordAt(text, options.focus) : undefined;
   if (word && options.focus !== undefined) {
     after += `\n\n${CLICKED_WORD_MARKER} "${word.word}" in "${sentenceAt(text, options.focus)}"`;
+    const place = clicked && options.clickedVersion === 'v3' ? placeOfRepeatedWord(text, options.focus) : null;
+    if (place) after += `\nThat word is in the sentence more than once. The reader clicked the one between square brackets: "${place}"`;
   }
   const withTranslation = clicked && word !== undefined && Boolean(options.sentenceTranslation);
   if (withTranslation) after += `\n${SENTENCE_TRANSLATION_MARKER} "${options.sentenceTranslation}"`;
   const particle = clicked && word !== undefined && options.focus !== undefined ? splitVerbParticle(text, options.focus, options.language) : null;
   if (particle) after += `\n${SPLIT_PARTICLE_MARKER} "${particle}"`;
-  if (clicked && options.clickedVersion === 'v2') after += `\n\n${helpLanguageLine(options.helpLanguage)}`;
+  if (clicked && isGptClickedPrompt(options.clickedVersion)) after += `\n\n${helpLanguageLine(options.helpLanguage)}`;
   return [
     { role: 'system', content: withSameLanguageRule(prompt({ ...options, withTranslation, withParticle: particle !== null }), options) },
     { role: 'user', content: user + stripPageTextMarkers(after) },
@@ -182,7 +185,7 @@ export async function analyzePhrases(
 ): Promise<PhraseResult> {
   const promptVersion = options.promptVersion ?? LATEST_PHRASE_PROMPT_VERSION;
   const clicked = options.scope === 'clicked' && options.focus !== undefined;
-  const forGpt = clicked && options.clickedVersion === 'v2';
+  const forGpt = clicked && isGptClickedPrompt(options.clickedVersion);
   const messages = buildPhraseMessages(text, { ...options, promptVersion });
   const chatOptions: ChatOptions = {
     maxTokens: clicked ? MAX_CLICKED_OUTPUT_TOKENS : MAX_OUTPUT_TOKENS,
@@ -306,7 +309,7 @@ async function checkSplitVerb(
   const whole = wholeVerb(particle.word, phrase.lemma, options.language);
   if (whole) lines.push(`Whole verb: "${whole}"`);
   // Page words without page-text markers, like the lines after the text (see buildPhraseMessages).
-  if (options.clickedVersion === 'v2') lines.push('', helpLanguageLine(options.helpLanguage));
+  if (isGptClickedPrompt(options.clickedVersion)) lines.push('', helpLanguageLine(options.helpLanguage));
   const user = stripPageTextMarkers(lines.join('\n'));
   const result = await provider.chat(
     [

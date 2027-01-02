@@ -159,6 +159,26 @@ export function sentenceAt(text: string, offset: number): string {
   return span ? text.slice(span.start, span.end).trim() : '';
 }
 
+/**
+ * The clicked word in square brackets with a few words around it, when the
+ * same word is in its sentence more than once: "if you [pay] in you should".
+ * Null when it is there once, so the word alone says which one was clicked.
+ */
+export function placeOfRepeatedWord(text: string, offset: number): string | null {
+  const tokens = tokenize(text);
+  const at = tokens.findIndex((token) => offset >= token.start && offset < token.end);
+  const word = tokens[at];
+  if (!word) return null;
+  const inSentence = (token: Token | undefined): token is Token => token?.sentence === word.sentence;
+  const same = tokens.filter((token) => inSentence(token) && normalize(token.word) === normalize(word.word));
+  if (same.length < 2) return null;
+  const around = tokens.slice(Math.max(0, at - WORDS_AROUND), at + WORDS_AROUND + 1).filter(inSentence);
+  const start = around[0]?.start ?? word.start;
+  const end = around[around.length - 1]?.end ?? word.end;
+  return `${text.slice(start, word.start)}[${text.slice(word.start, word.end)}]${text.slice(word.end, end)}`;
+}
+const WORDS_AROUND = 5;
+
 /** Where the sentence around a character offset starts and ends, with its closing punctuation. */
 export function sentenceSpanAt(text: string, offset: number): Span | null {
   const tokens = tokenize(text);

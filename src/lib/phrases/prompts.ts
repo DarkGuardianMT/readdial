@@ -179,14 +179,33 @@ export function CLICKED_PHRASE_PROMPT_V2(input: PhrasePromptInput): string {
   return CLICKED_PHRASE_PROMPT_V1(input).replace('\n\nAnswer with JSON only', () => `\n${rules.join('\n')}\n\nAnswer with JSON only`);
 }
 
+/**
+ * Version 3 (2027-01-02): version 2, and for an English page one more rule.
+ * GPT-6 Luna gave only a piece of an English phrase ("help" for "help
+ * towards"). No example is in the eval set. The Dutch prompt is version 2,
+ * word for word, because that one already found every expected phrase.
+ */
+export function CLICKED_PHRASE_PROMPT_V3(input: PhrasePromptInput): string {
+  const prompt = CLICKED_PHRASE_PROMPT_V2(input);
+  if (input.language !== 'en') return prompt;
+  const rule =
+    '14. Before you answer, read the words just before and after the clicked word. If a learner\'s dictionary lists some of them together with it, the phrase is all of those words, not a piece of them: a verb, adjective or noun with the preposition that belongs to it ("apply for", "aware of", "a lack of"), a preposition with its noun ("on purpose"), a verb with its particle and the words that complete it ("put up with", "go down with a cold"), a verb with the noun it goes with, also when the noun comes first ("the attention she paid" is "pay attention"). Then "meaning" is that of the whole phrase. Words that only happen to stand next to it do not belong to the phrase.';
+  return prompt.replace('\n\nAnswer with JSON only', () => `\n${rule}\n\nAnswer with JSON only`);
+}
+
 /** Said again as the last line of the message: GPT-6 Luna sometimes answered in another language without it. */
 export function helpLanguageLine(helpLanguage: HelpLanguage): string {
   const help = HELP_LANGUAGES.find((lang) => lang.code === helpLanguage)?.label ?? helpLanguage;
   return `The reader reads ${help}. Write "meaning" and "explanation" in ${help}.`;
 }
 
-export const CLICKED_PHRASE_PROMPTS = { v1: CLICKED_PHRASE_PROMPT_V1, v2: CLICKED_PHRASE_PROMPT_V2 } as const;
+export const CLICKED_PHRASE_PROMPTS = { v1: CLICKED_PHRASE_PROMPT_V1, v2: CLICKED_PHRASE_PROMPT_V2, v3: CLICKED_PHRASE_PROMPT_V3 } as const;
 export type ClickedPromptVersion = keyof typeof CLICKED_PHRASE_PROMPTS;
+
+/** The versions written for GPT models: their answers are checked for the help language and the clicked word. */
+export function isGptClickedPrompt(version: ClickedPromptVersion | undefined): boolean {
+  return version === 'v2' || version === 'v3';
+}
 
 /**
  * Second step of the combined way: the model chooses a meaning from the
@@ -290,7 +309,7 @@ export function clickedRequestFor(providerId: string): {
   clickedVersion?: ClickedPromptVersion;
 } {
   const promptVersion = phrasePromptVersionFor(providerId);
-  return providerId === 'chatgpt' ? { promptVersion, scope: 'clicked', clickedVersion: 'v2' } : { promptVersion };
+  return providerId === 'chatgpt' ? { promptVersion, scope: 'clicked', clickedVersion: 'v3' } : { promptVersion };
 }
 
 export function isPhrasePromptVersion(value: string): value is PhrasePromptVersion {

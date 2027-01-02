@@ -244,7 +244,7 @@ describe('hostPageCards', () => {
       await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ content: { kind: 'done' } }));
       send({ type: 'word', index: 0, offset: 1 });
       await vi.waitFor(() => expect(analyze).toHaveBeenCalled());
-      expect((analyze.mock.calls[0] as unknown[])[2]).toMatchObject({ focus: 0, scope: 'clicked', clickedVersion: 'v2' });
+      expect((analyze.mock.calls[0] as unknown[])[2]).toMatchObject({ focus: 0, scope: 'clicked', clickedVersion: 'v3' });
 
       simplify.mockRejectedValue(new ProviderError('plan-limit', 'x'));
       send({ type: 'pick', text: `${DUTCH} Nog een zin.` });

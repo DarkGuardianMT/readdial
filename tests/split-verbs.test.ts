@@ -64,6 +64,24 @@ describe('completePhrase', () => {
   });
 });
 
+describe('completePhrase on an English page', () => {
+  const complete = (text: string, parts: string[], lemma: string) => {
+    const [located] = locatePhrases(text, [phrase(parts, lemma)]);
+    return located && words(text, completePhrase(text, located, 'en').tokens);
+  };
+
+  it('adds the last word of the dictionary form when it comes right after the phrase', () => {
+    expect(complete('She ran out of milk.', ['ran out'], 'run out of')).toBe('ran out of');
+  });
+
+  it('adds nothing further away, across punctuation or that is there already', () => {
+    expect(complete('They ran out, of course.', ['ran out'], 'run out of')).toBe('ran out');
+    expect(complete('He called on them to stop.', ['called on'], 'call on someone to')).toBe('called on');
+    expect(complete('It is up to us to go.', ['up to'], 'up to')).toBe('up to');
+    expect(complete('We waited for for hours.', ['waited for'], 'wait for')).toBe('waited for');
+  });
+});
+
 describe('phrase help with split verbs', () => {
   const text = 'De vraag naar fossiele brandstoffen neemt immers langzaam af, terwijl de vraag naar laden toeneemt.';
 

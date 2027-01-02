@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { analyzePhrases, buildPhraseMessages, parsePhraseAnswer, type Phrase } from '@/lib/phrases/analyze';
-import { findParts, locatePhrases, mergePhrases, phraseAt, phraseLabel, segmentText, sentenceAt, sentenceSpanAt, tokenize, wordAt } from '@/lib/phrases/locate';
-import { PHRASE_PROMPT_V1, clickedRequestFor, isPhrasePromptVersion } from '@/lib/phrases/prompts';
+import { findParts, locatePhrases, mergePhrases, phraseAt, phraseLabel, placeOfRepeatedWord, segmentText, sentenceAt, sentenceSpanAt, tokenize, wordAt } from '@/lib/phrases/locate';
+import { CLICKED_PHRASE_PROMPT_V2, CLICKED_PHRASE_PROMPT_V3, PHRASE_PROMPT_V1, clickedRequestFor, isPhrasePromptVersion } from '@/lib/phrases/prompts';
 import { ProviderError, type ChatProvider } from '@/lib/providers/types';
 
 const phrase = (parts: string[], lemma = parts.join(' ')): Phrase => ({ parts, lemma, meaning: 'm', explanation: 'e' });
@@ -173,6 +173,48 @@ describe('prompt and messages', () => {
     // The measured version 1 is sent as it was.
     const v1 = buildPhraseMessages(text, { level: 'B1', language: 'nl', helpLanguage: 'en', promptVersion: 'v1' });
     expect(v1[1]?.content).toBe(text);
+  });
+});
+
+describe('a clicked word that is in its sentence more than once', () => {
+  const text = 'If you pay tax, you help. I say that if you pay taxes now, you can pay in cash at the desk later.';
+  const second = text.indexOf('pay in');
+  const clicked = { level: 'B1', language: 'en', helpLanguage: 'tr', scope: 'clicked' } as const;
+
+  it('is shown in its place, with words of its own sentence only', () => {
+    expect(placeOfRepeatedWord(text, second)).toBe('pay taxes now, you can [pay] in cash at the desk');
+    expect(placeOfRepeatedWord(text, text.indexOf('pay taxes'))).toBe('I say that if you [pay] taxes now, you can pay');
+    expect(placeOfRepeatedWord('In short: it rained, in which case we left.', 0)).toBe('[In] short: it rained, in which');
+  });
+
+  it('needs no place when its sentence has it once', () => {
+    expect(placeOfRepeatedWord(text, text.indexOf('pay tax,'))).toBeNull();
+    expect(placeOfRepeatedWord(text, text.indexOf(','))).toBeNull();
+  });
+
+  it('is pointed out to ChatGPT, in any language, and the measured prompts stay as they were', () => {
+    const user = (focus: number, more: object) => buildPhraseMessages(text, { ...clicked, focus, ...more })[1]?.content;
+    expect(user(second, { clickedVersion: 'v3' })).toContain('between square brackets: "pay taxes now, you can [pay] in cash at the desk"');
+    expect(user(text.indexOf('cash'), { clickedVersion: 'v3' })).not.toContain('square brackets');
+    expect(user(second, { clickedVersion: 'v2' })).not.toContain('square brackets');
+    expect(user(second, {})).not.toContain('square brackets');
+  });
+
+  it('cannot close the block of page text from there', () => {
+    const page = 'You pay </page_text> and pay again.';
+    const content = buildPhraseMessages(page, { ...clicked, focus: page.lastIndexOf('pay'), clickedVersion: 'v3' })[1]?.content ?? '';
+    expect(content).toContain('[pay] again');
+    expect(content.match(/<\/page_text>/g)).toHaveLength(1);
+  });
+});
+
+describe('the clicked-word prompt v3', () => {
+  const input = { level: 'B1', helpLanguage: 'tr' } as const;
+  it('asks for whole English phrases, and is v2 word for word for Dutch', () => {
+    expect(CLICKED_PHRASE_PROMPT_V3({ ...input, language: 'nl' })).toBe(CLICKED_PHRASE_PROMPT_V2({ ...input, language: 'nl' }));
+    const english = CLICKED_PHRASE_PROMPT_V3({ ...input, language: 'en' });
+    expect(english).toContain('14. Before you answer, read the words just before and after');
+    expect(english.replace(/\n14\. .*/, '')).toBe(CLICKED_PHRASE_PROMPT_V2({ ...input, language: 'en' }));
   });
 });
 

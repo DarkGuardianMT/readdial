@@ -121,6 +121,9 @@ function sameWord(lemmaWord: string, textWord: string, rules: SplitVerbRules): b
  * - the particle of a split verb ("afnemen" for "neemt", with "af" later in the clause);
  * - other words of a fixed expression right next to it ("ten goede komen" for
  *   "ten goede" before "komt"; "op de kaart zetten" for "op de kaart" before "te zetten").
+ * In a language without split-verb rules (English) only the last word of the
+ * dictionary form is added, and only right after the phrase: "of" for "fell
+ * short" with "fall short of".
  * Words that belong to another phrase (`taken`) are never added.
  */
 export function completePhrase<P extends PhraseLike & { lemma: string }>(
@@ -130,8 +133,8 @@ export function completePhrase<P extends PhraseLike & { lemma: string }>(
   taken: ReadonlySet<number> = new Set(),
 ): Located<P> {
   const rules = SPLIT_VERB_RULES[language];
-  if (!rules) return phrase;
   const tokens = tokenize(text);
+  if (!rules) return withLastLemmaWord(text, tokens, phrase, language, taken);
   const own = new Set(phrase.tokens);
   const first = Math.min(...phrase.tokens);
   const sentence = tokens[first]?.sentence;
@@ -167,6 +170,27 @@ export function completePhrase<P extends PhraseLike & { lemma: string }>(
   if (own.size === phrase.tokens.length) return phrase;
   return withTokens(text, phrase, own);
 }
+
+/** The phrase with the next word of the text, when its dictionary form ends with that word and the phrase lacks it. */
+function withLastLemmaWord<P extends PhraseLike & { lemma: string }>(
+  text: string,
+  tokens: Token[],
+  phrase: Located<P>,
+  language: PageLanguage,
+  taken: ReadonlySet<number>,
+): Located<P> {
+  const lemma = tokenize(phrase.lemma).map((token) => normal(token.word, language));
+  const last = Math.max(...phrase.tokens);
+  const next = tokens[last + 1];
+  const wanted = lemma[lemma.length - 1];
+  if (lemma.length < 2 || !next || taken.has(last + 1) || next.sentence !== tokens[last]?.sentence) return phrase;
+  if (normal(next.word, language) !== wanted) return phrase;
+  if (phrase.tokens.some((index) => normal(tokens[index]?.word ?? '', language) === wanted)) return phrase;
+  // Only when nothing but a space stands between them.
+  if (text.slice(tokens[last]?.end, next.start).trim() !== '') return phrase;
+  return withTokens(text, phrase, [...phrase.tokens, last + 1]);
+}
+
 /** The phrase covering exactly these token indices, with its spans worked out again. */
 export function withTokens<P extends PhraseLike>(text: string, phrase: Located<P>, indices: Iterable<number>): Located<P> {
   const tokens = tokenize(text);
